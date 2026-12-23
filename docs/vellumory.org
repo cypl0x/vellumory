@@ -256,12 +256,25 @@ worker next to its own Lisp files, in two places:
 - In a source checkout, the Lisp lives in =lisp/= and the worker is built in
   =.lake/build/bin/vellumory=.
 
-If neither exists, Vellumory runs whatever ~vellumory~ your =exec-path=
-finds.  If you keep the worker elsewhere, set the option:
+Next it looks for a prebuilt worker downloaded for this version, and then
+for whatever ~vellumory~ your =exec-path= finds.  If you keep the worker
+elsewhere, set the option:
 
 #+begin_src emacs-lisp
 (setq vellumory-program "/path/to/bin/vellumory")
 #+end_src
+
+#+findex: vellumory-download-worker
+#+vindex: vellumory-worker-auto-download
+On x86_64 Linux and Apple silicon you need not build it.  When you open a
+document and no worker is found, Vellumory offers to download the prebuilt
+one of its own version from the project's GitHub release.  It checks the
+archive against the SHA-256 sum published beside it, unpacks it under
+=~/.local/share/vellumory/workers= (=XDG_DATA_HOME=), and finds it there
+from then on.  ~M-x vellumory-download-worker~ does the same by hand.  The
+option ~vellumory-worker-auto-download~ says what happens when the worker
+is missing: ~ask~ (the default), ~t~ to download without asking, or ~nil~
+never to download.  Loading Vellumory never downloads anything.
 
 *** Building the worker with Nix
 #+cindex: Nix, building the worker

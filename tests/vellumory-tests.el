@@ -3203,3 +3203,64 @@ rendered once into the content-addressed cache, then found there."
           (should (string-prefix-p (file-truename cache) (file-truename (car paths))))
           (should (file-exists-p (car paths))))
       (delete-directory cache t))))
+
+(ert-deftest vellumory-download-worker-checks-unpacks-and-uses-it ()
+  "This version's archive for this system is fetched with its sum, checked,
+unpacked under the data directory and used; one that does not match its
+sum installs nothing and leaves the worker there."
+  (skip-unless (and (executable-find "tar") (executable-find "xz")))
+  (let* ((root (make-temp-file "vellumory-workers-" t))
+         (process-environment (cons (concat "XDG_DATA_HOME=" root) process-environment))
+         (vellumory-version "0.0.9") (system-type 'gnu/linux) (system-configuration "x86_64-pc-linux-gnu")
+         (vellumory-release-url "https://example.org/releases/download/")
+         (vellumory-program "vellumory")
+         (name "vellumory-0.0.9-x86_64-linux") (source (expand-file-name "source" root))
+         (tarball (expand-file-name "archive.tar.xz" root)) fetched)
+    (unwind-protect
+        (progn
+          (make-directory (expand-file-name (concat name "/bin") source) t)
+          (let ((worker (expand-file-name (concat name "/bin/vellumory") source)))
+            (with-temp-file worker (insert "#!/bin/sh\necho worker\n"))
+            (set-file-modes worker #o755))
+          (should (zerop (call-process "tar" nil nil nil "-cJf" tarball "-C" source name)))
+          (let* ((archive (with-temp-buffer (set-buffer-multibyte nil)
+                                            (insert-file-contents-literally tarball) (buffer-string)))
+                 (sum (format "%s  %s.tar.xz\n" (secure-hash 'sha256 archive) name))
+                 (url (format "https://example.org/releases/download/v0.0.9/%s.tar.xz" name))
+                 (installed (expand-file-name (concat "vellumory/workers/" name "/bin/vellumory") root)))
+            (cl-letf (((symbol-function 'vellumory--fetch)
+                       (lambda (address) (push address fetched) (if (string-suffix-p ".sha256" address) sum archive))))
+              (should-not (vellumory-downloaded-program))
+              (should (equal (vellumory-download-worker) installed))
+              (should (equal fetched (list (concat url ".sha256") url)))
+              (should (equal vellumory-program installed))
+              (should (equal (vellumory-downloaded-program) installed))
+              ;; Unpacked in a scratch directory that is gone.
+              (should (equal (directory-files (expand-file-name "vellumory/workers" root) nil "\\`[^.]") (list name)))
+              (should-not (directory-files (expand-file-name "vellumory/workers" root) nil "\\`\\.unpack-"))
+              (setq sum (concat (make-string 64 ?0) "  " name ".tar.xz\n"))
+              (should-error (vellumory-download-worker))
+              (should (equal (vellumory-downloaded-program) installed)))))
+      (delete-directory root t))))
+
+(ert-deftest vellumory-download-only-where-archives-are-and-over-https ()
+  "Archives exist for x86_64 Linux and Apple silicon only, come over HTTPS
+only, and a batch Emacs never downloads one."
+  (let ((system-type 'gnu/linux) (system-configuration "x86_64-pc-linux-gnu"))
+    (should (equal (vellumory--archive-system) "x86_64-linux")))
+  (let ((system-type 'darwin) (system-configuration "aarch64-apple-darwin24.1.0"))
+    (should (equal (vellumory--archive-system) "aarch64-darwin")))
+  (dolist (configuration '("aarch64-unknown-linux-gnu" "x86_64-w64-mingw32"))
+    (let ((system-type (if (string-match-p "mingw" configuration) 'windows-nt 'gnu/linux))
+          (system-configuration configuration))
+      (should-not (vellumory--archive-system))))
+  (should-error (vellumory--fetch "http://example.org/vellumory.tar.xz"))
+  (let ((vellumory-worker-auto-download t)
+        (system-type 'gnu/linux) (system-configuration "x86_64-pc-linux-gnu"))
+    (cl-letf (((symbol-function 'vellumory-download-worker) (lambda () (error "Downloaded in batch"))))
+      (should-not (vellumory--offer-worker)))))
+
+(ert-deftest vellumory-version-is-the-package-header ()
+  "The version the download names is the package's, from its header."
+  (require 'lisp-mnt)
+  (should (equal vellumory-version (lm-version (locate-library "vellumory.el")))))

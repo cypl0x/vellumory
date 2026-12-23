@@ -589,12 +589,25 @@ In a source checkout@comma{} the Lisp lives in @samp{lisp/} and the worker is bu
 @samp{.lake/build/bin/vellumory}.
 @end itemize
 
-If neither exists@comma{} Vellumory runs whatever @code{vellumory} your @samp{exec-path}
-finds.  If you keep the worker elsewhere@comma{} set the option:
+Next it looks for a prebuilt worker downloaded for this version@comma{} and then
+for whatever @code{vellumory} your @samp{exec-path} finds.  If you keep the worker
+elsewhere@comma{} set the option:
 
 @lisp
 (setq vellumory-program "/path/to/bin/vellumory")
 @end lisp
+
+@findex vellumory-download-worker
+@vindex vellumory-worker-auto-download
+On x86@math{_64} Linux and Apple silicon you need not build it.  When you open a
+document and no worker is found@comma{} Vellumory offers to download the prebuilt
+one of its own version from the project's GitHub release.  It checks the
+archive against the SHA-256 sum published beside it@comma{} unpacks it under
+@samp{~/.local/share/vellumory/workers} (@samp{XDG_DATA_HOME})@comma{} and finds it there
+from then on.  @code{M-x vellumory-download-worker} does the same by hand.  The
+option @code{vellumory-worker-auto-download} says what happens when the worker
+is missing: @code{ask} (the default)@comma{} @code{t} to download without asking@comma{} or @code{nil}
+never to download.  Loading Vellumory never downloads anything.
 
 @menu
 * Building the worker with Nix::

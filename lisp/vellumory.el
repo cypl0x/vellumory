@@ -68,6 +68,7 @@
 (require 'vellumory-caret)
 (require 'vellumory-ecosystem)
 (require 'vellumory-follow)
+(require 'vellumory-download)
 
 (defun vellumory--bundled-program ()
   "The worker installed next to this library, if any.
@@ -82,8 +83,10 @@ a source checkout builds it in .lake/build/bin."
 (defgroup vellumory-reader nil "Reading: rendering, scrolling, positions and appearance."
   :group 'vellumory)
 
-(defcustom vellumory-program (or (vellumory--bundled-program) "vellumory")
-  "Lean worker executable." :type 'file)
+(defcustom vellumory-program (or (vellumory--bundled-program) (vellumory-downloaded-program) "vellumory")
+  "Lean worker executable.
+By default the one installed beside this library, else the prebuilt one
+`vellumory-download-worker' downloaded, else `vellumory' on PATH." :type 'file)
 (defcustom vellumory-strip-height 768
   "Raster strip height in logical pixels.
 Each strip is a line of images; redisplay costs about 1 ms per line in view,
@@ -2138,9 +2141,11 @@ old entry is dropped when it is next closed."
   ;; Batch sessions may drive the mode headlessly for tests and automation.
   (unless (or noninteractive (and (display-graphic-p) (image-type-available-p 'pbm)))
     (user-error "Vellumory needs a graphical Emacs with image support"))
-  ;; Said plainly, rather than as Emacs's "Searching for program" error.
+  ;; Missing, it can be downloaded (`vellumory-worker-auto-download'), or else it
+  ;; is said plainly, rather than as Emacs's "Searching for program" error.
   (unless (or (and (file-name-absolute-p vellumory-program) (file-executable-p vellumory-program))
-              (executable-find vellumory-program))
+              (executable-find vellumory-program)
+              (vellumory--offer-worker))
     (user-error "Vellumory's worker program `%s' was not found: M-x vellumory-doctor says how to get it, or set `vellumory-program'"
                 vellumory-program))
   (let ((file (or vellumory--materialized (vellumory--materialize))))

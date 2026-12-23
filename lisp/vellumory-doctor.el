@@ -34,6 +34,7 @@
 (require 'cl-lib)
 (require 'subr-x)
 (require 'vellumory-install)
+(require 'vellumory-download)
 
 (defvar vellumory-program)
 (defvar vellumory-state-directory)
@@ -131,13 +132,21 @@ Return its reply, an alist, or a string saying what went wrong."
                                 (and (file-executable-p program) program)
                               (executable-find program)))))
     (if (not path)
-        (list (vellumory-doctor--check
-               "Worker program" 'error
-               (format (concat "`%s' was not found.  It renders the pages: build it from a source "
-                               "checkout with `lake build', install it with Nix (nix profile install "
-                               "github:cypl0x/vellumory), or set `vellumory-program' to its path.")
-                       (or program "vellumory"))
-               "Set vellumory-program…" (lambda () (interactive) (customize-variable 'vellumory-program))))
+        (list (if (vellumory--archive-name)
+                  (vellumory-doctor--check
+                   "Worker program" 'error
+                   (format (concat "`%s' was not found.  It renders the pages: download the prebuilt "
+                                   "%s (M-x vellumory-download-worker), install it with Nix (nix "
+                                   "profile install github:cypl0x/vellumory), or set `vellumory-program'.")
+                           (or program "vellumory") (vellumory--archive-name))
+                   "Download the worker" #'vellumory-download-worker)
+                (vellumory-doctor--check
+                 "Worker program" 'error
+                 (format (concat "`%s' was not found.  It renders the pages: build it from a source "
+                                 "checkout with `lake build', install it with Nix (nix profile install "
+                                 "github:cypl0x/vellumory), or set `vellumory-program' to its path.")
+                         (or program "vellumory"))
+                 "Set vellumory-program…" (lambda () (interactive) (customize-variable 'vellumory-program)))))
       (let ((hello (vellumory-doctor--worker-hello path)))
         (unless (stringp hello) (setq vellumory-doctor--worker-tools (alist-get 'tools hello)))
         (cons (vellumory-doctor--check "Worker program" 'ok (abbreviate-file-name path))

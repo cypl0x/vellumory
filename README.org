@@ -52,7 +52,9 @@ emacs -Q -L result/share/emacs/site-lisp/vellumory -l vellumory-autoloads \
 
 Without Nix, a prebuilt archive from the [[https://github.com/cypl0x/vellumory/releases][releases]] (x86_64 Linux, Apple
 silicon) works the same way: unpack it, and give =emacs -Q= its
-=share/emacs/site-lisp/vellumory= ([[#the-worker-program][The worker program]]).
+=share/emacs/site-lisp/vellumory= ([[#the-worker-program][The worker program]]).  With the Lisp installed
+by your package manager, the first document you open offers to download
+the worker.
 
 The build runs the test suites, so the first one takes a while.  For Doom
 Emacs, plain Emacs with straight.el, Elpaca or package-vc, and without
@@ -805,7 +807,9 @@ ocrmypdf into the worker; other builds look for them on =PATH=.
 :END:
 Two parts are installed: the Emacs Lisp package and the worker it talks
 to.  The Nix flake builds both and is the tested way.  The other recipes
-below install the Lisp from GitHub; you then build the worker and point
+below install the Lisp from GitHub.  On x86_64 Linux and Apple silicon,
+Vellumory then offers to download the prebuilt worker of its version the
+first time you open a document; elsewhere you build the worker and point
 =vellumory-program= at it.  Keep the Lisp and the worker at the same
 revision: =M-x vellumory-doctor= says when their protocol versions differ.
 
@@ -865,8 +869,12 @@ emacs -Q -L vellumory-0.1.3-x86_64-linux/share/emacs/site-lisp/vellumory \
       -l vellumory-autoloads --eval '(vellumory-install)' some.pdf
 #+end_src
 
-With the Lisp installed another way, set =vellumory-program= to the
-archive's =bin/vellumory=.  On Linux the worker runs through the loader it
+Vellumory downloads the archive itself: when a document opens and no
+worker is found, it offers the one of its version for this system
+(=vellumory-worker-auto-download=, =M-x vellumory-download-worker=),
+checks its SHA-256 sum and unpacks it under =~/.local/share/vellumory/workers=.
+With the Lisp installed another way and an archive unpacked by hand, set
+=vellumory-program= to its =bin/vellumory=.  On Linux the worker runs through the loader it
 was built with, so it needs none of the system's libraries; it was tried in
 Ubuntu 22.04, Debian 12, Fedora 41 and Alpine 3.21.  The macOS archive is
 not notarized by Apple: after a download by a browser,
@@ -933,8 +941,9 @@ The repository has a Doom module, =:tools vellumory=, in
 [[file:doom/tools/vellumory][doom/tools/vellumory]].  It replaces Doom's =:tools pdf=: enable one of the
 two.
 
-1. Clone the repository and build the worker as above (here in
-   =~/src/vellumory=).
+1. Clone the repository (here in =~/src/vellumory=), for the module.  The
+   worker: on x86_64 Linux and Apple silicon, Vellumory downloads it when
+   you first open a document; elsewhere build it as above.
 2. Link the module into your private modules (=$DOOMDIR=, usually
    =~/.config/doom=):
    #+begin_src sh
@@ -956,7 +965,7 @@ two.
    checkout: the directory in the environment variable =VELLUMORY_SOURCE=,
    by default =~/dev/emacs-pdf=.  Setting =VELLUMORY_SOURCE= to your clone
    instead also works.
-5. In =config.el=:
+5. In =config.el=, only for a worker you built:
    #+begin_src emacs-lisp
    (setq vellumory-program (expand-file-name "~/src/vellumory/result/bin/vellumory"))
    #+end_src
@@ -1151,7 +1160,8 @@ menu).  The defaults are meant to work without configuration.
 :END:
 | Option                              | Default                           | Meaning                                                        |
 |-------------------------------------+-----------------------------------+----------------------------------------------------------------|
-| =vellumory-program=                 | beside the Lisp, else =vellumory= | the worker                                                     |
+| =vellumory-program=                 | beside the Lisp, else downloaded  | the worker                                                     |
+| =vellumory-worker-auto-download=    | =ask=                             | when the worker is missing: =ask=, =t= (download) or =nil=     |
 | =vellumory-spread=                  | =nil=                             | =book= or =pairs= to open with two pages                       |
 | =vellumory-theme=                   | =nil=                             | page colours: =tint=, =invert= or =auto=                       |
 | =vellumory-show-thumbnails=         | =t=                               | page previews when a document opens                            |
