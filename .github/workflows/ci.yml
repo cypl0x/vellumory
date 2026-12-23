@@ -38,9 +38,11 @@ jobs:
 
   macos:
     name: Worker and tests on macOS (Nix, Apple silicon)
-    # A private repository pays ten Linux minutes for each macOS minute: this
-    # job runs once the repository is public, where runners are free.
-    if: ${{ !github.event.repository.private }}
+    # By hand only: macOS runners are scarce (a push often finds none, which
+    # marks the whole run failed) and cost ten Linux minutes a minute. The
+    # Release workflow still builds and starts the macOS worker for each tag.
+    if: ${{ github.event_name == 'workflow_dispatch' }}
+
     runs-on: macos-26
     timeout-minutes: 120
     steps:

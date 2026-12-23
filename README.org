@@ -1308,12 +1308,12 @@ can fix it, offers a button.
 - *Can I edit the text on a page?*  No.  For the raw PDF, the syntax view
   lets an expert change objects.
 - *macOS or Windows?*  The flake also declares Apple silicon Macs
-  (=aarch64-darwin=), and CI builds it on macOS 26 and runs its tests there
-  on every change: the Lean suites, the proof audit, the Emacs tests, and the
-  graphical tests in Emacs's Cocoa build (all 32 pass), and each release
-  carries a prebuilt archive for it.  No person has used it on a Mac yet.
-  Intel
-  Macs are out: nixpkgs 26.11 dropped them.  Windows is untried.  Reports are
+  (=aarch64-darwin=), and CI builds it on macOS 26 and runs its tests there:
+  the Lean suites, the proof audit, the Emacs tests, and the graphical tests
+  in Emacs's Cocoa build (all 32 pass).  That job is started by hand, not
+  on every change, since macOS runners are scarce; each release builds a
+  prebuilt archive for macOS and starts its worker there.  No person has
+  used it on a Mac yet.  Intel Macs are out: nixpkgs 26.11 dropped them.  Windows is untried.  Reports are
   welcome.
 - *Can I print or sign?*  Print, yes: =M-x vellumory-print= (or the File
   menu's Print Buffer) sends the pages you choose to a CUPS printer.
