@@ -62,7 +62,10 @@ jobs:
 
   publish:
     name: Attach to the release
-    if: ${{ startsWith(github.ref, 'refs/tags/v') }}
+    # Whatever archives were built: one whose runner never came (macOS
+    # arm64 runners are scarce) follows when its job is run again, which
+    # runs this one again too.
+    if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/v') }}
     needs: archive
     runs-on: ubuntu-latest
     timeout-minutes: 15
