@@ -21,6 +21,14 @@ per spread and page; linear since 2026-10-30 (750 → 120 ms here), and since
 50,000 inserts were twice as long).  The contents sidebar is built once, not
 on every showing (3,815 entries, 80 ms): toggling it costs 50–66 ms, was
 100–335.  A test checks every row's line and tile position, zoomed too
+** DONE Selection between two lines stays in the column (GitHub issue 2,
+2026-12-18): on a two-column page, a drag ending in the space between two lines
+took in the rest of the column and the other one.  MuPDF gives a point on no
+line to the line nearest by vertical distance alone, whatever its column
+(1.27 =stext-search.c=, "TODO: closest column?").  The worker now first moves
+the point onto the line nearest in both directions.  A Lean test with offset
+columns failed before; a real drag on a Typst page ended in the other column
+before and in the line under the pointer after
 ** DONE Themes for dark Emacs themes (tint, luminance inversion)
 ** DONE Comparative measurements: faster open, lower input latency, far better tails
 (re-measured 2026-10-28 after the strip-height and bidi changes against pdf-tools,

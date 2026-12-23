@@ -685,6 +685,48 @@ static fz_point character_boundary(fz_stext_char *ch, int end) {
     return fz_make_point((a.x+b.x)/2, (a.y+b.y)/2);
 }
 
+/* MuPDF gives a point on no line to the line nearest by vertical distance
+   alone, whatever its column (1.27 stext-search.c, find_closest_in_page:
+   "TODO: closest column?"): a drag ending between two lines of a column, or
+   below it, took in the other column (GitHub issue 2). The point goes first
+   onto the mid-line of the line nearest in both directions, its distance
+   from the band each line's characters fill, measured along and across the
+   line as MuPDF does, earlier lines first among equals; there MuPDF finds
+   that line, and the character at the point's place along it. */
+static fz_point onto_nearest_line(fz_stext_page *text, fz_point q) {
+    float best = INFINITY;
+    fz_point placed = q;
+    for (fz_stext_block *block = text->first_block; block; block = block->next) {
+        if (block->type != FZ_STEXT_BLOCK_TEXT) continue;
+        for (fz_stext_line *line = block->u.t.first_line; line; line = line->next) {
+            if (!line->first_char) continue;
+            float half = 0;
+            for (fz_stext_char *ch = line->first_char; ch; ch = ch->next) half = fmaxf(half, ch->size / 2);
+            fz_point along = line->dir, across = fz_make_point(-line->dir.y, line->dir.x);
+            fz_point start = fz_make_point((line->first_char->quad.ll.x + line->first_char->quad.ul.x) / 2,
+                                           (line->first_char->quad.ll.y + line->first_char->quad.ul.y) / 2);
+            fz_point end = fz_make_point((line->last_char->quad.lr.x + line->last_char->quad.ur.x) / 2,
+                                         (line->last_char->quad.lr.y + line->last_char->quad.ur.y) / 2);
+            float length = along.x * (end.x - start.x) + along.y * (end.y - start.y);
+            float lo = fminf(0, length), hi = fmaxf(0, length);
+            float s = along.x * (q.x - start.x) + along.y * (q.y - start.y);
+            float t = across.x * (q.x - start.x) + across.y * (q.y - start.y);
+            float dx = s < lo ? lo - s : s > hi ? s - hi : 0;
+            float dy = fmaxf(0, fabsf(t) - half);
+            float distance = dx * dx + dy * dy;
+            if (distance < best) {
+                best = distance;
+                /* Strictly between the line's ends, where MuPDF takes a point
+                   as on the line. */
+                float inset = fminf(0.01f, (hi - lo) / 2);
+                float u = fminf(fmaxf(s, lo + inset), hi - inset);
+                placed = fz_make_point(start.x + along.x * u, start.y + along.y * u);
+            }
+        }
+    }
+    return placed;
+}
+
 lean_obj_res vellumory_native_select(b_lean_obj_arg handle, uint32_t number,
         double x0, double y0, double x1, double y1, uint8_t has_start, uint8_t has_end,
         uint32_t mode, lean_obj_arg world) {
@@ -716,9 +758,9 @@ lean_obj_res vellumory_native_select(b_lean_obj_arg handle, uint32_t number,
         if (!first) {
             result = vellumory_mk_selection(lean_mk_string(""), lean_mk_empty_array());
         } else {
-            fz_point a = has_start ? fz_make_point(x0+text->mediabox.x0, y0+text->mediabox.y0)
+            fz_point a = has_start ? onto_nearest_line(text, fz_make_point(x0+text->mediabox.x0, y0+text->mediabox.y0))
                                   : character_boundary(first, 0);
-            fz_point b = has_end ? fz_make_point(x1+text->mediabox.x0, y1+text->mediabox.y0)
+            fz_point b = has_end ? onto_nearest_line(text, fz_make_point(x1+text->mediabox.x0, y1+text->mediabox.y0))
                                 : character_boundary(last, 1);
             if (mode) fz_snap_selection(ctx, text, &a, &b, mode);
             int count, capacity = 64;

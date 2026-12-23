@@ -947,6 +947,33 @@ def testCli : IO Unit := do
     ensure ((← pages "two.pdf") == 2) "extract of pages 1 and 3"
   IO.println "PASS generated CLI parsing, help, errors, geometry and page selection by --file"
 
+/-- Two columns, the right one's lines half a line lower than the left's: a
+    drag ending between two lines of the left column, or below it, stays in
+    that column (GitHub issue 2: the selection took in the right column). -/
+def testSelectionColumns : IO Unit := do
+  let line (x y : Nat) (text : String) := s!"BT /F1 10 Tf {x} {y} Td ({text}) Tj ET\n"
+  let doc ← Native.openDocument (Fixtures.document #[
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 400] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    Fixtures.stream (line 40 300 "Left one alpha" ++ line 40 280 "Left two beta" ++ line 40 260 "Left three gamma" ++
+      line 330 290 "Right one delta" ++ line 330 270 "Right two epsilon" ++ line 330 250 "Right three zeta")]).toUTF8 ""
+  -- Points from the page's top left: the left lines' baselines are at 100,
+  -- 120 and 140, the right ones' at 110, 130 and 150.
+  let has (text part : String) := (text.splitOn part).length > 1
+  let between ← Native.selectText doc 0 41 97 60 107 true true 0
+  ensure ("Left one".isPrefixOf between.text && !has between.text "three" && !has between.text "Right")
+    s!"a drag between two lines of a column stays in it: {repr between.text}"
+  let below ← Native.selectText doc 0 41 97 60 152 true true 0
+  ensure ((below.text.splitOn "\n").length == 3 && has below.text "two beta" && !has below.text "Right")
+    s!"a drag below a column ends in its last line: {repr below.text}"
+  -- On a line, the end is where the pointer is.
+  let on ← Native.selectText doc 0 41 97 60 117 true true 0
+  ensure (has on.text "Left one" && !has on.text "beta" && !has on.text "Right")
+    s!"a drag ending on a line ends there: {repr on.text}"
+  IO.println "PASS selection between and below lines stays in the column"
+
 def testSearch : IO Unit := do
   let doc ← Native.openDocument Fixtures.reader.toUTF8 ""
   let normal ← Native.searchPage doc 0 "Vellumory" true 1000
@@ -1746,6 +1773,7 @@ def main (args : List String) : IO UInt32 := do
       testCli
       testNative
       testSearch
+      testSelectionColumns
       testForgetCaches
       testWorkerProtocol
       testWorkerDocuments
