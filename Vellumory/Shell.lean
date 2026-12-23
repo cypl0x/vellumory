@@ -48,6 +48,16 @@ def withoutEnv (name : String) (script : Script α) : Script α :=
 
 def run (script : Script α) : IO α := script.run {}
 
+/-- PROGRAM when it is a name, or a path that exists; otherwise the name it
+    ends in, which the system looks up on PATH. A worker built by Nix knows its
+    tools' store paths; moved off the store, as in the prebuilt archives, it
+    uses the tools the system has. -/
+def locate (program : String) : IO String := do
+  let path : System.FilePath := program
+  if path.isAbsolute && !(← path.pathExists) then
+    return path.fileName.getD program
+  return program
+
 /-- Pure boundary property only: not a theorem about the OS process API. -/
 theorem arguments_preserved (c : Command) (ctx : Context) :
     (c.spawnArgs ctx).args = c.args := rfl

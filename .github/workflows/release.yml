@@ -1,0 +1,87 @@
+name: Release
+
+# The prebuilt archives: the worker the Nix build made and tested, its
+# libraries beside it, the Emacs Lisp and the manual (scripts/Build.lean
+# bundle), for x86_64 Linux and Apple silicon. Built by hand (the archives are
+# kept as the run's artifacts) or when a version tag is pushed, which also
+# attaches them to the tag's GitHub release.
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  archive:
+    name: Archive (${{ matrix.system }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - system: x86_64-linux
+            runner: ubuntu-latest
+          - system: aarch64-darwin
+            runner: macos-26
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # No Actions cache: what is published is built from the binary caches Nix
+      # signs and from source, nothing another workflow could have stored.
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31.11.5
+      - name: Build the package and run its tests
+        run: nix build .#vellumory --print-build-logs
+      - name: Bundle the worker, its libraries and the Lisp
+        env:
+          SYSTEM: ${{ matrix.system }}
+        run: |
+          version="$(sed -n 's/^  version := v!"\(.*\)"$/\1/p' lakefile.lean)"
+          name="vellumory-$version-$SYSTEM"
+          nix develop .#release --command lean --run scripts/Build.lean bundle \
+            "$(readlink -f result)" "dist/$name" "$version ($(git rev-parse --short HEAD)), $SYSTEM"
+          tar -C dist -cJf "dist/$name.tar.xz" "$name"
+          (cd dist && shasum -a 256 "$name.tar.xz" > "$name.tar.xz.sha256")
+      # The archive's worker answers outside Nix's environment, through its own loader.
+      - name: The archive's worker answers
+        env:
+          SYSTEM: ${{ matrix.system }}
+        run: |
+          worker="$(ls -d dist/vellumory-*-"$SYSTEM")/bin/vellumory"
+          printf '%s\n' '{"id":1,"method":"hello","params":{}}' | env -i HOME="$HOME" PATH=/usr/bin:/bin "$worker" serve | grep '"protocol":3'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: vellumory-${{ matrix.system }}
+          path: |
+            dist/*.tar.xz
+            dist/*.tar.xz.sha256
+          if-no-files-found: error
+
+  publish:
+    name: Attach to the release
+    if: ${{ startsWith(github.ref, 'refs/tags/v') }}
+    needs: archive
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      # The tag's message becomes the release's notes, read from the checkout.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Attach the archives to the tag's release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1 \
+            || gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --title "Vellumory ${TAG#v}" --notes-from-tag
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber dist/*.tar.xz dist/*.tar.xz.sha256

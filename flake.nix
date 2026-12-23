@@ -563,6 +563,11 @@
                 VELLUMORY_GUI_EMACS = "${pkgs.emacs}/bin/emacs";
               }
             );
+            # The prebuilt archives (Build.lean bundle): Lean for the script, and on
+            # Linux patchelf; macOS brings otool, install_name_tool and codesign.
+            release = pkgs.mkShell {
+              packages = [ pkgs.lean4 ] ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [ pkgs.patchelf ];
+            };
           };
         in
         # The default shell reviews under X and Wayland and measures desktop

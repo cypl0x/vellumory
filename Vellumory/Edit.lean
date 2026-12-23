@@ -573,8 +573,9 @@ def runTool (program : String) (args : Array String) : IO IO.Process.Output := d
   -- on one (0.8 s and 0.9 s idle; tesseract 5.5.3). Unless OMP_THREAD_LIMIT is
   -- set, ocrmypdf gives a short document's pages up to three, a long one's one.
   let single := program == Tools.ocrmypdf && !(← IO.getEnv "OMP_THREAD_LIMIT").any String.isNat
+  let located ← Shell.locate program
   let result ← Shell.run <| (if single then Shell.withEnv "OMP_THREAD_LIMIT" "1" else id) <|
-    Shell.capture { program, args }
+    Shell.capture { program := located, args }
   -- qpdf: 0 clean, 3 warnings; ocrmypdf: 0 success. Both produced a usable file.
   unless result.exitCode == 0 || (program == Tools.qpdf && result.exitCode == 3) do
     throw <| IO.userError s!"{program} failed ({result.exitCode}): {result.stderr.trimAscii}"

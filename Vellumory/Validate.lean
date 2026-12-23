@@ -64,7 +64,7 @@ def run (file : String) (flavour : String) (maxChecks : Nat := 20) : IO Json := 
   unless flavours.contains flavour do
     throw <| IO.userError s!"unknown veraPDF flavour {flavour}; one of {", ".intercalate flavours}"
   let args := #["--format", "json", "--flavour", flavour, "--maxfailuresdisplayed", toString maxChecks, file]
-  let result ← Shell.run <| Shell.capture { program := Tools.verapdf, args }
+  let result ← Shell.run <| Shell.capture { program := ← Shell.locate Tools.verapdf, args }
   unless result.exitCode == 0 || result.exitCode == 1 do
     throw <| IO.userError s!"veraPDF: {exitMeaning result.exitCode}: {result.stderr.trimAscii}"
   IO.ofExcept (Json.parse result.stdout >>= (normalize · result.exitCode))
@@ -77,7 +77,7 @@ def runMany (files : Array String) (flavour : String) (maxChecks : Nat := 20) : 
     throw <| IO.userError s!"unknown veraPDF flavour {flavour}; one of {", ".intercalate flavours}"
   if files.isEmpty then return #[]
   let args := #["--format", "json", "--flavour", flavour, "--maxfailuresdisplayed", toString maxChecks] ++ files
-  let result ← Shell.run <| Shell.capture { program := Tools.verapdf, args }
+  let result ← Shell.run <| Shell.capture { program := ← Shell.locate Tools.verapdf, args }
   let some report := (Json.parse result.stdout).toOption
     | throw <| IO.userError s!"veraPDF: {exitMeaning result.exitCode}: {result.stderr.trimAscii}"
   let jobs := ((report.getObjValD "report").getObjValAs? (Array Json) "jobs").toOption.getD #[]

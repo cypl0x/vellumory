@@ -1,5 +1,6 @@
 import Vellumory.Json
 import Vellumory.Native
+import Vellumory.Shell
 import Vellumory.Tools
 
 /-! Document metadata edits that keep the Info dictionary, the catalog
@@ -142,7 +143,7 @@ private def text? : Json → Option String
   | _ => none
 
 private def qpdfJson (args : Array String) : IO (Json × Json) := do
-  let out ← IO.Process.output { cmd := Tools.qpdf, args := #["--json-output", "--json-key=qpdf"] ++ args }
+  let out ← IO.Process.output { cmd := ← Shell.locate Tools.qpdf, args := #["--json-output", "--json-key=qpdf"] ++ args }
   unless out.exitCode == 0 || out.exitCode == 3 do
     throw <| IO.userError s!"qpdf failed ({out.exitCode}): {out.stderr.trimAscii}"
   let json ← IO.ofExcept (Json.parse out.stdout)
@@ -153,7 +154,7 @@ private def qpdfJson (args : Array String) : IO (Json × Json) := do
 /-- Decoded stream data, as bytes. -/
 private def streamData (input : String) (r : Nat × Nat) : IO ByteArray := do
   let child ← IO.Process.spawn {
-    cmd := Tools.qpdf, stdout := .piped, stderr := .piped
+    cmd := ← Shell.locate Tools.qpdf, stdout := .piped, stderr := .piped
     args := #[s!"--show-object={r.1},{r.2}", "--filtered-stream-data", input] }
   let bytes ← child.stdout.readBinToEnd
   let errors ← child.stderr.readToEnd
@@ -321,14 +322,14 @@ def checkAttachable (input file : String) : IO Unit := do
 
 /-- Whether INPUT keeps objects in object streams. -/
 def hasObjectStreams (input : String) : IO Bool := do
-  let out ← IO.Process.output { cmd := Tools.qpdf, args := #["--show-xref", input] }
+  let out ← IO.Process.output { cmd := ← Shell.locate Tools.qpdf, args := #["--show-xref", input] }
   unless out.exitCode == 0 || out.exitCode == 3 do
     throw <| IO.userError s!"qpdf failed ({out.exitCode}): {out.stderr.trimAscii}"
   return (out.stdout.splitOn ": compressed;").length > 1
 
 /-- The file specification of attachment KEY in INPUT, if it has one. -/
 private def attachmentSpec (input key : String) : IO (Option (Nat × Nat)) := do
-  let out ← IO.Process.output { cmd := Tools.qpdf, args := #["--json-output", "--json-key=attachments", input, "-"] }
+  let out ← IO.Process.output { cmd := ← Shell.locate Tools.qpdf, args := #["--json-output", "--json-key=attachments", input, "-"] }
   unless out.exitCode == 0 || out.exitCode == 3 do
     throw <| IO.userError s!"qpdf failed ({out.exitCode}): {out.stderr.trimAscii}"
   let attachments := (← IO.ofExcept (Json.parse out.stdout)).getObjValD "attachments"

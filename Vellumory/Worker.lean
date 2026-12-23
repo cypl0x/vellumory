@@ -5,6 +5,7 @@ import Vellumory.Scheduler
 import Std.Sync.Mutex
 import Std.Data.HashMap
 import Vellumory.Tools
+import Vellumory.Shell
 
 open System Std
 namespace Vellumory.Worker
@@ -566,9 +567,11 @@ def serve : IO UInt32 := do
         shared.send <| Json.mkObj [("id", id), ("result", Json.mkObj [("protocol", toJson (3 : Nat)),
           ("mupdf", toJson shared.engine), ("threads", toJson threads), ("cores", toJson cores),
           ("runtime", toJson shared.runtime.toString),
-          -- The programs it runs: absolute in the Nix package, names on PATH otherwise.
-          ("tools", Json.mkObj [("qpdf", toJson Tools.qpdf), ("verapdf", toJson Tools.verapdf),
-            ("ocrmypdf", toJson Tools.ocrmypdf)])])]
+          -- The programs it runs: absolute in the Nix package, names on PATH otherwise
+          -- (also when a Nix-built worker has moved, as in the prebuilt archives).
+          ("tools", Json.mkObj [("qpdf", toJson (← Shell.locate Tools.qpdf)),
+            ("verapdf", toJson (← Shell.locate Tools.verapdf)),
+            ("ocrmypdf", toJson (← Shell.locate Tools.ocrmypdf))])])]
       | "open" =>
         let (next, info) ← openFile params (sizes := some (shared.persistent / "sizes"))
         opened := opened.insert (← optionalNat params "doc" 0) next

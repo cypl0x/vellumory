@@ -859,6 +859,10 @@ def testShell : IO Unit := do
   ensure (output.stdout.trimAscii.toString == (toJson literals).compress) "argument boundaries changed"
   let nonzero ← Shell.run <| Shell.capture (command% self.toString ["--exit-seven"])
   ensure (nonzero.exitCode == 7) "exit status lost"
+  -- A tool's pinned path that is gone (a moved Nix worker) becomes its name.
+  ensure ((← Shell.locate self.toString) == self.toString) "an existing path is kept"
+  ensure ((← Shell.locate "/nix/store/gone-qpdf-12.0/bin/qpdf") == "qpdf") "a missing path becomes its name"
+  ensure ((← Shell.locate "qpdf") == "qpdf") "a name is kept"
   let rejected ← try
     let _ ← Shell.run <| Shell.checked (command% self.toString ["--exit-seven"])
     pure false

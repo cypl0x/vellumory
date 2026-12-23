@@ -43,7 +43,7 @@ structure ExternalReport where
 
 def checkWithQpdf (path : System.FilePath) : IO ExternalReport := do
   let absolute ← IO.FS.realPath path
-  let result ← Shell.run <| Shell.capture (command% Tools.qpdf ["--check", absolute.toString])
+  let result ← Shell.run <| Shell.capture (command% (← Shell.locate Tools.qpdf) ["--check", absolute.toString])
   return { engine := "qpdf", status := qpdfStatus result.exitCode,
            exitCode := result.exitCode, stdout := result.stdout, stderr := result.stderr }
 
