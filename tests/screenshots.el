@@ -159,6 +159,22 @@
        (vellumory-shot--wait (lambda () (and (frame-live-p vellumory--link-preview-frame)
                                              (frame-visible-p vellumory--link-preview-frame))))
        (sit-for 0.5)))
+    ('download
+     ;; A paper opened from Dired with no worker anywhere: the offer to
+     ;; download it.  The question waits for a key, so the paper opens from a
+     ;; timer: this scene returns, the frame is captured with the question in
+     ;; it, and the review Emacs is ended unanswered (the last scene).
+     (let* ((paper (vellumory-shot--file "tracemonkey"))
+            (copy (expand-file-name "paper.pdf" (file-name-directory paper)))
+            (nowhere (make-temp-file "vellumory-no-workers-" t)))
+       (copy-file paper copy t)
+       (dired (file-name-directory copy))
+       (dired-goto-file copy)
+       (run-at-time 0.1 nil (lambda ()
+                              (let ((vellumory-program (expand-file-name "vellumory" nowhere))
+                                    (process-environment (cons (concat "XDG_DATA_HOME=" nowhere)
+                                                               process-environment)))
+                                (ignore-errors (find-file copy)))))))
     (_ (error "Unknown scene %s" scene))))
 
 (defun vellumory-shot-reset ()

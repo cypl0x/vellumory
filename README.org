@@ -500,7 +500,7 @@ of 2025-07-26 (nixpkgs); Vellumory 0.1.0.
 
 |                        | Vellumory                                                | DocView                                    | pdf-tools                                     | emacs-reader                              | EAF PDF viewer                   |
 |------------------------+----------------------------------------------------------+--------------------------------------------+-----------------------------------------------+-------------------------------------------+----------------------------------|
-| Needs besides Emacs    | its worker (Lean, MuPDF), built from source              | a converter (Ghostscript or MuPDF)         | epdfinfo (poppler), compiled on install       | a dynamic module (MuPDF), built with make | Python, Qt and PyMuPDF           |
+| Needs besides Emacs    | its worker (Lean, MuPDF), downloaded when asked or built | a converter (Ghostscript or MuPDF)         | epdfinfo (poppler), compiled on install       | a dynamic module (MuPDF), built with make | Python, Qt and PyMuPDF           |
 | Pages drawn by         | Emacs                                                    | Emacs                                      | Emacs                                         | Emacs                                     | Qt, over the Emacs frame         |
 | Rendering              | worker threads, visible tiles only                       | every page to an image file up front       | epdfinfo, one page per request                | 8 threads in the module                   | PyMuPDF                          |
 | Continuous pages       | yes                                                      | page edge advances (=doc-view-continuous=) | roll mode (=pdf-view-roll-minor-mode=)        | one page, continuing to the next          | ?                                |
@@ -530,20 +530,20 @@ module adds around it.  Each of those additions, from the module's
 =config.el= and =packages.el= (Doom at the commit this repository's flake
 pins), and what =:tools vellumory= does instead:
 
-| =:tools pdf= (pdf-tools)                                  | =:tools vellumory=                                                                   |
-|-----------------------------------------------------------+--------------------------------------------------------------------------------------|
-| PDFs open by name and by content                          | the same (=vellumory-install=), and EPUB, MOBI, XPS, CBZ, FB2, office, DjVu, PS, DVI |
-| Without =epdfinfo=: plain text, and a message to build it | without the worker: a message naming it and =M-x vellumory-doctor=                   |
-| =epdfinfo= compiles in Emacs (=M-x pdf-tools-install=)    | the worker comes built from Nix, or =lake build=; nothing compiles in Emacs          |
-| One page at a time, fit to the page by default            | continuous pages, fit to the width by default (=P= fits the page)                    |
-| HiDPI by scaling                                          | rendered at the display's resolution                                                 |
-| Popup rules for the outline and annotation buffers        | contents and previews in a side window that follows its document                     |
-| =q= kills the buffer                                      | =q= quits                                                                            |
-| Midnight colours refreshed when the theme changes         | page colours that follow the theme, inversion, and night mode per document           |
-| No "file is large" question for PDFs                      | none for any document Vellumory opens                                                |
-| Reading position by saveplace-pdf-view (page and zoom)    | the exact position (page, offset, zoom), by file and by content                      |
-| =pdf:= Org links by org-pdftools                          | =vellumory:= links with exact positions; =pdf:= links open too without pdf-tools     |
-| evil keys from evil-collection                            | its own evil keys, =SPC m= and the =?= menu                                          |
+| =:tools pdf= (pdf-tools)                                  | =:tools vellumory=                                                                    |
+|-----------------------------------------------------------+---------------------------------------------------------------------------------------|
+| PDFs open by name and by content                          | the same (=vellumory-install=), and EPUB, MOBI, XPS, CBZ, FB2, office, DjVu, PS, DVI  |
+| Without =epdfinfo=: plain text, and a message to build it | without the worker: an offer to download it, else the doctor says how to get it       |
+| =epdfinfo= compiles in Emacs (=M-x pdf-tools-install=)    | the worker comes prebuilt (=M-x vellumory-download-worker=), from Nix or =lake build= |
+| One page at a time, fit to the page by default            | continuous pages, fit to the width by default (=P= fits the page)                     |
+| HiDPI by scaling                                          | rendered at the display's resolution                                                  |
+| Popup rules for the outline and annotation buffers        | contents and previews in a side window that follows its document                      |
+| =q= kills the buffer                                      | =q= quits                                                                             |
+| Midnight colours refreshed when the theme changes         | page colours that follow the theme, inversion, and night mode per document            |
+| No "file is large" question for PDFs                      | none for any document Vellumory opens                                                 |
+| Reading position by saveplace-pdf-view (page and zoom)    | the exact position (page, offset, zoom), by file and by content                       |
+| =pdf:= Org links by org-pdftools                          | =vellumory:= links with exact positions; =pdf:= links open too without pdf-tools      |
+| evil keys from evil-collection                            | its own evil keys, =SPC m= and the =?= menu                                           |
 
 What pdf-tools still does that Vellumory does not is in the next section.
 
@@ -567,9 +567,9 @@ What pdf-tools still does that Vellumory does not is in the next section.
   Vellumory's (11.8–13.7 ms).
 - *doc-tools* renders every page when a file opens, so its scrolling is
   smooth too: worst step 7.0–9.5 ms against Vellumory's 6.1–6.6 ms.
-- *Vellumory* needs a worker you build yourself today, has been used only
-  on Linux (CI also runs its tests, graphical ones included, on macOS),
-  and is young (0.1.3).
+- *Vellumory* comes prebuilt only for x86_64 Linux and Apple silicon
+  (elsewhere you build its worker), has been used only on Linux (CI also
+  runs its tests, graphical ones included, on macOS), and is young (0.1.3).
 
 ** Other and upcoming packages
 :PROPERTIES:
@@ -883,6 +883,11 @@ Edits, validation and OCR use the qpdf, veraPDF and ocrmypdf found on
 =PATH=.  The archives are made by the Release workflow
 ([[file:.github/workflows/release.yml][.github/workflows/release.yml]]) with =lean --run scripts/Build.lean bundle=.
 
+[[file:docs/screenshots/doom-download.png]]
+
+/A paper opened from Dired in Doom with no worker installed: Vellumory
+offers the prebuilt one of its version (=d= downloads it, =n= leaves it)./
+
 ** Nix flake
 :PROPERTIES:
 :CUSTOM_ID: nix-flake
@@ -1158,28 +1163,28 @@ menu).  The defaults are meant to work without configuration.
 :PROPERTIES:
 :CUSTOM_ID: options
 :END:
-| Option                              | Default                           | Meaning                                                        |
-|-------------------------------------+-----------------------------------+----------------------------------------------------------------|
-| =vellumory-program=                 | beside the Lisp, else downloaded  | the worker                                                     |
-| =vellumory-worker-auto-download=    | =ask=                             | when the worker is missing: =ask=, =t= (download) or =nil=     |
-| =vellumory-spread=                  | =nil=                             | =book= or =pairs= to open with two pages                       |
-| =vellumory-theme=                   | =nil=                             | page colours: =tint=, =invert= or =auto=                       |
-| =vellumory-show-thumbnails=         | =t=                               | page previews when a document opens                            |
-| =vellumory-smooth-scroll=           | =t=                               | animate screen-wise scrolling                                  |
-| =vellumory-header-line=             | =t=                               | page, zoom and status above the pages                          |
-| =vellumory-watch-file=              | =t=                               | reload when the file changes                                   |
-| =vellumory-confirm-external-links=  | =t=                               | ask before opening a link that leaves the document             |
-| =vellumory-link-preview=            | =t=                               | preview links within the document on hover                     |
-| =vellumory-link-preview-delay=      | =0.3=                             | seconds before the preview shows                               |
-| =vellumory-reflow-measure=          | =70=                              | characters per line in reading mode                            |
-| =vellumory-reflow-colours=          | =auto=                            | reading mode colours: =theme=, =paper=, =sepia=, =night=       |
-| =vellumory-reflow-narrow-width=     | =nil=                             | columns below which windows switch to reading mode             |
-| =vellumory-follow-document-display= | =t=                               | open documents as they ask (two pages, outline)                |
-| =vellumory-dired-key=               | =";"=                             | Dired prefix for batch commands, or =nil=                      |
-| =vellumory-sync-tex-viewer=         | =t=                               | become AUCTeX's PDF viewer                                     |
-| =vellumory-org-export-standards=    | =("ua-2" "a-4f")=                 | standards of the LaTeX Org export                              |
-| =vellumory-gc-threshold=            | 64 MiB                            | GC threshold while the view moves (left to gcmh when it is on) |
-| =vellumory-deep-rest-delay=         | 30 (seconds)                      | after this long without reading the worker drops its caches    |
+| Option                              | Default                          | Meaning                                                        |
+|-------------------------------------+----------------------------------+----------------------------------------------------------------|
+| =vellumory-program=                 | beside the Lisp, else downloaded | the worker                                                     |
+| =vellumory-worker-auto-download=    | =ask=                            | when the worker is missing: =ask=, =t= (download) or =nil=     |
+| =vellumory-spread=                  | =nil=                            | =book= or =pairs= to open with two pages                       |
+| =vellumory-theme=                   | =nil=                            | page colours: =tint=, =invert= or =auto=                       |
+| =vellumory-show-thumbnails=         | =t=                              | page previews when a document opens                            |
+| =vellumory-smooth-scroll=           | =t=                              | animate screen-wise scrolling                                  |
+| =vellumory-header-line=             | =t=                              | page, zoom and status above the pages                          |
+| =vellumory-watch-file=              | =t=                              | reload when the file changes                                   |
+| =vellumory-confirm-external-links=  | =t=                              | ask before opening a link that leaves the document             |
+| =vellumory-link-preview=            | =t=                              | preview links within the document on hover                     |
+| =vellumory-link-preview-delay=      | =0.3=                            | seconds before the preview shows                               |
+| =vellumory-reflow-measure=          | =70=                             | characters per line in reading mode                            |
+| =vellumory-reflow-colours=          | =auto=                           | reading mode colours: =theme=, =paper=, =sepia=, =night=       |
+| =vellumory-reflow-narrow-width=     | =nil=                            | columns below which windows switch to reading mode             |
+| =vellumory-follow-document-display= | =t=                              | open documents as they ask (two pages, outline)                |
+| =vellumory-dired-key=               | =";"=                            | Dired prefix for batch commands, or =nil=                      |
+| =vellumory-sync-tex-viewer=         | =t=                              | become AUCTeX's PDF viewer                                     |
+| =vellumory-org-export-standards=    | =("ua-2" "a-4f")=                | standards of the LaTeX Org export                              |
+| =vellumory-gc-threshold=            | 64 MiB                           | GC threshold while the view moves (left to gcmh when it is on) |
+| =vellumory-deep-rest-delay=         | 30 (seconds)                     | after this long without reading the worker drops its caches    |
 
 The rendering options (=vellumory-strip-height=, =vellumory-refine-delay=,
 =vellumory-prefetch-screens=, ...) come from measurements; change them
@@ -1305,8 +1310,9 @@ can fix it, offers a button.
 - *macOS or Windows?*  The flake also declares Apple silicon Macs
   (=aarch64-darwin=), and CI builds it on macOS 26 and runs its tests there
   on every change: the Lean suites, the proof audit, the Emacs tests, and the
-  graphical tests in Emacs's Cocoa build (all 32 pass).  No person has used
-  it on a Mac yet.  Intel
+  graphical tests in Emacs's Cocoa build (all 32 pass), and each release
+  carries a prebuilt archive for it.  No person has used it on a Mac yet.
+  Intel
   Macs are out: nixpkgs 26.11 dropped them.  Windows is untried.  Reports are
   welcome.
 - *Can I print or sign?*  Print, yes: =M-x vellumory-print= (or the File

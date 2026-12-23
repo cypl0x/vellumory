@@ -451,7 +451,9 @@ An inner loop becomes a trace of its own; the outer loop calls it.
 /-- The scenes of tests/screenshots.el, in order. -/
 def screenshotScenes : List String :=
   ["reading", "search", "contents", "spread", "info", "validation", "history", "diff", "syntax", "menu",
-   "reflow", "preview"]
+   "reflow", "preview",
+   -- Last: its question is left open, unanswered, when the review Emacs ends.
+   "download"]
 
 /-- The README's screenshots: each scene of tests/screenshots.el set up in a
     Doom of its own on the review display (a private Xvfb), the frame captured
