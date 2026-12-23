@@ -206,6 +206,7 @@
     ("u" "Stop reading them in Vellumory" vellumory-uninstall)
     ("m" "The manual" vellumory-info)
     ("!" "Check the setup (doctor)" vellumory-doctor)
+    ("S" "The snapshot store" vellumory-store)
     ("," "Customize…" vellumory-dispatch--customize)]])
 
 (transient-define-infix vellumory-dispatch--link-preview ()

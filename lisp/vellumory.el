@@ -2096,6 +2096,7 @@ Mouse events inside an area arrive prefixed with its id.")
     ["Reload" vellumory-reload] ["Set bookmark…" bookmark-set]
     ["Reading mode (reflowed text)" vellumory-reflow]
     ["All commands…" vellumory-dispatch] ["Manual" vellumory-info]
+    ["The snapshot store" vellumory-store]
     ["Check the setup (doctor)" vellumory-doctor] ["Help" describe-mode]))
 
 (defun vellumory--page-string ()

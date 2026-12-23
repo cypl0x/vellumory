@@ -365,6 +365,12 @@ ISO 32000 copy is found to use 40-bit RC4)
 checkout, external-change capture, locking, atomic writes keeping permissions,
 hash verification on restore, deterministic edits; history theorems audited
 ** DONE Tree UI (=vellumory-history=)
+** DONE The store gives space back (=vellumory-store=; =store=, =forget=,
+=restore=, =prune= in the CLI): sizes by document with shared snapshots
+counted once, forgetting a history is taken back until the next prune, pruning
+deletes only what no kept history names, asks first, stops at an unreadable
+history and never runs during an edit (store lock: edits shared, prune
+exclusive); Lean suite and ERT (since 2026-12-24)
 ** DONE Semantic diff between any two states (=d= in the history tree):
 pages aligned by text, word-level changes highlighted in the reader, metadata
 and structure by field; LCS soundness theorems audited

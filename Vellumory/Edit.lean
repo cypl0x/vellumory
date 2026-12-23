@@ -5,6 +5,7 @@ import Vellumory.Native
 import Vellumory.Tools
 import Vellumory.Metadata
 import Std.Time.DateTime.Timestamp
+import Std.Data.HashMap
 
 /-! Safe, reversible document edits.
 
@@ -515,12 +516,27 @@ def saveHistory (s : Store) (h : History.History) : IO Unit := do
   privateDirectory (s.root / "history")
   atomicWrite (s.historyFile (← historyKey h.path)) (h.toJson.compress ++ "\n").toUTF8
 
-/-- Serialize all history changes for one document across processes. -/
-def withLock (s : Store) (path : FilePath) (action : IO α) : IO α := do
+/-- Hold the store's own lock: shared by everything that records a state,
+    exclusive for pruning, so no snapshot is deleted while an edit that found
+    it stored is about to name it. -/
+def withStoreLock (s : Store) (exclusive : Bool) (action : IO α) : IO α := do
   privateDirectory (s.root / "locks")
-  let handle ← IO.FS.Handle.mk (s.root / "locks" / ((← historyKey path) ++ ".lock")) .append
+  let handle ← IO.FS.Handle.mk (s.root / "locks" / "store.lock") .append
+  if exclusive then
+    unless ← handle.tryLock do
+      throw <| IO.userError "The store is in use by an edit: try again when it has finished"
+  else handle.lock (exclusive := false)
+  try action finally handle.unlock
+
+/-- Serialize all changes to the history with this key across processes. -/
+def withKeyLock (s : Store) (key : String) (action : IO α) : IO α := withStoreLock s false do
+  let handle ← IO.FS.Handle.mk (s.root / "locks" / (key ++ ".lock")) .append
   handle.lock
   try action finally handle.unlock
+
+/-- Serialize all history changes for one document across processes. -/
+def withLock (s : Store) (path : FilePath) (action : IO α) : IO α := do
+  withKeyLock s (← historyKey path) action
 
 def pageCount (bytes : ByteArray) (password : String := "") : IO Nat := do
   return (← Native.pageSizes (← Native.openDocument bytes password)).size
@@ -659,5 +675,148 @@ def snapshot (s : Store) (path : FilePath) (i : Nat) : IO FilePath := do
   let some node := h.nodes[i]? | throw <| IO.userError s!"No state {i} in this history"
   let _ ← s.get node.hash
   return s.object node.hash
+
+/-! ## Looking after the store
+
+A history never loses a state, so the store only grows. Space comes back in
+two steps, and the first can be taken back: `forget` sets a document's whole
+history aside, `restore` puts it back, and `prune` deletes what was set aside
+together with every snapshot that no remaining history names. -/
+
+/-- What the store holds for one document. -/
+structure Entry where
+  /-- Name of its file in the store, without the extension. -/
+  id : String
+  file : FilePath
+  history : History.History
+  forgotten : Bool
+
+/-- The key of the document a store file belongs to: `KEY` or `KEY.N`. -/
+def Entry.key (id : String) : String := (id.splitOn ".").headD id
+
+def entries (s : Store) (forgotten : Bool) : IO (Array Entry) := do
+  let directory := s.root / (if forgotten then "forgotten" else "history")
+  unless ← directory.pathExists do return #[]
+  let mut found := #[]
+  for item in ← directory.readDir do
+    if item.path.extension == some "json" then
+      match Json.parse (← IO.FS.readFile item.path) >>= History.fromJson with
+      | .ok history =>
+        found := found.push { id := (item.path.fileStem.getD ""), file := item.path, history, forgotten }
+      | .error e => throw <| IO.userError s!"history {item.path} is unreadable: {e}"
+  return found.qsort (·.id < ·.id)
+
+/-- Every snapshot in the store: hash, file and size in bytes. Files an
+    interrupted write left behind come second. -/
+def objectFiles (s : Store) : IO (Array (String × FilePath × Nat) × Array FilePath) := do
+  let directory := s.root / "objects"
+  unless ← directory.pathExists do return (#[], #[])
+  let mut objects := #[]
+  let mut strays := #[]
+  for shelf in ← directory.readDir do
+    if ← shelf.path.isDir then
+      for item in ← shelf.path.readDir do
+        if item.path.extension == some "pdf" then
+          objects := objects.push
+            (item.path.fileStem.getD "", item.path, (← item.path.metadata).byteSize.toNat)
+        else strays := strays.push item.path
+  return (objects.qsort (·.1 < ·.1), strays)
+
+def Entry.hashes (e : Entry) : Array String :=
+  e.history.nodes.foldl (fun seen node => if seen.contains node.hash then seen else seen.push node.hash) #[]
+
+/-- How many kept histories name each snapshot. -/
+def references (kept : Array Entry) : Std.HashMap String Nat :=
+  kept.foldl (fun counts entry =>
+    entry.hashes.foldl (fun counts hash => counts.insert hash (counts.getD hash 0 + 1)) counts) {}
+
+/-- What the store holds: every document's history with its size, and what
+    pruning would give back. Changes nothing. -/
+def report (s : Store) : IO Json := withStoreLock s false do
+  let kept ← entries s false
+  let forgotten ← entries s true
+  let (objects, _) ← objectFiles s
+  let counts := references kept
+  let sizes : Std.HashMap String Nat := objects.foldl (fun m (hash, _, size) => m.insert hash size) {}
+  let unnamed := objects.filter fun (hash, _, _) => !counts.contains hash
+  let total (items : Array (String × FilePath × Nat)) := items.foldl (fun sum (_, _, size) => sum + size) 0
+  let mut rows := #[]
+  for entry in kept ++ forgotten do
+    let hashes := entry.hashes
+    let bytes := hashes.foldl (fun sum hash => sum + sizes.getD hash 0) 0
+    -- Snapshots nothing else keeps: what forgetting and pruning this one frees.
+    let own := hashes.foldl (fun sum hash =>
+      if counts.getD hash 0 ≤ (if entry.forgotten then 0 else 1) then sum + sizes.getD hash 0 else sum) 0
+    rows := rows.push <| Json.mkObj
+      [("id", .str entry.id), ("path", .str entry.history.path),
+       ("present", .bool (← FilePath.pathExists entry.history.path)),
+       ("forgotten", .bool entry.forgotten), ("states", Vellumory.toJson entry.history.nodes.size),
+       ("bytes", Vellumory.toJson bytes), ("own", Vellumory.toJson own),
+       ("time", Vellumory.toJson (entry.history.nodes.foldl (fun latest node => max latest node.time) 0))]
+  return .mkObj
+    [("root", .str s.root.toString), ("objects", Vellumory.toJson objects.size),
+     ("bytes", Vellumory.toJson (total objects)),
+     ("reclaimable", .mkObj [("objects", Vellumory.toJson unnamed.size),
+                             ("bytes", Vellumory.toJson (total unnamed))]),
+     ("histories", .arr rows)]
+
+/-- Set the histories with these ids aside. Their snapshots stay until the
+    next `prune`, and until then `restore` brings them back. -/
+def forget (s : Store) (ids : Array String) : IO Json := do
+  let mut done := #[]
+  for id in ids do
+    let name ← withKeyLock s id do
+      let file := s.historyFile id
+      unless ← file.pathExists do throw <| IO.userError s!"No history {id} in the store"
+      privateDirectory (s.root / "forgotten")
+      -- An earlier forgotten history of the same document keeps its file.
+      let mut name := id
+      let mut count := 0
+      while ← (s.root / "forgotten" / (name ++ ".json")).pathExists do
+        count := count + 1
+        name := s!"{id}.{count}"
+      IO.FS.rename file (s.root / "forgotten" / (name ++ ".json"))
+      pure name
+    done := done.push (Json.str name)
+  return .mkObj [("forgotten", .arr done)]
+
+/-- Put forgotten histories back, unless their document has a newer one. -/
+def restore (s : Store) (ids : Array String) : IO Json := do
+  let mut done := #[]
+  for id in ids do
+    let key := Entry.key id
+    withKeyLock s key do
+      let file := s.root / "forgotten" / (id ++ ".json")
+      unless ← file.pathExists do throw <| IO.userError s!"No forgotten history {id} in the store"
+      if ← (s.historyFile key).pathExists then
+        throw <| IO.userError "The document has a newer history: forget that one first"
+      privateDirectory (s.root / "history")
+      IO.FS.rename file (s.historyFile key)
+    done := done.push (Json.str key)
+  return .mkObj [("restored", .arr done)]
+
+/-- Delete the forgotten histories and every snapshot no kept history names.
+    Nothing is deleted when a kept history cannot be read, or while an edit
+    runs. With `dry`, only say what would go. -/
+def prune (s : Store) (dry : Bool := false) : IO Json := withStoreLock s true do
+  let kept ← entries s false
+  let counts := references kept
+  let (objects, strays) ← objectFiles s
+  let unnamed := objects.filter fun (hash, _, _) => !counts.contains hash
+  let mut forgotten : Array FilePath := #[]
+  if ← (s.root / "forgotten").pathExists then
+    forgotten := (← (s.root / "forgotten").readDir).map (·.path)
+  unless dry do
+    for (_, file, _) in unnamed do IO.FS.removeFile file
+    for file in strays ++ forgotten do IO.FS.removeFile file
+    -- Locks of documents the store no longer knows; nobody holds one now.
+    for item in ← (s.root / "locks").readDir do
+      let key := item.path.fileStem.getD ""
+      if item.path.extension == some "lock" && key != "store" && !kept.any (·.id == key) then
+        IO.FS.removeFile item.path
+  return .mkObj
+    [("dry", .bool dry), ("objects", Vellumory.toJson unnamed.size),
+     ("bytes", Vellumory.toJson (unnamed.foldl (fun sum (_, _, size) => sum + size) 0)),
+     ("histories", Vellumory.toJson (forgotten.filter (·.extension == some "json")).size)]
 
 end Vellumory.Edit

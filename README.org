@@ -392,10 +392,12 @@ Undo (=C-/=) and redo (=C-?=) restore stored snapshots byte for byte, also
 in a later session.  Undo and then edit differently, and the history
 branches: =e h= shows the tree, where =c= makes any state current, =v=
 opens it read-only and =d= compares it with the file.  A file changed by
-another program is recorded first.  Edits keep PDF/A documents PDF/A (the
-test suite checks this with veraPDF for PDF/A-1b and -2b), metadata edits
-keep the Info dictionary, the catalog and XMP consistent, and passwords
-never appear on a command line or in the history.
+another program is recorded first.  The snapshots take disk space: =M-x
+vellumory-store= lists them by document, and frees space in two steps of
+which the first, forgetting a history, can be taken back.  Edits keep PDF/A
+documents PDF/A (the test suite checks this with veraPDF for PDF/A-1b and
+-2b), metadata edits keep the Info dictionary, the catalog and XMP
+consistent, and passwords never appear on a command line or in the history.
 
 Extracting pages (=e x=), splitting (=e s=), exporting text (=e t=) and
 exporting pages you mark in the previews or from the right-click menu
@@ -1304,7 +1306,8 @@ can fix it, offers a button.
   default, and =M-x vellumory-open= always uses Vellumory.
 - *How much disk does the history take?*  Each state is a complete copy,
   stored once however often it recurs: a 2 MB paper edited ten times takes
-  up to 22 MB.  There is no command to prune the store yet.
+  up to 22 MB.  =M-x vellumory-store= lists the store by document; there =d=
+  forgets a history (=u= takes that back) and =x= prunes what was forgotten.
 - *Can I edit the text on a page?*  No.  For the raw PDF, the syntax view
   lets an expert change objects.
 - *macOS or Windows?*  The flake also declares Apple silicon Macs
@@ -1522,6 +1525,7 @@ vellumory qdf FILE                     # editable QDF in the cache; prints its p
 vellumory diff OLD NEW                 # the semantic comparison
 vellumory edit FILE '{"op":"rotate","pages":[1,3],"degrees":90}'
 vellumory undo FILE | redo FILE | history FILE | checkout FILE N | snapshot FILE N
+vellumory store | forget ID… | restore ID… | prune [--dry-run]   # what the store holds; give space back
 vellumory extract FILE 1-3,7 OUT.pdf
 vellumory split FILE 10 'out/part-%d.pdf'
 vellumory merge OUT.pdf A.pdf B.pdf

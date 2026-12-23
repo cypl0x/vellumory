@@ -112,6 +112,33 @@ def snapshotCmd : Cmd := `[Cli|
     state : Nat; "Index of the state in the history."
 ]
 
+def runStore (_ : Parsed) : IO UInt32 := jsonCommand do Edit.report (← Edit.Store.default)
+def runForget (p : Parsed) : IO UInt32 := jsonCommand do
+  Edit.forget (← Edit.Store.default) (p.variableArgsAs! String)
+def runRestore (p : Parsed) : IO UInt32 := jsonCommand do
+  Edit.restore (← Edit.Store.default) (p.variableArgsAs! String)
+def runPrune (p : Parsed) : IO UInt32 := jsonCommand do
+  Edit.prune (← Edit.Store.default) (p.hasFlag "dry-run")
+
+def storeCmd : Cmd := `[Cli|
+  store VIA runStore; "Print what the store holds, per document, and what pruning would free, as JSON."
+]
+def forgetCmd : Cmd := `[Cli|
+  forget VIA runForget; "Set whole histories aside. Their snapshots stay until the next prune; restore undoes it."
+  ARGS:
+    ...ids : String; "Ids of histories, as store prints them."
+]
+def restoreCmd : Cmd := `[Cli|
+  restore VIA runRestore; "Put forgotten histories back."
+  ARGS:
+    ...ids : String; "Ids of forgotten histories, as store prints them."
+]
+def pruneCmd : Cmd := `[Cli|
+  prune VIA runPrune; "Delete the forgotten histories and every snapshot no kept history names. Not undoable."
+  FLAGS:
+    n, "dry-run"; "Only say what would be deleted."
+]
+
 def runText (p : Parsed) : IO UInt32 := do
   let bytes ← IO.FS.readBinFile (fileArg p)
   let doc ← Native.openDocumentAs bytes (fileArg p).toString ""
@@ -395,6 +422,10 @@ def rootCmd : Cmd := `[Cli|
     historyCmd;
     checkoutCmd;
     snapshotCmd;
+    storeCmd;
+    forgetCmd;
+    restoreCmd;
+    pruneCmd;
     textCmd;
     infoCmd;
     renderCmd;

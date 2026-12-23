@@ -222,7 +222,8 @@ state."
     (vellumory-search . vellumory-occur-mode-map)
     (vellumory-syntax . vellumory-syntax-mode-map)
     (vellumory-dired . vellumory-batch-mode-map)
-    (vellumory-annotate . vellumory-annotation-list-mode-map))
+    (vellumory-annotate . vellumory-annotation-list-mode-map)
+    (vellumory-store . vellumory-store-mode-map))
   "Views whose keys are their own commands, as (FEATURE . KEYMAP).")
 
 (defun vellumory-evil--view-keys (map)

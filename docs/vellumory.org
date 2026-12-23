@@ -2395,10 +2395,52 @@ Two things are good to know:
 - A document's history belongs to its path.  If you move or rename the
   file, its next edit starts a new history for the new path.  The old
   snapshots stay in the store, but the new history does not link to them.
-- The store only grows: every state is a complete copy of the document,
-  stored once.  There is no command to prune it yet.  Its files are ordinary
-  files; deleting them is possible, but it takes away the ability to go
-  back.
+- The store only grows by itself: every state is a complete copy of the
+  document, stored once.  The next section says how to see what it holds
+  and how to give space back.
+
+** Freeing space in the store
+#+cindex: store, pruning
+#+cindex: disk space
+#+cindex: forgetting a history
+#+findex: vellumory-store
+#+findex: vellumory-store-mode
+
+- Key: M-x vellumory-store :: List what the store holds for each document.
+  It is also in the PDF menu, under Setup in ~vellumory-dispatch~ when no
+  document is selected (=S=), and in Doom on =SPC m e S=.
+
+Each line is one document's history: its name and directory, the number
+of states, the room they take (/Size/), and the part of that no other
+document shares (/Frees/).  Two documents that were once the same file
+share that state's snapshot, so the sizes can add up to more than the store
+takes.  A line says =file missing= when the document is no longer where
+it was, and =forgotten= when its history has been set aside.  The mode
+line says how much the store takes and how much pruning would free.
+
+Space comes back in two steps, and only the second is final:
+
+#+attr_texinfo: :compact t
+- Key: d (vellumory-store-forget) :: Forget the history on this line.  The
+  history is set aside, its snapshots stay, and the document is not
+  touched.  If you edit the document afterwards, it starts a new history
+  from its current state.
+- Key: D (vellumory-store-forget-missing) :: Forget every history whose
+  document is missing, after asking.  Moved and renamed documents leave
+  such histories behind.
+- Key: u (vellumory-store-restore) :: Bring the forgotten history on this
+  line back.  This is refused when the document has started a new history
+  since: forget that one first.
+- Key: x (vellumory-store-prune) :: Delete the forgotten histories and every
+  snapshot that no remaining history names.  Vellumory says how many
+  snapshots and bytes will go and asks you to type =yes=, because this is the
+  one step that cannot be undone.
+- Key: RET (vellumory-store-visit) :: Open the document on this line.
+- Key: g (vellumory-store-refresh) :: Read the store again.
+
+Pruning never changes a document, and a history that is kept loses none
+of its states.  It refuses to run while an edit is in progress, and it
+deletes nothing if it finds a history it cannot read.
 
 ** Documents that cannot be edited
 #+cindex: read-only files
@@ -2841,6 +2883,13 @@ $ vellumory validate -f 1b paper.pdf
 - ~vellumory checkout FILE N~ :: Make state N current.  Nothing is discarded.
 - ~vellumory snapshot FILE N~ :: Print the path of state N's snapshot in the
   store, without changing the file.
+- ~vellumory store~ :: Print what the store holds as JSON: each history
+  with its id, document, states and bytes, and what pruning would free.
+- ~vellumory forget ID…~ :: Set whole histories aside.  Their snapshots
+  stay until the next prune.
+- ~vellumory restore ID…~ :: Put forgotten histories back.
+- ~vellumory prune~ :: Delete the forgotten histories and every snapshot no
+  kept history names.  With =--dry-run= it only reports what would go.
 
 Each edit prints a short summary, such as:
 
@@ -3809,7 +3858,8 @@ else claims them.
 ** How much disk space does the history take?
 Every state is a complete copy of the document, stored once however often
 it recurs.  A 2 MB paper edited ten times takes up to 22 MB in the store.
-There is no command to prune the store yet.
+~M-x vellumory-store~ lists the store by document and frees space (see
+[[*Freeing space in the store]]).
 
 ** Can I edit the text on a page?
 No.  Vellumory edits a document's structure, not its page content.  For

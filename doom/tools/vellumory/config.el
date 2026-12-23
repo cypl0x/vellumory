@@ -79,7 +79,8 @@
          :desc "Remove encryption"       "P" #'vellumory-decrypt
          :desc "Undo"                    "u" #'vellumory-undo
          :desc "Redo"                    "U" #'vellumory-redo
-         :desc "History tree"            "h" #'vellumory-history)
+         :desc "History tree"            "h" #'vellumory-history
+         :desc "Snapshot store"          "S" #'vellumory-store)
         (:prefix ("a" . "annotate")
          :desc "Highlight selection"  "h" #'vellumory-highlight
          :desc "Underline selection"  "u" #'vellumory-underline

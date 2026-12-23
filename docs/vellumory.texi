@@ -192,6 +192,7 @@ Editing safely
 * Undo and redo::
 * The history tree::
 * Where the history lives::
+* Freeing space in the store::
 * Documents that cannot be edited::
 * Writing new files::
 * Printing::
@@ -3387,6 +3388,7 @@ in can be brought back exactly.
 * Undo and redo::
 * The history tree::
 * Where the history lives::
+* Freeing space in the store::
 * Documents that cannot be edited::
 * Writing new files::
 * Printing::
@@ -3737,11 +3739,78 @@ A document's history belongs to its path.  If you move or rename the
 file@comma{} its next edit starts a new history for the new path.  The old
 snapshots stay in the store@comma{} but the new history does not link to them.
 @item
-The store only grows: every state is a complete copy of the document@comma{}
-stored once.  There is no command to prune it yet.  Its files are ordinary
-files; deleting them is possible@comma{} but it takes away the ability to go
-back.
+The store only grows by itself: every state is a complete copy of the
+document@comma{} stored once.  The next section says how to see what it holds
+and how to give space back.
 @end itemize
+
+@node Freeing space in the store
+@section Freeing space in the store
+
+@cindex store, pruning
+@cindex disk space
+@cindex forgetting a history
+@findex vellumory-store
+@findex vellumory-store-mode
+
+@table @asis
+@item @kbd{M-x vellumory-store}
+@findex vellumory-store
+List what the store holds for each document.
+  It is also in the PDF menu@comma{} under Setup in @code{vellumory-dispatch} when no
+  document is selected (@samp{S})@comma{} and in Doom on @samp{SPC m e S}.
+@end table
+
+Each line is one document's history: its name and directory@comma{} the number
+of states@comma{} the room they take (@emph{Size})@comma{} and the part of that no other
+document shares (@emph{Frees}).  Two documents that were once the same file
+share that state's snapshot@comma{} so the sizes can add up to more than the store
+takes.  A line says @samp{file missing} when the document is no longer where
+it was@comma{} and @samp{forgotten} when its history has been set aside.  The mode
+line says how much the store takes and how much pruning would free.
+
+Space comes back in two steps@comma{} and only the second is final:
+
+@table @asis
+@item @kbd{d} (@code{vellumory-store-forget})
+@kindex d
+@findex vellumory-store-forget
+Forget the history on this line.  The
+  history is set aside@comma{} its snapshots stay@comma{} and the document is not
+  touched.  If you edit the document afterwards@comma{} it starts a new history
+  from its current state.
+@item @kbd{D} (@code{vellumory-store-forget-missing})
+@kindex D
+@findex vellumory-store-forget-missing
+Forget every history whose
+  document is missing@comma{} after asking.  Moved and renamed documents leave
+  such histories behind.
+@item @kbd{u} (@code{vellumory-store-restore})
+@kindex u
+@findex vellumory-store-restore
+Bring the forgotten history on this
+  line back.  This is refused when the document has started a new history
+  since: forget that one first.
+@item @kbd{x} (@code{vellumory-store-prune})
+@kindex x
+@findex vellumory-store-prune
+Delete the forgotten histories and every
+  snapshot that no remaining history names.  Vellumory says how many
+  snapshots and bytes will go and asks you to type @samp{yes}@comma{} because this is the
+  one step that cannot be undone.
+@item @kbd{@key{RET}} (@code{vellumory-store-visit})
+@kindex RET
+@findex vellumory-store-visit
+Open the document on this line.
+@item @kbd{g} (@code{vellumory-store-refresh})
+@kindex g
+@findex vellumory-store-refresh
+Read the store again.
+@end table
+
+Pruning never changes a document@comma{} and a history that is kept loses none
+of its states.  It refuses to run while an edit is in progress@comma{} and it
+deletes nothing if it finds a history it cannot read.
 
 @node Documents that cannot be edited
 @section Documents that cannot be edited
@@ -4363,6 +4432,17 @@ Make state N current.  Nothing is discarded.
 @item @code{vellumory snapshot FILE N}
 Print the path of state N's snapshot in the
 store@comma{} without changing the file.
+@item @code{vellumory store}
+Print what the store holds as JSON: each history
+with its id@comma{} document@comma{} states and bytes@comma{} and what pruning would free.
+@item @code{vellumory forget ID…}
+Set whole histories aside.  Their snapshots
+stay until the next prune.
+@item @code{vellumory restore ID…}
+Put forgotten histories back.
+@item @code{vellumory prune}
+Delete the forgotten histories and every snapshot no
+kept history names.  With @samp{--dry-run} it only reports what would go.
 @end table
 
 Each edit prints a short summary@comma{} such as:
@@ -5952,7 +6032,8 @@ else claims them.
 
 Every state is a complete copy of the document@comma{} stored once however often
 it recurs.  A 2 MB paper edited ten times takes up to 22 MB in the store.
-There is no command to prune the store yet.
+@code{M-x vellumory-store} lists the store by document and frees space (see
+@ref{Freeing space in the store}).
 
 @node Can I edit the text on a page?
 @section Can I edit the text on a page?

@@ -132,6 +132,84 @@ def testEdit : IO Unit := do
     ensure ((Json.parse cyclic >>= History.fromJson).toOption.isNone) "cyclic history accepted"
   IO.println "PASS reversible edits, branching history, external changes, determinism, lossless compression, integrity"
 
+/-- The store gives space back in two steps: forgetting a history can be
+    taken back, pruning deletes only what no kept history names. -/
+def testStore : IO Unit := do
+  withScratchDir fun dir => do
+    let store : Edit.Store := { root := dir / "store" }
+    let nat (j : Json) (key : String) := (j.getObjValAs? Nat key).toOption.getD 999
+    let rows (j : Json) : Array Json := (j.getObjValAs? (Array Json) "histories").toOption.getD #[]
+    let text (j : Json) (key : String) := (j.getObjValAs? String key).toOption.getD ""
+    let flag (j : Json) (key : String) := (j.getObjVal? key).toOption == some (Json.bool true)
+    -- Two documents that start with the same bytes: one shared snapshot.
+    let one := dir / "one.pdf"
+    let two := dir / "two.pdf"
+    IO.FS.writeFile one Fixtures.reader
+    IO.FS.writeFile two Fixtures.reader
+    let _ ← Edit.apply store one (.rotate #[1] 90)
+    let _ ← Edit.apply store one (.select #[3, 1])
+    let _ ← Edit.apply store two (.rotate #[2] 180)
+    let edited ← IO.FS.readBinFile one
+    let before ← Edit.report store
+    ensure (nat before "objects" == 4 && (rows before).size == 2) s!"report of two histories: {before.compress}"
+    ensure (nat ((before.getObjVal? "reclaimable").toOption.getD .null) "bytes" == 0) "nothing to reclaim yet"
+    let keyOne ← Edit.historyKey (← IO.FS.realPath one)
+    let some row := (rows before).find? (text · "id" == keyOne) | throw (IO.userError "no row for one.pdf")
+    ensure (nat row "states" == 3 && flag row "present" && !flag row "forgotten") "row of one.pdf"
+    -- Its own snapshots are the two edits; the first state is shared.
+    ensure (nat row "own" < nat row "bytes" && nat row "own" > 0) "shared snapshot counted as not its own"
+    -- A dry run and a run with nothing forgotten delete nothing.
+    let nothing ← Edit.prune store
+    ensure (nat nothing "objects" == 0 && nat nothing "histories" == 0) "prune of a store in use"
+    -- Forgetting keeps every snapshot, and can be taken back.
+    let _ ← Edit.forget store #[keyOne]
+    let after ← Edit.report store
+    ensure (nat after "objects" == 4 && nat ((after.getObjVal? "reclaimable").toOption.getD .null) "objects" == 2)
+      s!"forgotten: two snapshots reclaimable: {after.compress}"
+    ensure ((rows after).any fun r => text r "id" == keyOne && flag r "forgotten") "forgotten row"
+    let dry ← Edit.prune store (dry := true)
+    ensure (nat dry "objects" == 2 && nat dry "histories" == 1 && nat (← Edit.report store) "objects" == 4)
+      "dry run deleted something"
+    let _ ← Edit.restore store #[keyOne]
+    let _ ← Edit.undo store one
+    let _ ← Edit.redo store one
+    ensure ((← IO.FS.readBinFile one) == edited) "restored history undoes and redoes"
+    -- A document edited after it was forgotten has a newer history: restore refuses.
+    let _ ← Edit.forget store #[keyOne]
+    let _ ← Edit.apply store one (.rotate #[1] 90)
+    let refused ← try let _ ← Edit.restore store #[keyOne]; pure false catch _ => pure true
+    ensure refused "restore over a newer history"
+    -- A second forgotten history of the same document keeps its own file.
+    let again ← Edit.forget store #[keyOne]
+    ensure (again.compress == (Json.mkObj [("forgotten", .arr #[.str s!"{keyOne}.1"])]).compress)
+      s!"second forgotten history: {again.compress}"
+    -- Pruning never runs past a history it cannot read.
+    let keyTwo ← Edit.historyKey (← IO.FS.realPath two)
+    let good ← IO.FS.readFile (store.historyFile keyTwo)
+    IO.FS.writeFile (store.historyFile keyTwo) "{"
+    let stopped ← try let _ ← Edit.prune store; pure false catch _ => pure true
+    ensure (stopped && (← (store.root / "forgotten" / s!"{keyOne}.json").pathExists))
+      "prune ran with an unreadable history"
+    IO.FS.writeFile (store.historyFile keyTwo) good
+    -- Nor while an edit holds the store.
+    let busy ← Edit.withStoreLock store false do
+      try let _ ← Edit.prune store; pure false catch _ => pure true
+    ensure busy "prune ran during an edit"
+    -- Pruning deletes what only the forgotten histories named.
+    let current ← IO.FS.readBinFile one
+    let pruned ← Edit.prune store
+    ensure (nat pruned "histories" == 2 && nat pruned "objects" == 3) s!"pruned: {pruned.compress}"
+    let last ← Edit.report store
+    ensure (nat last "objects" == 2 && (rows last).size == 1) s!"after pruning: {last.compress}"
+    ensure ((← IO.FS.readBinFile one) == current) "document untouched"
+    -- The other document still reaches its first state, the shared snapshot.
+    let _ ← Edit.checkout store two 0
+    ensure ((← IO.FS.readBinFile two) == Fixtures.reader.toUTF8) "shared snapshot survived the prune"
+    -- A document that is gone is reported as such.
+    IO.FS.removeFile two
+    ensure ((rows (← Edit.report store)).all fun r => !flag r "present") "missing document reported present"
+  IO.println "PASS store report, forget and restore, prune: shared snapshots, dry run, unreadable history, busy store"
+
 /-- A one-page PDF whose only content is a grayscale image of `pixels`: no text layer. -/
 def scannedPdf (width height : Nat) (gray : ByteArray) : String := Id.run do
   let hexDigit (n : Nat) : Char := "0123456789abcdef".toList[n]!
@@ -1790,6 +1868,7 @@ def main (args : List String) : IO UInt32 := do
       testPreflight
       testPersistentRasters
       testEdit
+      testStore
       testValidateAndOcr
       testDiff
       testSynctex
