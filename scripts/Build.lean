@@ -217,6 +217,9 @@ def bundleDarwin (package output : FilePath) : IO (Array (String × String)) := 
     names the version, revision and system. -/
 def bundle (package output : FilePath) (label : String) : IO Unit := do
   let source ← IO.currentDir
+  -- Absolute: the tools below run in OUTPUT, where a relative path means another file.
+  let package := if package.isAbsolute then package else source / package
+  let output := if output.isAbsolute then output else source / output
   if ← output.pathExists then IO.FS.removeDirAll output
   copyTree (package / "share") (output / "share")
   let copied ← if System.Platform.isOSX then bundleDarwin package output else bundleLinux package output
