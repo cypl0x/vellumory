@@ -7,7 +7,7 @@
 @c %**end of header
 
 @copying
-This manual is for Vellumory@comma{} version 0.1.2@comma{} a reader for PDF and other
+This manual is for Vellumory@comma{} version 0.1.3@comma{} a reader for PDF and other
 documents in GNU Emacs.
 
 Copyright © 2026 Wolfhard Prell.
@@ -404,7 +404,7 @@ It verifies digital signatures but cannot sign documents.
 It needs Emacs 29.1 or newer.  Exporting Org to accessible PDF needs
 Org 9.7 or newer (Emacs 30's@comma{} or Org from GNU ELPA).
 @item
-It is young.  This manual describes version 0.1.2@comma{} its third release.
+It is young.  This manual describes version 0.1.3@comma{} its fourth release.
 It has been developed and tested on Linux (x86@math{_64})@comma{} with Emacs 31.1 and
 the development version of Emacs 32.
 @end itemize
@@ -654,7 +654,9 @@ options (@samp{mupdfInclude}@comma{} @samp{mupdfLib}@comma{} @samp{opensslInclud
 @samp{scripts/Build.lean} shows how the pieces fit together.  If you try it@comma{}
 your notes would be very welcome.
 
-Prebuilt worker programs are planned but not available yet.
+Each release from 0.1.3 carries prebuilt worker programs for x86@math{_64} Linux
+and Apple silicon@comma{} with the Emacs Lisp and this manual: see the section on
+the worker program in the README@.
 
 @node Nix flake
 @section Nix flake
@@ -890,8 +892,8 @@ with Lean 4.30 and MuPDF 1.27.2.
 
 Vellumory is not yet in MELPA@comma{} GNU ELPA or NonGNU ELPA@.  Submitting it is
 planned.  Even from an archive@comma{} the worker will still have to be
-installed separately@comma{} because it is a compiled program; prebuilt worker
-programs are planned too.
+installed separately@comma{} because it is a compiled program: prebuilt with each
+release for x86@math{_64} Linux and Apple silicon@comma{} or built from source.
 
 @node Setting up your init file
 @section Setting up your init file

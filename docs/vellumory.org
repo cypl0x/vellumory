@@ -21,7 +21,7 @@ from the first page to the command line.
 :COPYING:  t
 :END:
 
-This manual is for Vellumory, version 0.1.2, a reader for PDF and other
+This manual is for Vellumory, version 0.1.3, a reader for PDF and other
 documents in GNU Emacs.
 
 Copyright © 2026 Wolfhard Prell.
@@ -127,7 +127,7 @@ not surprised later.
 - It verifies digital signatures but cannot sign documents.
 - It needs Emacs 29.1 or newer.  Exporting Org to accessible PDF needs
   Org 9.7 or newer (Emacs 30's, or Org from GNU ELPA).
-- It is young.  This manual describes version 0.1.2, its third release.
+- It is young.  This manual describes version 0.1.3, its fourth release.
   It has been developed and tested on Linux (x86_64), with Emacs 31.1 and
   the development version of Emacs 32.
 
@@ -309,7 +309,9 @@ options (=mupdfInclude=, =mupdfLib=, =opensslInclude= and so on), and
 =scripts/Build.lean= shows how the pieces fit together.  If you try it,
 your notes would be very welcome.
 
-Prebuilt worker programs are planned but not available yet.
+Each release from 0.1.3 carries prebuilt worker programs for x86_64 Linux
+and Apple silicon, with the Emacs Lisp and this manual: see the section on
+the worker program in the README.
 
 ** Nix flake
 #+cindex: Nix flake
@@ -519,8 +521,8 @@ with Lean 4.30 and MuPDF 1.27.2.
 
 Vellumory is not yet in MELPA, GNU ELPA or NonGNU ELPA.  Submitting it is
 planned.  Even from an archive, the worker will still have to be
-installed separately, because it is a compiled program; prebuilt worker
-programs are planned too.
+installed separately, because it is a compiled program: prebuilt with each
+release for x86_64 Linux and Apple silicon, or built from source.
 
 ** Setting up your init file
 #+cindex: init file

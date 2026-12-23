@@ -35,7 +35,7 @@ previews, an edit and its history, reading mode./
   jump to page 300 holds up input for under 5 ms; at rest, Vellumory with
   Emacs holds less memory than Evince (see [[#benchmarks][Benchmarks]]).
 
-It is young: version 0.1.2, used by its author on Linux, and tested there
+It is young: version 0.1.3, used by its author on Linux, and tested there
 and, by CI, on macOS.  [[#known-limitations][Known limitations]] says what it does not do yet.
 
 * Try it
@@ -49,6 +49,10 @@ nix build github:cypl0x/vellumory
 emacs -Q -L result/share/emacs/site-lisp/vellumory -l vellumory-autoloads \
       --eval '(vellumory-install)' some.pdf
 #+end_src
+
+Without Nix, a prebuilt archive from the [[https://github.com/cypl0x/vellumory/releases][releases]] (x86_64 Linux, Apple
+silicon) works the same way: unpack it, and give =emacs -Q= its
+=share/emacs/site-lisp/vellumory= ([[#the-worker-program][The worker program]]).
 
 The build runs the test suites, so the first one takes a while.  For Doom
 Emacs, plain Emacs with straight.el, Elpaca or package-vc, and without
@@ -142,8 +146,9 @@ state a document has been in.
   Edits work on structure (pages, metadata, attachments, annotations, form
   values, stamps, encryption, OCR) and, for experts, the raw PDF syntax.
 - Not for text terminals: pages are images, so it needs a graphical Emacs.
-- Not in a package archive yet, and there are no prebuilt binaries yet:
-  the worker is built from source, which Nix makes one command.
+- Not in a package archive yet.  The worker comes prebuilt for x86_64
+  Linux and Apple silicon with each release from 0.1.3, or is built from
+  source, which Nix makes one command.
 - Not yet used by a person on a Mac, and untried on Windows: CI builds it
   on Apple silicon and runs its tests there, the graphical ones in Emacs's
   Cocoa build.
@@ -154,12 +159,12 @@ The full list is under [[#known-limitations][Known limitations]].
 :PROPERTIES:
 :CUSTOM_ID: status
 :END:
-Version 0.1.2 is its third release; 0.1.0 and 0.1.1 came out on
-2026-10-30.  It runs in its author's Doom Emacs on Emacs 32
-(development, pgtk), and it is tested by a native Lean suite, headless
-ERT suites on Emacs 31.1 and 32, a GUI suite run on X11, on native
-Wayland and inside Doom, and 23 Lean theorems (render scheduler, edit
-history, page geometry, argument passing, navigation, comparison)
+Version 0.1.3 is its fourth release; 0.1.0 and 0.1.1 came out on
+2026-10-30, 0.1.2 on 2026-11-03.  It runs in its author's Doom Emacs on
+Emacs 32 (development, pgtk), and it is tested by a native Lean suite,
+headless ERT suites on Emacs 31.1 and 32, a GUI suite run on X11, on
+native Wayland and inside Doom, and 23 Lean theorems (render scheduler,
+edit history, page geometry, argument passing, navigation, comparison)
 checked to use only Lean's standard axioms.  The proofs do not make
 MuPDF, qpdf or veraPDF correct, and they do not replace the tests.
 [[file:docs/requirements.org][docs/requirements.org]] records what was
@@ -562,7 +567,7 @@ What pdf-tools still does that Vellumory does not is in the next section.
   smooth too: worst step 7.0–9.5 ms against Vellumory's 6.1–6.6 ms.
 - *Vellumory* needs a worker you build yourself today, has been used only
   on Linux (CI also runs its tests, graphical ones included, on macOS),
-  and is young (0.1.2).
+  and is young (0.1.3).
 
 ** Other and upcoming packages
 :PROPERTIES:
@@ -776,7 +781,8 @@ The method and the reasons, from each reader's source, are in
   ELPA).
 - Linux.  The Nix flake builds for =x86_64-linux= and =aarch64-linux=;
   tests and measurements were made on x86_64.
-- The worker program (next section).  Today it is built from source.
+- The worker program (next section): prebuilt for x86_64 Linux and Apple
+  silicon, or built from source.
 
 Optional programs, each enabling only what its row says:
 
@@ -846,7 +852,28 @@ Live's libsynctex and Exempi.  [[file:lakefile.lean][lakefile.lean]] takes their
 =-K= options (=mupdfInclude=, =mupdfLib=, =opensslInclude=, ...), defaulting
 to =/usr/include= and =/usr/lib=.  If you try it, your notes would help.
 
-*Prebuilt binaries* are planned, not available yet.
+*Prebuilt*, from 0.1.3: each [[https://github.com/cypl0x/vellumory/releases][release]] carries
+=vellumory-VERSION-x86_64-linux.tar.xz= and
+=vellumory-VERSION-aarch64-darwin.tar.xz=, each with its =.sha256=.  An
+archive holds the worker the Nix build made and tested, the libraries it
+was built with, and the Emacs Lisp with its manual, laid out as the Nix
+package is, so the Lisp finds the worker beside it:
+
+#+begin_src sh
+tar -xJf vellumory-0.1.3-x86_64-linux.tar.xz
+emacs -Q -L vellumory-0.1.3-x86_64-linux/share/emacs/site-lisp/vellumory \
+      -l vellumory-autoloads --eval '(vellumory-install)' some.pdf
+#+end_src
+
+With the Lisp installed another way, set =vellumory-program= to the
+archive's =bin/vellumory=.  On Linux the worker runs through the loader it
+was built with, so it needs none of the system's libraries; it was tried in
+Ubuntu 22.04, Debian 12, Fedora 41 and Alpine 3.21.  The macOS archive is
+not notarized by Apple: after a download by a browser,
+=xattr -dr com.apple.quarantine= on the unpacked directory lets it run.
+Edits, validation and OCR use the qpdf, veraPDF and ocrmypdf found on
+=PATH=.  The archives are made by the Release workflow
+([[file:.github/workflows/release.yml][.github/workflows/release.yml]]) with =lean --run scripts/Build.lean bundle=.
 
 ** Nix flake
 :PROPERTIES:
@@ -1064,7 +1091,8 @@ otherwise set =vellumory-program=.
 - *MELPA, GNU ELPA, NonGNU ELPA*: not listed yet; submitting is planned.
   Even then the worker has to be installed separately, because it is a
   compiled program.
-- *Prebuilt worker binaries*: planned, not available yet.
+- *Prebuilt worker binaries*: with each release from 0.1.3, for x86_64
+  Linux and Apple silicon (see [[#the-worker-program][The worker program]]).
 
 ** Init file and evil
 :PROPERTIES:
@@ -1293,8 +1321,9 @@ can fix it, offers a button.
   On Emacs 29 and 30 only the batch tests have run (they pass); on macOS (Apple
   silicon) CI runs the batch and the graphical tests, no person has used it
   there yet, and Windows is untried.
-- The worker is built from source; Nix is the only tested way.  No prebuilt
-  binaries and no package archive yet.  The straight.el, Elpaca,
+- No package archive yet.  The worker comes prebuilt for x86_64 Linux and
+  Apple silicon, or from source, where Nix is the only tested way; no
+  person has used the macOS archive yet.  The straight.el, Elpaca,
   package-vc and Spacemacs recipes are untested.
 - No signing.
 - Annotations: highlight, underline, strike-out, squiggly, notes and text
