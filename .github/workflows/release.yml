@@ -84,7 +84,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
+        # gh refuses --notes-from-tag with --repo: the notes are read from the tag here.
         run: |
-          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1 \
-            || gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --title "Vellumory ${TAG#v}" --notes-from-tag
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            git for-each-ref "refs/tags/$TAG" --format='%(contents:body)' > notes.md
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag \
+              --title "Vellumory ${TAG#v}" --notes-file notes.md
+          fi
           gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber dist/*.tar.xz dist/*.tar.xz.sha256
