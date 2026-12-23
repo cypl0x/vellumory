@@ -141,6 +141,20 @@ def main (args : List String) : IO UInt32 := do
         cwd "GNU Emacs"
       IO.FS.createDirAll (cwd / "target")
       clean "makeinfo" #["--no-split", "-o", "target/vellumory.info", "docs/vellumory.texi"] cwd "GNU Texinfo"
+    | ["social"] =>
+      -- The repository's social preview (Settings, General), from docs/social.svg,
+      -- in the font of the pictures only, then losslessly optimized.
+      let cwd ← IO.currentDir
+      let fonts ← requiredEnv "VELLUMORY_PICTURE_FONTS"
+      let result ← IO.Process.output {
+        cmd := "rsvg-convert"
+        args := #["--width", "1280", "--height", "640", "--output", "target/social.png", "docs/social.svg"]
+        cwd := some cwd
+        env := #[("FONTCONFIG_FILE", some fonts)] }
+      IO.eprint result.stderr
+      unless result.exitCode == 0 do throw <| IO.userError s!"rsvg-convert failed with exit {result.exitCode}"
+      checked "oxipng" #["--quiet", "--opt", "max", "--strip", "safe", "--out", "docs/screenshots/social.png",
+        "target/social.png"] cwd
     | "lake" :: rest => checked "lake" ((← lakeArgs) ++ rest.toArray) (← IO.currentDir)
     | ["nix"] =>
       let cwd ← IO.currentDir

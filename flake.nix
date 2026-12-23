@@ -421,8 +421,11 @@
                   pkgs.sway
                   pkgs.grim
                   pkgs.wtype
-                  # README images: lossless PNG optimization.
+                  # README images: lossless PNG optimization, the tour's GIF and the
+                  # social preview, rendered from its SVG.
                   pkgs.oxipng
+                  pkgs.gifsicle
+                  pkgs.librsvg
                   # The manual, and `lean --run scripts/Build.lean lint'.
                   pkgs.texinfo
                   pkgs.nixfmt
@@ -434,6 +437,15 @@
                   pkgs.zizmor
                 ];
                 VELLUMORY_CORPUS = corpusFor pkgs;
+                # The font of the tour's captions and the social preview, for those
+                # programs only: the GUI suites keep the fonts they compare against.
+                VELLUMORY_PICTURE_FONTS = pkgs.makeFontsConf {
+                  fontDirectories = [
+                    pkgs.maple-mono.NF
+                    pkgs.dejavu_fonts
+                  ];
+                };
+                VELLUMORY_PICTURE_FONT = "${pkgs.maple-mono.NF}/share/fonts/truetype/MapleMono-NF-Regular.ttf";
                 VELLUMORY_PDF_TOOLS_LISP = "${pkgs.emacsPackages.pdf-tools}/share/emacs/site-lisp/elpa/pdf-tools-${pkgs.emacsPackages.pdf-tools.version}";
                 VELLUMORY_TABLIST_LISP = "${pkgs.emacsPackages.tablist}/share/emacs/site-lisp/elpa/tablist-${pkgs.emacsPackages.tablist.version}";
                 VELLUMORY_READER_LISP = "${emacsReaderFor pkgs}";

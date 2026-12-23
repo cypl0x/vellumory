@@ -1,24 +1,62 @@
 #+title: Vellumory
 
-A PDF reader for GNU Emacs.  Vellumory shows PDF pages in one continuous,
-sharp column in an ordinary Emacs buffer, rendered by MuPDF on worker
-threads outside Emacs' main thread.  It also reads XPS, EPUB, MOBI, CBZ, FB2
-and office documents, has a reading mode that reflows a document to the
-window, validates PDF/A and PDF/UA with veraPDF, adds a text layer with OCR,
-and records every edit it makes so that any earlier state of a file can be
-restored byte for byte.
+A PDF reader for GNU Emacs.  Pages scroll as one continuous, sharp column
+in an ordinary buffer, rendered by MuPDF on threads outside Emacs' main
+thread, in plain Emacs, with evil, or as a Doom Emacs module.  It also checks
+documents against PDF/A and PDF/UA, adds a text layer with OCR, and edits
+them with a history: any state a file has been in can be restored, byte for
+byte.
 
-It is an Emacs PDF viewer in the line of DocView and pdf-tools, and an
-alternative to them; it works in plain Emacs, with evil, and as a Doom
-Emacs module.  It is also young: this is version 0.1.2, developed on Linux
-and tested there and, by CI, on macOS.
+[[file:docs/screenshots/tour.gif]]
 
-[[file:docs/screenshots/doom-reading.png]]
+/Half a minute in Doom Emacs, typed with real keys: scrolling, zoom, search,
+page colours, two pages, a heading from the contents (=SPC m .=), page
+previews, an edit and its history, reading mode./
 
-/Page 2 of the author's book "The Turm Programming Language" in Doom Emacs;
-page previews on the left, page label and zoom in the mode line./
+- *Reading*: continuous scrolling across pages, sharp at every zoom; fit the
+  width, the page or the text alone; two pages side by side; page colours
+  for dark themes; presenting with the PDF's transitions; a reading mode
+  that reflows the text to the window.  It reads XPS, EPUB, MOBI, CBZ, FB2,
+  DjVu and office files too.
+- *Finding your way*: search with every match marked; occur across
+  documents; the contents in a sidebar, or as =consult-org-heading= offers an
+  Org buffer's headings (=SPC m .= in Doom); page previews, links, page
+  labels, back and forward.
+- *Editing with a history*: rotate, delete, reorder, merge, split, compress,
+  metadata, attachments, annotations, forms, stamps, encryption and OCR.
+  Each edit is a step in a tree of the file's states, kept by content hash,
+  so undo and redo give back the exact file.
+- *Checking*: PDF/A and PDF/UA validation with veraPDF and checks beyond it,
+  the PDF's syntax as text you can edit, and a comparison of two versions.
+- *At home in Emacs*: evil keys and a Doom module, Org links to an exact
+  place, SyncTeX for LaTeX, org-noter, consult, embark, imenu, bookmarks and
+  registers.
+- *Quick and light*: ISO 32000 (756 pages) opens sharp in 136–166 ms, and a
+  jump to page 300 holds up input for under 5 ms; at rest, Vellumory with
+  Emacs holds less memory than Evince (see [[#benchmarks][Benchmarks]]).
+
+It is young: version 0.1.2, used by its author on Linux, and tested there
+and, by CI, on macOS.  [[#known-limitations][Known limitations]] says what it does not do yet.
+
+* Try it
+:PROPERTIES:
+:CUSTOM_ID: try-it
+:END:
+With Nix (flakes enabled), without installing anything:
+
+#+begin_src sh
+nix build github:cypl0x/vellumory
+emacs -Q -L result/share/emacs/site-lisp/vellumory -l vellumory-autoloads \
+      --eval '(vellumory-install)' some.pdf
+#+end_src
+
+The build runs the test suites, so the first one takes a while.  For Doom
+Emacs, plain Emacs with straight.el, Elpaca or package-vc, and without
+Nix, see [[#installation][Installation]].  =?= in a document (=g?= with evil)
+opens a menu of every command.
 
 * Contents :TOC_2_gh:
+- [[#try-it][Try it]]
 - [[#description][Description]]
   - [[#what-it-is][What it is]]
   - [[#what-it-is-not][What it is not]]
@@ -139,6 +177,11 @@ you do not need to learn the keys first.
 :PROPERTIES:
 :CUSTOM_ID: reading
 :END:
+[[file:docs/screenshots/doom-reading.png]]
+
+/Page 2 of the author's book "The Turm Programming Language" in Doom Emacs;
+page previews on the left, page label and zoom in the mode line./
+
 - *Continuous scrolling*, by keys, mouse wheel and the exact pixel deltas
   of a trackpad; screen-wise scrolling glides (=vellumory-smooth-scroll=).
 - *Only what windows show is rendered sharp*, at the screen's pixel
@@ -1336,7 +1379,16 @@ export VELLUMORY_REVIEW_DISPLAY=:7
 lean --run scripts/Build.lean lake env lean --run scripts/Review.lean start EMACS :7
 lean --run scripts/Build.lean lake env lean --run scripts/Review.lean gui         # GUI suite
 lean --run scripts/Build.lean lake env lean --run scripts/Review.lean bench "$VELLUMORY_CORPUS/pdf32000-2008.pdf"
+lean --run scripts/Build.lean lake env lean --run scripts/Review.lean screenshots # docs/screenshots/doom-*.png
+lean --run scripts/Build.lean lake env lean --run scripts/Review.lean tour        # docs/screenshots/tour.gif
+lean --run scripts/Build.lean social                          # docs/screenshots/social.png
 #+end_src
+
+The pictures are made again whenever the reader changes: the screenshots
+and the tour run in a Doom of their own on the review display, the tour
+typed with real keys and one frame taken per action.  The social preview,
+uploaded by hand in the repository's settings, is rendered from
+[[file:docs/social.svg][docs/social.svg]].
 
 The flake pins the Lean toolchain, lean4-cli, MuPDF, qpdf, veraPDF,
 ocrmypdf, OpenSSL, libsynctex, a document corpus, the other readers used

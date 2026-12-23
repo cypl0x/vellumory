@@ -521,6 +521,165 @@ def screenshotsCmd : Cmd := `[Cli|
     only : String; "Capture one scene only."
     book : String; "The document the reading scenes show (default: the tracemonkey paper)."
 ]
+
+/-! ## The README's tour
+
+One frame per action, as in slender's tour: nothing changes between two
+actions, so a frame is taken once what a key started has been drawn, and
+shown as long as a reader needs. The tour is typed with real keys into a Doom
+of its own, so it is made again whenever the reader changes. -/
+
+/-- One action of the tour. -/
+inductive TourStep where
+  /-- Keys pressed one after another (xdotool names). -/
+  | keys (names : List String)
+  /-- Text typed as it is. -/
+  | type (text : String)
+  /-- Emacs Lisp evaluated in the Doom being filmed. -/
+  | eval (code : String)
+  /-- What the last key started is drawn. -/
+  | settle
+  | wait (ms : Nat)
+  /-- The caption under the frames from here on: the keys, then what they do. -/
+  | caption (keys text : String)
+  /-- A frame, shown HOLD milliseconds. -/
+  | shot (hold : Nat)
+
+/-- The tour, about 35 seconds, on DOCS (the papers' folder). -/
+def tourSteps (docs : System.FilePath) : List TourStep :=
+  let openDoc (name : String) := TourStep.eval s!"(vellumory-tour-open {repr (docs / name).toString})"
+  let press (names : List String) : List TourStep := [.keys names, .settle]
+  [openDoc "tracemonkey.pdf",
+   .caption "" "A PDF reader for Emacs: Vellumory, here in Doom", .shot 2200,
+   .caption "j k" "one continuous column of sharp pages"] ++
+  (List.replicate 14 [TourStep.eval "(with-selected-window (vellumory-tour--document-window) (vellumory-scroll 130))", .settle, .shot 70]).flatten ++
+  [.shot 800,
+   .caption "zi zw" "zoom: every size rendered anew, then fit the width"] ++
+  press ["z", "i"] ++ [.shot 1100] ++ press ["z", "i"] ++ [.shot 1100] ++ press ["z", "w"] ++ [.shot 700,
+   .caption "/ n" "search: every match marked on the page",
+   .keys ["slash"], .wait 400, .type "trace", .wait 300, .shot 900, .keys ["Return"], .settle, .shot 1500] ++
+  press ["n"] ++ [.shot 1200, .keys ["Escape"], .settle,
+   .caption "zm" "page colours that follow a dark theme"] ++
+  press ["z", "m"] ++ [.shot 1500] ++ press ["z", "m"] ++ [.shot 1300] ++ press ["z", "m"] ++
+  -- One zs is the book (the first page alone, a cover), two are pairs.
+  [.caption "zs" "two pages side by side"] ++
+  press ["z", "s"] ++ press ["z", "s"] ++ [.shot 1600] ++ press ["z", "s"] ++
+  [openDoc "pdf32000.pdf",
+   .caption "SPC m ." "go to a heading, as consult-org-heading does in Org",
+   .keys ["space", "m", "period"], .wait 800, .settle, .shot 1300,
+   .type "transp", .wait 600, .settle, .shot 1700, .keys ["Return"], .settle, .shot 1400,
+   .caption "t" "page previews beside the pages"] ++
+  press ["t"] ++ [.shot 1700] ++ press ["t"] ++
+  [openDoc "editable.pdf",
+   .caption "e r" "edits are recorded: turn the page"] ++
+  press ["e", "r"] ++ [.wait 1500, .settle, .shot 1600,
+   .caption "U" "every state of the file is kept, in a history tree",
+   .keys ["U"], .wait 1500, .settle, .shot 2200, .keys ["q"], .settle,
+   .caption "u" "undo: the file is back, byte for byte"] ++
+  press ["u"] ++ [.wait 1500, .settle, .shot 1600,
+   .caption "zr" "reading mode: the text reflowed to the window",
+   .keys ["z", "r"], .wait 1500, .settle, .shot 2200, .keys ["q"], .settle,
+   .caption "" "github.com/cypl0x/vellumory", .shot 2600]
+
+/-- The tour's frames are this big; the caption strip goes beneath. -/
+def tourWidth : Nat := 1280
+def tourHeight : Nat := 664
+def tourCaption : Nat := 56
+
+def tour (p : Parsed) : IO UInt32 := do
+  let root ← IO.currentDir
+  let display ← reviewDisplay
+  let socket := "vellumory-tour"
+  let title := "Vellumory tour"
+  let work := root / "target/tour"
+  let docs : System.FilePath := "/tmp/vellumory-papers"
+  for dir in [work, root / "target" / s!"doom-home-{socket}"] do
+    if ← dir.pathExists then IO.FS.removeDirAll dir
+  IO.FS.createDirAll (work / "frames")
+  IO.FS.createDirAll docs
+  let corpus : System.FilePath := ← requiredEnv "VELLUMORY_CORPUS"
+  for (name, source) in [("tracemonkey.pdf", "tracemonkey.pdf"), ("pdf32000.pdf", "pdf32000-2008.pdf"),
+                         ("editable.pdf", "tracemonkey.pdf")] do
+    IO.FS.writeBinFile (docs / name) (← IO.FS.readBinFile (corpus / source))
+  let font ← requiredEnv "VELLUMORY_PICTURE_FONT"
+  let client := (root / "target/doom-review/bin/emacsclient").toString
+  let eval (code : String) : IO Unit := do
+    let _ ← Shell.run <| doomEnv root display socket <|
+      Shell.checked (command% client [s!"--socket-name={socket}", "--eval", code])
+  let xdotool (args : List String) : IO Unit := do
+    let _ ← Shell.run <| Shell.withEnv "DISPLAY" display <| Shell.checked { program := "xdotool", args := args.toArray }
+  let focus : IO Unit := do
+    let found ← Shell.run <| Shell.withEnv "DISPLAY" display <|
+      Shell.capture (command% "xdotool" ["search", "--onlyvisible", "--name", s!"^{title}$"])
+    if let some id := (found.stdout.trimAscii.toString.splitOn "\n").head? then
+      -- A private display has no window manager to activate windows: focus directly.
+      let activated ← Shell.run <| Shell.withEnv "DISPLAY" display <|
+        Shell.capture (command% "xdotool" ["windowactivate", "--sync", id])
+      unless activated.exitCode == 0 do xdotool ["windowfocus", "--sync", id]
+  let _ ← startDoom root display socket (docs / "tracemonkey.pdf").toString title
+  let mut frames : Array (System.FilePath × Nat) := #[]
+  try
+    IO.sleep 8000
+    eval s!"(progn (setenv \"VELLUMORY_REVIEW_ROOT\" {repr root.toString}) (select-frame-by-name {repr title}) (set-frame-size (selected-frame) {tourWidth} {tourHeight} t) (set-frame-position (selected-frame) 0 0) (load {repr (root / "tests/screenshots.el").toString} nil t) (load {repr (root / "tests/tour.el").toString} nil t) (setq doom-modeline-buffer-file-name-style 'buffer-name) t)"
+    let mut caption := ("", "")
+    for step in tourSteps docs do
+      match step with
+      | .keys names =>
+        focus
+        for name in names do
+          xdotool ["key", "--clearmodifiers", name]
+          IO.sleep 120
+      | .type text =>
+        focus
+        xdotool ["type", "--delay", "60", text]
+      | .eval code => eval code
+      | .settle => eval "(vellumory-tour-settle)"
+      | .wait ms => IO.sleep ms.toUInt32
+      | .caption keys text => caption := (keys, text)
+      | .shot hold =>
+        let raw := work / "frames" / s!"raw-{frames.size}.png"
+        let frame := work / "frames" / s!"{frames.size}.png"
+        let _ ← Shell.run <| Shell.withEnv "DISPLAY" display <|
+          Shell.checked (command% "magick" ["import", "-window", title, raw.toString])
+        -- The keys in the theme's blue, what they do after them.
+        let (keys, text) := caption
+        let indent ← if keys.isEmpty then pure 28 else do
+          let measured ← Shell.run <| Shell.checked (command% "magick"
+            ["-font", font, "-pointsize", "22", s!"label:{keys}", "-format", "%w", "info:"])
+          pure (28 + (measured.stdout.trimAscii.toString.toNat?.getD 0) + 20)
+        let _ ← Shell.run <| Shell.checked (command% "magick"
+          [raw.toString, "-gravity", "northwest", "-background", "#282c34", "-extent", s!"{tourWidth}x{tourHeight}",
+           "-background", "#1c1f24", "-gravity", "south", "-splice", s!"0x{tourCaption}",
+           "-font", font, "-pointsize", "22", "-gravity", "southwest",
+           "-fill", "#51afef", "-annotate", "+28+16", keys,
+           "-fill", "#bbc2cf", "-annotate", s!"+{indent}+16", text, frame.toString])
+        frames := frames.push (frame, hold)
+  finally
+    let _ ← Shell.run <| doomEnv root display socket <|
+      Shell.capture (command% client [s!"--socket-name={socket}", "--eval", "(kill-emacs)"])
+  -- The concat demuxer shows each file its duration; the last is named twice,
+  -- or its duration is ignored.
+  let mut list := ""
+  for (frame, hold) in frames do
+    list := list ++ s!"file '{frame.toString}'\nduration {hold.toFloat / 1000}\n"
+  if let some (last, _) := frames.back? then list := list ++ s!"file '{last.toString}'\n"
+  IO.FS.writeFile (work / "frames.txt") list
+  -- No dithering: it turns sharp text into noise, and the file big.
+  let palette := "split[a][b];[a]palettegen=max_colors=96:stats_mode=full[p];[b][p]paletteuse=dither=none:diff_mode=rectangle"
+  let raw := (work / "raw.gif").toString
+  let _ ← Shell.run <| Shell.checked (command% "ffmpeg"
+    ["-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", (work / "frames.txt").toString,
+     "-vf", palette, "-fps_mode", "vfr", raw])
+  let out := root / "docs/screenshots/tour.gif"
+  let _ ← Shell.run <| Shell.checked (command% "gifsicle" ["-O3", "--careful", "--no-comments", raw, "-o", out.toString])
+  let seconds := (frames.foldl (· + ·.2) 0) / 1000
+  IO.println s!"{frames.size} frames, {seconds} s, {(← out.metadata).byteSize / 1024} KiB: {out}"
+  let _ := p
+  return 0
+
+def tourCmd : Cmd := `[Cli|
+  tour VIA tour; "Film the README's tour (docs/screenshots/tour.gif) in a Doom of its own, typed with real keys."
+]
 /-- The GUI suite inside the Doom review instance: evil, popups, workspaces and
     doom-modeline are all active, unlike the plain `emacs -Q` review. -/
 def doomGui (_ : Parsed) : IO UInt32 := do
@@ -1128,6 +1287,7 @@ def cli : Cmd := `[Cli|
     doomShotCmd;
     doomKeysCmd;
     screenshotsCmd;
+    tourCmd;
     benchCmd;
     screenBenchCmd;
     fixtureCmd;
