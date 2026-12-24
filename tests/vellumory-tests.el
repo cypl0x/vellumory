@@ -3499,6 +3499,39 @@ installed, MuPDF reading them itself."
             (should (file-exists-p again))))
       (delete-directory vellumory-cache-directory t))))
 
+(ert-deftest vellumory-large-documents-open-without-a-question ()
+  "Emacs asks before it opens a large file, but not a document, one read
+through a conversion included."
+  (let ((auto-mode-alist '(("\\.djvu\\'" . vellumory-converted-mode) ("\\.log\\'" . text-mode))))
+    (cl-flet ((asks (name) (let (asked)
+                             (vellumory--large-file-advice (lambda (&rest _) (setq asked t)) 20000000 "open" name t)
+                             asked)))
+      (should-not (asks "/tmp/book.pdf"))
+      (should-not (asks "/tmp/Scan.DJVU"))
+      (should (asks "/tmp/server.log")))))
+
+(ert-deftest vellumory-djvu-is-converted-by-the-worker-or-without-it ()
+  "The worker converts a DjVu file and says how far it is; one that cannot,
+as an older worker, leaves it to the converter's own program."
+  (require 'vellumory-convert)
+  (let ((program (getenv "VELLUMORY_TEST_PROGRAM")) (fixtures (getenv "VELLUMORY_CONVERT_FIXTURES"))
+        (directory (file-name-as-directory (make-temp-file "vellumory-djvu-" t))))
+    (skip-unless (and program fixtures (executable-find "ddjvu") (executable-find "djvused")))
+    (unwind-protect
+        (let* ((vellumory-cache-directory (expand-file-name "cache" directory))
+               (file (expand-file-name "doc.djvu" fixtures)) (entry (vellumory--converter file)))
+          (pcase-dolist (`(,vellumory-program ,reports) `((,program ((1 1))) (,(executable-find "false") nil)))
+            (let ((target (expand-file-name (format "%s.pdf" (length reports)) directory)) (answer 'none) seen)
+              (vellumory--convert file entry target (lambda (failure) (setq answer failure))
+                                  (lambda (done pages) (push (list done pages) seen)))
+              (should (vellumory-test--wait (lambda () (not (eq answer 'none))) 20))
+              (should-not answer)
+              (should (file-exists-p target))
+              (should (equal seen reports))
+              ;; Only the worker could add the text.
+              (should (eq (file-exists-p (concat target ".no-text")) (null reports))))))
+      (delete-directory directory t))))
+
 (ert-deftest vellumory-converted-formats ()
   "DVI, PostScript and DjVu, as DocView reads them, through a conversion to PDF:
 read like any document, the conversion cached, edits refused, the original's
@@ -3525,7 +3558,8 @@ bytes back when leaving, and a recompiled DVI shown converted anew."
     (skip-unless (and program fixtures (executable-find "dvipdfmx") (executable-find "ps2pdf")
                       (executable-find "ddjvu")))
     (unwind-protect
-        (pcase-dolist (`(,name ,pages ,text) '(("doc.dvi" 2 "Converted") ("doc.ps" 2 "Converted") ("doc.djvu" 1 "Hidden café layer")))
+        (pcase-dolist (`(,name ,pages ,text) '(("doc.dvi" 2 "Converted") ("doc.ps" 2 "Converted") ("doc.djvu" 1 "Hidden café layer")
+                                               ("turned.djvu" 1 "Hidden café layer")))
           (let* ((file (expand-file-name name directory)) buffer)
             (copy-file (expand-file-name name fixtures) file)
             (set-file-modes file #o644)
@@ -3544,7 +3578,20 @@ bytes back when leaving, and a recompiled DVI shown converted anew."
                       (should (string-match-p text got))))
                   ;; A word of the DjVu file's text is found where the file
                   ;; says it is: 100 to 300 of 827 pixels across, its top
-                  ;; 129 of 1169 down.
+                  ;; 129 of 1169 down.  On the page turned to the left its
+                  ;; line goes up: 129 of 1169 across, 527 to 727 of 827 down.
+                  (when (equal name "turned.djvu")
+                    (let (quad (size (aref vellumory--pages 0)))
+                      (vellumory--rpc "search" '((page . 0) (query . "Hidden") (case_sensitive . t))
+                                      (lambda (reply)
+                                        (setq quad (aref (aref (alist-get 'hits (alist-get 'result reply)) 0) 0))))
+                      (should (vellumory-test--wait (lambda () quad)))
+                      (cl-flet ((among (keys total) (mapcar (lambda (key) (/ (alist-get key quad) (alist-get total size))) keys)))
+                        (let ((across (among '(x0 x1 x2 x3) 'width)) (down (among '(y0 y1 y2 y3) 'height)))
+                          (should (< (abs (- (apply #'min across) (/ 129.0 1169))) 0.002))
+                          (should (< (abs (- (apply #'max across) (/ 169.0 1169))) 0.002))
+                          (should (< (abs (- (apply #'min down) (/ 527.0 827))) 0.002))
+                          (should (< (abs (- (apply #'max down) (/ 727.0 827))) 0.002))))))
                   (when (equal name "doc.djvu")
                     (let (quad (size (aref vellumory--pages 0)))
                       (vellumory--rpc "search" '((page . 0) (query . "Hidden") (case_sensitive . t))

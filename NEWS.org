@@ -36,6 +36,14 @@ where the prebuilt archives are.
   missing permission or a file that is no PDF as that.
 - The same virtual document opened in several Emacs sessions at once failed
   in all but one ("Cannot write…").
+- DjVu: in many scans a word found or selected was marked in the wrong place
+  (0.1.5 to 0.1.7), as the box around a page's text was taken for the page.
+  Such files are converted again when next opened.
+- DjVu files convert three to five times as fast, on several cores (a scanned
+  book of 557 pages in 11 seconds instead of 49), and the buffer counts the
+  pages done.
+- Large DjVu and office files open without Emacs's question whether to open
+  a large file, as PDFs do.
 - A document opened from an archive can be copied (~C-x C-w~); editing it says
   that it is only read.
 - Finding text: ~RET~ stays at the match shown.  Pressed after the match had

@@ -63,10 +63,15 @@ immediately.  This saves time and memory proportional to the file size."
 
 ;;;###autoload
 (defun vellumory--large-file-advice (fn size op-type filename &optional offer-raw)
-  "Skip FN's large-file question for documents: their buffers never keep the bytes.
+  "Skip FN's large-file question for documents: the reader is made for large ones.
+Those read through a conversion too: a scanned book in DjVu is often
+larger than `large-file-warning-threshold'.
 SIZE, OP-TYPE, FILENAME and OFFER-RAW are passed to FN otherwise."
   (unless (and (equal op-type "open") (stringp filename)
-               (let ((case-fold-search t)) (string-match-p (vellumory--extension-regexp) filename)))
+               (let ((case-fold-search t))
+                 (or (string-match-p (vellumory--extension-regexp) filename)
+                     (eq (assoc-default (file-name-sans-versions filename) auto-mode-alist #'string-match-p)
+                         'vellumory-converted-mode))))
     (funcall fn size op-type filename offer-raw)))
 
 ;;;###autoload

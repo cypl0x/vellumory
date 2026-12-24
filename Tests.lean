@@ -2082,6 +2082,18 @@ def testTextLayer : IO Unit := do
   ensure (words[1]!.left == 320 && words[1]!.right == 700 && words[1]!.bottom == 900 && words[1]!.height == 40)
     "box of a word"
   ensure pages[1]!.2.words.isEmpty "a page with empty text has no words"
+  -- The parts of a conversion: every page once, in order.
+  for (count, size) in [(0, 4), (1, 4), (4, 4), (557, 18), (9, 0)] do
+    let covered := (TextLayer.ranges count size).flatMap fun (first, last) =>
+      (Array.range (last + 1 - first)).map (· + first)
+    ensure (covered == (Array.range count).map (· + 1)) s!"parts of {count} pages by {size}"
+  -- The page's size is the file's, not the box of its text; page 3 is turned.
+  let pages ← IO.ofExcept <| TextLayer.sized pages
+    "width=10 height=10\nwidth=800 height=1000\nwidth=700 height=900 rotation=1\n"
+  ensure (pages.map (fun (_, p) => (p.width, p.height, p.turns)) == #[(800, 1000, 0), (700, 900, 1)]) "page sizes"
+  ensure ((TextLayer.sized pages "width=10 height=10\n").toOption.isNone) "a page without a size"
+  ensure ((List.range 4).map (TextLayer.turned · 800 1000 100 900) == [(100, 900), (100, 100), (700, 100), (900, 700)])
+    "a place on a turned page"
   let bytes := TextLayer.document #[(400, 500), (400, 500), (400, 500)] pages
   let doc ← Native.openDocument bytes ""
   ensure ((← Native.pageSizes doc) == #[(400, 500), (400, 500), (400, 500)]) "page sizes of the text document"

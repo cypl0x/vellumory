@@ -307,9 +307,13 @@
             c44 page.ppm doc.djvu
             # Its text, as OCR leaves it in a scan: words with their boxes,
             # in pixels from the bottom left; one with a letter beyond ASCII.
-            printf '(page 0 0 827 1169 (line 100 1000 700 1040 (word 100 1000 300 1040 "Hidden") (word 320 1000 500 1040 "caf\\303\\251") (word 520 1000 700 1040 "layer")))\n' > text.txt
+            # The page's box is that of its words, as in many real scans.
+            printf '(page 100 1000 700 1040 (line 100 1000 700 1040 (word 100 1000 300 1040 "Hidden") (word 320 1000 500 1040 "caf\\303\\251") (word 520 1000 700 1040 "layer")))\n' > text.txt
             djvused doc.djvu -e 'select 1; set-txt text.txt' -s
-            cp doc.dvi short.dvi doc.ps doc.djvu $out/
+            # The same page shown turned a quarter counterclockwise.
+            cp doc.djvu turned.djvu
+            djvused turned.djvu -e 'select 1; set-rotation 1' -s
+            cp doc.dvi short.dvi doc.ps doc.djvu turned.djvu $out/
           '';
       # A reflowable book (EPUB 3, by pandoc) for layout, text size and stylesheets.
       epubFixtureFor =

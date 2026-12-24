@@ -375,6 +375,20 @@ def runMerge (p : Parsed) : IO UInt32 := jsonCommand do
 def runTextLayer (p : Parsed) : IO UInt32 := jsonCommand do
   let pages ← TextLayer.apply (p.positionalArg! "source" |>.as! String) (fileArg p)
   return .mkObj [("pages", toJson pages)]
+/-- Lines {"done":…,"pages":…} while it runs, then the result. -/
+def runDjvu (p : Parsed) : IO UInt32 := jsonCommand do
+  let stdout ← IO.getStdout
+  let (pages, text) ← TextLayer.convert (p.positionalArg! "source" |>.as! String) (fileArg p) fun done pages => do
+    stdout.putStrLn (Json.mkObj [("done", toJson done), ("pages", toJson pages)]).compress
+    stdout.flush
+  return .mkObj [("pages", toJson pages), ("text", toJson text)]
+def djvuCmd : Cmd := `[Cli|
+  djvu VIA runDjvu;
+  "Convert a DjVu file to PDF with its text, on several cores at once (needs DjVuLibre and qpdf)."
+  ARGS:
+    source : String; "The DjVu file."
+    file : String; "The PDF to write."
+]
 def textLayerCmd : Cmd := `[Cli|
   "text-layer" VIA runTextLayer;
   "Give a PDF converted from a DjVu file that file's text, invisibly, for search and selection."
@@ -472,6 +486,7 @@ def rootCmd : Cmd := `[Cli|
     extractCmd;
     splitCmd;
     mergeCmd;
+    djvuCmd;
     textLayerCmd;
     composeCmd
 ]

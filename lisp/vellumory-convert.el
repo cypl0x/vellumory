@@ -80,9 +80,10 @@ flows it into pages, as it does an e-book, leaving pictures out."
                     (set-buffer-multibyte nil)
                     (insert-file-contents-literally file)
                     (secure-hash 'sha256 (current-buffer))))
-         ;; A DjVu file's conversion with its text is another than one without.
+         ;; A DjVu file's conversion with its text is another than one without,
+         ;; or than those of 0.1.5 to 0.1.7 (+text), whose words were misplaced.
          (hash (secure-hash 'sha256 (concat content (prin1-to-string (cdr entry))
-                                            (if (vellumory--djvu-text-p file) "+text" "")))))
+                                            (if (vellumory--djvu-text-p file) "+text2" "")))))
     (expand-file-name (format "converted/%s/%s.pdf" (substring hash 0 2) hash) vellumory-cache-directory)))
 
 (defcustom vellumory-conversion-cache-limit 1024
@@ -116,8 +117,63 @@ KEPT, the conversion just made, stays, and so does what a buffer shows."
             (when (file-exists-p (concat (car entry) ".no-text")) (delete-file (concat (car entry) ".no-text")))
             (setq excess (- excess (file-attribute-size (cdr entry))))))))))
 
-(defun vellumory--convert (file entry target callback)
-  "Convert FILE with ENTRY into TARGET; then CALLBACK with nil, or what failed."
+(defun vellumory--convert (file entry target callback &optional progress)
+  "Convert FILE with ENTRY into TARGET; then CALLBACK with nil, or what failed.
+A DjVu file the worker converts, on several cores at once; PROGRESS, if
+non-nil, is then called with the pages done and all pages.  Where it
+cannot (it is older, or qpdf is missing) ENTRY's program does."
+  (if (and (vellumory--djvu-text-p file) (executable-find vellumory-program)
+           (equal (cdr entry) '("ddjvu" "-format=pdf" input output)))
+      (vellumory--convert-djvu file target
+                               (lambda (done)
+                                 (if done (funcall callback nil)
+                                   (vellumory--convert-with file entry target callback)))
+                               progress)
+    (vellumory--convert-with file entry target callback)))
+
+(defun vellumory--conversion-text-p (target added)
+  "Record whether the text of the original was ADDED to its conversion TARGET.
+Without its text a conversion is kept only for this worker: a newer one
+may know how to add it."
+  (let ((marker (concat target ".no-text")))
+    (make-directory (file-name-directory target) t)
+    (if added (when (file-exists-p marker) (delete-file marker))
+      (write-region (vellumory--worker-stamp) nil marker nil 'silent)
+      (message "Vellumory: the text of this DjVu file could not be added; its pages are shown without"))))
+
+(defun vellumory--convert-djvu (file target callback progress)
+  "Have the worker convert the DjVu FILE into TARGET; then CALLBACK.
+CALLBACK is called with non-nil if it could.  PROGRESS is as for
+`vellumory--convert'."
+  (let* ((directory (make-temp-file "vellumory-convert-" t))
+         (output (expand-file-name "out.pdf" directory))
+         (default-directory (vellumory--existing-directory))
+         (rest "") result)
+    (make-process
+     :name "vellumory-convert" :buffer nil :noquery t :connection-type 'pipe
+     :command (list vellumory-program "djvu" (expand-file-name file) output)
+     :filter
+     (lambda (_process text)
+       (let ((lines (split-string (concat rest text) "\n")))
+         (setq rest (car (last lines)))
+         (dolist (line (butlast lines))
+           (when-let* ((reply (ignore-errors (json-parse-string line :object-type 'alist :null-object nil))))
+             (if-let* ((done (alist-get 'done reply)))
+                 (when progress (funcall progress done (alist-get 'pages reply)))
+               (setq result reply))))))
+     :sentinel
+     (lambda (process _event)
+       (unless (process-live-p process)
+         (let ((done (and (zerop (process-exit-status process)) result (file-exists-p output))))
+           (when done
+             (vellumory--conversion-text-p target (alist-get 'text result))
+             (rename-file output target t)
+             (vellumory--trim-conversions target))
+           (delete-directory directory t)
+           (funcall callback done)))))))
+
+(defun vellumory--convert-with (file entry target callback)
+  "Convert FILE with ENTRY's program into TARGET; CALLBACK as `vellumory--convert'."
   (let* ((directory (make-temp-file "vellumory-convert-" t))
          (output (expand-file-name (concat (file-name-base file) ".pdf") directory))
          (arguments (mapcar (lambda (argument)
@@ -157,15 +213,7 @@ KEPT, the conversion just made, stays, and so does what a buffer shows."
                   :sentinel
                   (lambda (process _event)
                     (unless (process-live-p process)
-                      ;; Without its text the conversion is kept only for
-                      ;; this worker: a newer one may know how to add it.
-                      (let ((marker (concat target ".no-text")))
-                        (make-directory (file-name-directory target) t)
-                        (if (zerop (process-exit-status process))
-                            (when (file-exists-p marker) (delete-file marker))
-                          (write-region (vellumory--worker-stamp) nil marker nil 'silent)
-                          (message "Vellumory: the text of %s could not be added; its pages are shown without"
-                                   (file-name-nondirectory file))))
+                      (vellumory--conversion-text-p target (zerop (process-exit-status process)))
                       (funcall finish nil)))))))))))))
 
 (defun vellumory--worker-stamp ()
@@ -243,7 +291,12 @@ the one that could not add it."
             (vellumory--convert file entry target
                                 (lambda (failure)
                                   (when (buffer-live-p buffer)
-                                    (if failure (message "Vellumory: %s" failure) (show)))))))))))
+                                    (if failure (message "Vellumory: %s" failure) (show))))
+                                (lambda (done pages)
+                                  (when (buffer-live-p buffer)
+                                    (with-current-buffer buffer
+                                      (setq vellumory--status (format "Converting… %d/%d" done pages))
+                                      (force-mode-line-update)))))))))))
 
 (defvar vellumory-convert-wait nil
   "Seconds `vellumory-converted-mode' waits for a first conversion, or nil.
@@ -287,7 +340,16 @@ Without one, MuPDF reads `vellumory-native-office-extensions' itself."
                                 (with-current-buffer buffer
                                   (if (not failure) (vellumory--show-converted target file)
                                     (remove-overlays (point-min) (point-max) 'vellumory-converting t)
-                                    (message "Vellumory: %s" failure))))))
+                                    (message "Vellumory: %s" failure)))))
+                            (lambda (done pages)
+                              (when (buffer-live-p buffer)
+                                (with-current-buffer buffer
+                                  (dolist (overlay (overlays-in (point-min) (point-max)))
+                                    (when (overlay-get overlay 'vellumory-converting)
+                                      (overlay-put overlay 'display
+                                                   (propertize (format "Converting %s: %d of %d pages…"
+                                                                       (file-name-nondirectory file) done pages)
+                                                               'face 'shadow))))))))
         ;; A caller that needs the document now: see `vellumory-convert-wait'.
         (when vellumory-convert-wait
           (message "Converting %s with %s…" (file-name-nondirectory file) (cadr entry))

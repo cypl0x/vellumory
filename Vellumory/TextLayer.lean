@@ -1,3 +1,4 @@
+import Std.Sync.Mutex
 import Vellumory.Native
 import Vellumory.Edit
 
@@ -89,9 +90,13 @@ structure Word where
   text : String
   deriving Inhabited
 
+/-- A page's size in pixels, before it is turned `turns` quarters
+    counterclockwise to be shown. The text itself does not say it: the box of
+    its `page` zone is in many files the box of the words only. -/
 structure Page where
-  width : Float
-  height : Float
+  width : Float := 0
+  height : Float := 0
+  turns : Nat := 0
   words : Array Word
   deriving Inhabited
 
@@ -122,10 +127,9 @@ partial def words (zone : Sexp) (line : Option (Float × Float)) (found : Array 
 def pageOf (zone : Sexp) : Option Page :=
   match zone with
   | .list items =>
-    match items[0]?, items[1]? >>= number, items[2]? >>= number, items[3]? >>= number, items[4]? >>= number with
-    | some (Sexp.atom "page"), some x0, some y0, some x1, some y1 =>
-      if x1 > x0 && y1 > y0 then some { width := x1 - x0, height := y1 - y0, words := words zone none #[] } else none
-    | _, _, _, _, _ => none
+    match items[0]? with
+    | some (Sexp.atom "page") => some { words := words zone none #[] }
+    | _ => none
   | _ => none
 
 /-- The pages of `djvused -e output-txt`, by one-based page number: each
@@ -148,6 +152,23 @@ def pages (script : String) : Array (Nat × Page) := Id.run do
       text := text ++ line ++ "\n"
   return found
 
+/-- The texts with their pages' sizes and turns as `djvused -e 'select; size'`
+    prints them, a line for each page: `width=1169 height=1705`, and
+    `rotation=1` after it on a page shown turned. The words' boxes are in the
+    pixels of the page as it is before the turn. -/
+def sized (texts : Array (Nat × Page)) (printed : String) : Except String (Array (Nat × Page)) :=
+  let sizes := ((printed.splitOn "\n").filter (·.startsWith "width=")).toArray
+  texts.mapM fun (number, page) => do
+    let fields := ((sizes[number - 1]?.getD "").splitOn " ").map (·.trimAscii.toString.splitOn "=")
+    let field (name : String) : Option Nat := fields.findSome? fun
+      | [key, value] => if key == name then value.toNat? else none
+      | _ => none
+    match field "width", field "height" with
+    | some (width + 1), some (height + 1) =>
+      return (number, { page with
+        width := (width + 1).toFloat, height := (height + 1).toFloat, turns := (field "rotation").getD 0 })
+    | _, _ => throw s!"djvused did not say how large page {number} is"
+
 private def hex4 (n : Nat) : String :=
   let digit (d : Nat) : Char := if d < 10 then Char.ofNat (48 + d) else Char.ofNat (55 + d)
   String.ofList [digit (n / 4096 % 16), digit (n / 256 % 16), digit (n / 16 % 16), digit (n % 16)]
@@ -165,11 +186,26 @@ private def decimal (x : Float) : String :=
   let sign := if scaled < 0 && whole >= 0 then "-" else ""
   s!"{sign}{whole.toInt64}.{if cents < 10 then "0" else ""}{cents}"
 
+/-- Where (x, y) of a page `width` by `height` is once the page is turned
+    `turns` quarters counterclockwise, from its new lower left corner. -/
+def turned (turns : Nat) (width height x y : Float) : Float × Float :=
+  match turns % 4 with
+  | 1 => (height - y, x)
+  | 2 => (width - x, height - y)
+  | 3 => (y, width - x)
+  | _ => (x, y)
+
 /-- The content stream of one page: every word at its place, stretched to
-    its box, drawn in no way. -/
+    its box, drawn in no way. `width` and `height` are the PDF page's; a page
+    shown turned has its text turned with it. -/
 def content (page : Page) (width height : Float) : String := Id.run do
-  let sx := width / page.width
-  let sy := height / page.height
+  let across := page.turns % 2 == 1
+  let toX := width / (if across then page.height else page.width)
+  let toY := height / (if across then page.width else page.height)
+  -- Along the words' lines, and across them.
+  let (sx, sy) := if across then (toY, toX) else (toX, toY)
+  let direction := match page.turns % 4 with
+    | 1 => "0 1 -1 0" | 2 => "-1 0 0 -1" | 3 => "0 -1 1 0" | _ => "1 0 0 1"
   let mut out := "BT 3 Tr\n"
   for word in page.words do
     let units := codes word.text
@@ -182,8 +218,8 @@ def content (page : Page) (width height : Float) : String := Id.run do
     let hex := String.join ((units.push 32).toList.map hex4)
     -- The font says its characters stand on the baseline and are one em
     -- high, so what is found or selected is marked as the word's own box.
-    let baseline := word.bottom * sy
-    out := out ++ s!"/F {decimal size} Tf {decimal stretch} Tz 1 0 0 1 {decimal (word.left * sx)} {decimal baseline} Tm <{hex}> Tj\n"
+    let (x, y) := turned page.turns page.width page.height word.left word.bottom
+    out := out ++ s!"/F {decimal size} Tf {decimal stretch} Tz {direction} {decimal (x * toX)} {decimal (y * toY)} Tm <{hex}> Tj\n"
   return out ++ "ET\n"
 
 private def toUnicode : String := Id.run do
@@ -247,6 +283,10 @@ def apply (djvu pdf : FilePath) : IO Nat := do
     throw <| IO.userError s!"djvused failed ({printed.exitCode}): {printed.stderr.trimAscii}"
   let texts := (pages printed.stdout).filter (!·.2.words.isEmpty)
   if texts.isEmpty then return 0
+  let printed ← IO.Process.output { cmd := "djvused", args := #[Edit.pathArg djvu.toString, "-e", "select; size"] }
+  if printed.exitCode != 0 then
+    throw <| IO.userError s!"djvused failed ({printed.exitCode}): {printed.stderr.trimAscii}"
+  let texts ← IO.ofExcept (sized texts printed.stdout)
   let sizes ← Native.pageSizes (← Native.openDocument (← IO.FS.readBinFile pdf) "")
   let layer := FilePath.mk s!"{pdf}.text-{← Edit.nonce}.pdf"
   let merged := FilePath.mk s!"{pdf}.merged-{← Edit.nonce}.pdf"
@@ -258,5 +298,61 @@ def apply (djvu pdf : FilePath) : IO Nat := do
     for file in [layer, merged] do
       if ← file.pathExists then IO.FS.removeFile file
   return texts.size
+
+/-- `count` pages in runs of at most `size`, first and last page of each,
+    counted from 1. -/
+def ranges (count size : Nat) : Array (Nat × Nat) :=
+  let size := max 1 size
+  (Array.range ((count + size - 1) / size)).map fun i => (i * size + 1, min count ((i + 1) * size))
+
+/-- Convert the DjVu file `djvu` to the PDF `pdf`, with its text. `ddjvu`
+    works on one core: with its text a scanned book of 557 pages took 49 s.
+    Here several run at once, each on a few pages, and qpdf joins what they
+    write (11 s on six cores, 2026-12-24).
+    `progress` is told after each part how many pages are done, of how many.
+    Returns the pages, and how many of them got text; none when the text could
+    not be added, which leaves the pages without it. -/
+def convert (djvu pdf : FilePath) (progress : Nat → Nat → IO Unit) : IO (Nat × Option Nat) := do
+  let source := Edit.pathArg djvu.toString
+  let checked (cmd : String) (args : Array String) : IO String := do
+    let result ← IO.Process.output { cmd, args }
+    if result.exitCode != 0 then
+      throw <| IO.userError s!"{cmd} failed ({result.exitCode}): {result.stderr.trimAscii}"
+    return result.stdout
+  let some count := (← checked "djvused" #[source, "-e", "n"]).trimAscii.toString.toNat?
+    | throw <| IO.userError "djvused did not say how many pages there are"
+  let jobs := max 1 (min 8 (← Native.cores).toNat)
+  -- Several parts for each: pages differ, and none should wait for one long part.
+  let parts := ranges count (max 4 ((count + 4 * jobs - 1) / (4 * jobs)))
+  -- Said before the work, not after it, when there is nothing to join with.
+  if parts.size > 1 then Edit.runQpdf #["--version"]
+  let directory := FilePath.mk s!"{pdf}.parts-{← Edit.nonce}"
+  IO.FS.createDir directory
+  try
+    let file (i : Nat) : String := (directory / s!"{i}.pdf").toString
+    let next ← IO.mkRef 0
+    let done ← Std.Mutex.new 0
+    let work : IO Unit := do
+      repeat
+        let i ← next.modifyGet fun i => (i, i + 1)
+        let some (first, last) := parts[i]? | break
+        try discard <| checked "ddjvu" #["-format=pdf", s!"-page={first}-{last}", source, file i]
+        catch e =>
+          -- The others need not finish what cannot be joined.
+          next.set parts.size
+          throw e
+        done.atomically do
+          modify (· + (last - first + 1))
+          progress (← get) count
+    let running ← (Array.range (min jobs parts.size)).mapM fun _ => IO.asTask work .dedicated
+    -- All of them end before the directory goes.
+    let ended ← running.mapM fun task => (IO.wait task : IO _)
+    for result in ended do IO.ofExcept result
+    if parts.size == 1 then IO.FS.rename (file 0) pdf
+    else
+      Edit.runQpdf (#["--empty", "--pages"] ++ (Array.range parts.size).map file ++ #["--", Edit.pathArg pdf.toString])
+  finally IO.FS.removeDirAll directory
+  let text ← try some <$> apply djvu pdf catch _ => pure none
+  return (count, text)
 
 end Vellumory.TextLayer
