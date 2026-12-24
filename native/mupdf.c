@@ -970,6 +970,13 @@ __attribute__((constructor)) static void share_arena(void) { mallopt(M_ARENA_MAX
 #endif
 #ifdef LEAN_MIMALLOC
 #include <lean/mimalloc.h>
+/* mimalloc 3 (Lean 4.37) commits the memory of an arena when it reserves it,
+   where the system overcommits: 4 MiB more stayed resident at rest than with
+   mimalloc 2.2 (Lean 4.30), measured after 28 renders. Committing on demand
+   gives the old level; set before main, before the arenas are made. */
+__attribute__((constructor)) static void commit_on_demand(void) {
+    mi_option_set(mi_option_arena_eager_commit, 0);
+}
 #endif
 #include <signal.h>
 /* Whether a process with PID exists, whoever owns it. */

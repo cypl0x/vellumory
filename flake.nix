@@ -2,8 +2,13 @@
   description = "Vellumory: Lean PDF tooling and native Emacs integration";
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+    # Lean alone comes from here: the locked nixos-unstable carries Lean 4.30,
+    # this revision of nixpkgs has Lean 4.37.1 prebuilt in cache.nixos.org.
+    # Drop the input once the channel above has caught up.
+    nixpkgs-lean.url = "github:NixOS/nixpkgs/623fa923d2dd99177c30c5e256ca54cceb82f32e";
     lean-cli = {
-      url = "github:leanprover/lean4-cli/6b907cf12b2e445ccb7c24bc208ef04a1f39e84c";
+      # The tag v4.37.0, the latest for Lean 4.37.
+      url = "github:leanprover/lean4-cli/34f029c3662d55f9d83b8231c636030769aaa555";
       flake = false;
     };
     # Its own nixpkgs is kept: emacs-git-pgtk here evaluates to the Emacs 32.0.50
@@ -27,6 +32,7 @@
   outputs =
     {
       nixpkgs,
+      nixpkgs-lean,
       lean-cli,
       emacs-overlay,
       emacs-master,
@@ -40,7 +46,21 @@
         "aarch64-linux"
         "aarch64-darwin"
       ];
-      each = f: nixpkgs.lib.genAttrs systems (system: f (import nixpkgs { inherit system; }));
+      # nixpkgs with Lean from nixpkgs-lean: every package and shell uses it.
+      pkgsFor =
+        system:
+        import nixpkgs {
+          inherit system;
+          overlays = [
+            (_: _: {
+              inherit (nixpkgs-lean.legacyPackages.${system}) lean4;
+              # The compiler Lean was built with: its runtime library needs
+              # that compiler's libstdc++ (GCC 16) at link time.
+              leanCc = nixpkgs-lean.legacyPackages.${system}.stdenv.cc;
+            })
+          ];
+        };
+      each = f: nixpkgs.lib.genAttrs systems (system: f (pkgsFor system));
       # The Emacs Lisp package, byte-compiled by Emacs' own package builder.
       # What building the worker and running its tests need, for both shells.
       buildEnvFor = pkgs: {
@@ -179,7 +199,7 @@
             # texinfo: the manual is built into the package (makeinfo).
             PATH = pkgs.lib.makeBinPath [
               pkgs.lean4
-              pkgs.stdenv.cc
+              pkgs.leanCc
               pkgs.binutils
               pkgs.coreutils
               pkgs.qpdf
@@ -190,7 +210,7 @@
               pkgs.djvulibre
               pkgs.texinfo
             ];
-            LEAN_CC = "${pkgs.stdenv.cc}/bin/cc";
+            LEAN_CC = "${pkgs.leanCc}/bin/cc";
           }
         ) { };
       # TeX Live for Org export to tagged PDF 2.0 (PDF/UA-2, PDF/A-4f): LaTeX
@@ -372,7 +392,7 @@
       packages = nixpkgs.lib.genAttrs systems (
         system:
         let
-          pkgs = import nixpkgs { inherit system; };
+          pkgs = pkgsFor system;
         in
         {
           default = packageFor pkgs;

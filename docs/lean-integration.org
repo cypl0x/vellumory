@@ -11,10 +11,10 @@ proves useful. The initial Python worker has been removed, not ported in full.
 
 * CLI and scripting DSL
 [[https://github.com/leanprover/lean4-cli][lean4-cli]] provides a command declaration DSL, typed flags and arguments,
-subcommands, generated help, validation and command handlers. Its v4.30.0 tag
-resolves to 6b907cf12b2e445ccb7c24bc208ef04a1f39e84c. That is pinned in flake.nix,
-matching the locked nixpkgs Lean 4.30.0. This is a compatible toolchain choice,
-not a claim that 4.30 is the newest Lean release.
+subcommands, generated help, validation and command handlers. Its v4.37.0 tag
+resolves to 34f029c3662d55f9d83b8231c636030769aaa555. That is pinned in flake.nix,
+matching Lean 4.37.1, which the flake takes from a pinned revision of nixpkgs
+of its own (=nixpkgs-lean=) while nixos-unstable carries an older Lean.
 
 [[https://github.com/jonaprieto/lean-argus][lean-argus]] is another particularly relevant candidate: a typed options DSL,
 derived help and completion, value grammars, and subcommands. Its inspected

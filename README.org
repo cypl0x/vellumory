@@ -863,7 +863,7 @@ lean --run scripts/Build.lean lake build vellumory
 The worker is then =.lake/build/bin/vellumory=, which the Lisp in =lisp/=
 of the same checkout finds by itself.
 
-*Without Nix* (possible in principle, untested): Lean 4.30.0 with Lake,
+*Without Nix* (possible in principle, untested): Lean 4.37.1 with Lake,
 the [[https://github.com/leanprover/lean4-cli][lean4-cli]] library (=lean --run scripts/Build.lean prepare PATH= vendors
 it), MuPDF 1.27.2 (the worker links =libmupdf.so.27.2=), OpenSSL, TeX
 Live's libsynctex and Exempi.  [[file:lakefile.lean][lakefile.lean]] takes their locations as
@@ -1115,7 +1115,7 @@ otherwise set =vellumory-program=.
 :CUSTOM_ID: guix-melpa-and-prebuilt-binaries
 :END:
 - *Guix*: not packaged yet.  A package would need to build the worker
-  with Lean 4.30 and MuPDF 1.27.2.
+  with Lean 4.37.1 and MuPDF 1.27.2.
 - *MELPA, GNU ELPA, NonGNU ELPA*: not listed yet; submitting is planned.
   Even then the worker has to be installed separately, because it is a
   compiled program.
