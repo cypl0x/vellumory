@@ -434,6 +434,19 @@
                   pkgs.sway
                   pkgs.grim
                   pkgs.wtype
+                  # The screen benchmark under Wayland: frames with the
+                  # compositor's own times.  wf-recorder writes them counted
+                  # from its first frame and keeps that frame's time to
+                  # itself; the patch makes it say it, so that a frame can be
+                  # set against the time of an input.
+                  (pkgs.wf-recorder.overrideAttrs (old: {
+                    postPatch = (old.postPatch or "") + ''
+                      substituteInPlace src/main.cpp --replace-fail \
+                        '//std::cout << "first buffer at " << timespec_to_usec(get_ct()) / 1.0e6<< std::endl;' \
+                        '{ static bool said = false; if (!said) { said = true; std::cerr << "first frame at " << timespec_to_usec(buffer.presented) << std::endl; } }'
+                    '';
+                  }))
+                  pkgs.wlrctl
                   # README images: lossless PNG optimization, the tour's GIF and the
                   # social preview, rendered from its SVG.
                   pkgs.oxipng

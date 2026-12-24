@@ -627,6 +627,9 @@ Every figure, run by run, is in [[file:docs/reader-validation.org][docs/reader-v
   =lean --run scripts/Build.lean lake env lean --run scripts/Review.lean bench FILE=
   and =... Review.lean screenbench FILE EMACS= (=--rest N= samples memory
   again N seconds after the steps; 3 by default).
+  Under Wayland: =... Review.lean wayland= starts a headless sway, and
+  with =VELLUMORY_REVIEW_DISPLAY= set to the socket it prints, =screenbench=
+  records there with wf-recorder.
 ** Results in Emacs
 :PROPERTIES:
 :CUSTOM_ID: results-in-emacs
