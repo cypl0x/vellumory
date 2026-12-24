@@ -617,6 +617,13 @@ archives come from @code{vellumory-release-url}@comma{} by default the project's
 releases on GitHub; set it to serve them from a mirror of your own (HTTPS
 only@comma{} a release's files under @samp{vVERSION/}).
 
+@cindex attestation of the archives
+The sum shows that the archive arrived whole@comma{} not who made it.  From 0.1.7
+on you can check that too@comma{} by hand: @samp{gh attestation verify ARCHIVE -R
+cypl0x/vellumory} (GitHub's command line program) says whether the
+project's release workflow built that archive.  Vellumory does not run
+this check itself.
+
 @menu
 * Building the worker with Nix::
 * Building the worker in the development shell::

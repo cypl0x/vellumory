@@ -283,6 +283,13 @@ archives come from ~vellumory-release-url~, by default the project's
 releases on GitHub; set it to serve them from a mirror of your own (HTTPS
 only, a release's files under =vVERSION/=).
 
+#+cindex: attestation of the archives
+The sum shows that the archive arrived whole, not who made it.  From 0.1.7
+on you can check that too, by hand: =gh attestation verify ARCHIVE -R
+cypl0x/vellumory= (GitHub's command line program) says whether the
+project's release workflow built that archive.  Vellumory does not run
+this check itself.
+
 *** Building the worker with Nix
 #+cindex: Nix, building the worker
 

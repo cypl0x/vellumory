@@ -971,6 +971,14 @@ emacs -Q -L vellumory-0.1.7-x86_64-linux/share/emacs/site-lisp/vellumory \
       -l vellumory-autoloads --eval '(vellumory-install)' some.pdf
 #+end_src
 
+From 0.1.7 on the archives also carry a build attestation, signed when
+the release workflow made them.  GitHub's command line program checks an
+archive against it, which a sum published beside the archive cannot do:
+
+#+begin_src sh
+gh attestation verify vellumory-0.1.7-x86_64-linux.tar.xz -R cypl0x/vellumory
+#+end_src
+
 Vellumory downloads the archive itself: when a document opens and no
 worker is found, it offers the one of its version for this system
 (=vellumory-worker-auto-download=, =M-x vellumory-download-worker=),
