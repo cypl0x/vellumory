@@ -278,7 +278,10 @@ archive against the SHA-256 sum published beside it, unpacks it under
 from then on.  ~M-x vellumory-download-worker~ does the same by hand.  The
 option ~vellumory-worker-auto-download~ says what happens when the worker
 is missing: ~ask~ (the default), ~t~ to download without asking, or ~nil~
-never to download.  Loading Vellumory never downloads anything.
+never to download.  Loading Vellumory never downloads anything.  The
+archives come from ~vellumory-release-url~, by default the project's
+releases on GitHub; set it to serve them from a mirror of your own (HTTPS
+only, a release's files under =vVERSION/=).
 
 *** Building the worker with Nix
 #+cindex: Nix, building the worker
@@ -3334,8 +3337,8 @@ or ~,~ in the command menu) or with ~setq~ in your init file.  The defaults
 are chosen to work well without any configuration.  The group ~vellumory~
 holds general options and the subgroups ~vellumory-reader~,
 ~vellumory-reflow~, ~vellumory-thumbnails~, ~vellumory-select~,
-~vellumory-annotate~, ~vellumory-present~, ~vellumory-sync~ and
-~vellumory-syntax~.
+~vellumory-annotate~, ~vellumory-edit~, ~vellumory-present~,
+~vellumory-sync~ and ~vellumory-syntax~.
 
 A small example:
 
@@ -3386,6 +3389,10 @@ A small example:
   =XDG_CACHE_HOME=, not this option.
 - User Option: vellumory-watch-file :: Reload a document when its file
   changes, after a brief quiet period.  Default: ~t~.
+- User Option: vellumory-wheel-step :: Pixels one notch of the mouse wheel
+  scrolls, or ~nil~ (the default) for GTK's distance: the window's height
+  to the power 2/3, about 96 pixels in a window 900 pixels high.
+  Trackpads scroll by their own exact distances whatever this is.
 
 ** Page layout and appearance
 

@@ -960,6 +960,24 @@
           (kill-buffer buffer))
       (delete-directory directory t))))
 
+(ert-deftest vellumory-manual-names-every-option ()
+  "Each user option is in the manual, where the checkout has it."
+  (let* ((lisp (file-name-directory (locate-library "vellumory")))
+         (manual (expand-file-name "../docs/vellumory.org" lisp))
+         (missing nil))
+    (skip-unless (file-readable-p manual))
+    (with-temp-buffer
+      (insert-file-contents manual)
+      (let ((text (buffer-string)))
+        (dolist (file (directory-files lisp t "\\`vellumory.*\\.el\\'"))
+          (with-temp-buffer
+            (insert-file-contents file)
+            (goto-char (point-min))
+            (while (re-search-forward "^(defcustom \\([a-z0-9-]+\\)" nil t)
+              (unless (string-match-p (concat (regexp-quote (match-string 1)) "\\_>") text)
+                (push (match-string 1) missing)))))))
+    (should-not missing)))
+
 (ert-deftest vellumory-autoloads-are-current ()
   "The generated autoloads are current: they autoload what fresh ones would.
 Names, not forms: each Emacs version writes them a little differently."

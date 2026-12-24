@@ -612,7 +612,10 @@ archive against the SHA-256 sum published beside it@comma{} unpacks it under
 from then on.  @code{M-x vellumory-download-worker} does the same by hand.  The
 option @code{vellumory-worker-auto-download} says what happens when the worker
 is missing: @code{ask} (the default)@comma{} @code{t} to download without asking@comma{} or @code{nil}
-never to download.  Loading Vellumory never downloads anything.
+never to download.  Loading Vellumory never downloads anything.  The
+archives come from @code{vellumory-release-url}@comma{} by default the project's
+releases on GitHub; set it to serve them from a mirror of your own (HTTPS
+only@comma{} a release's files under @samp{vVERSION/}).
 
 @menu
 * Building the worker with Nix::
@@ -5067,8 +5070,8 @@ or @code{@comma{}} in the command menu) or with @code{setq} in your init file.  
 are chosen to work well without any configuration.  The group @code{vellumory}
 holds general options and the subgroups @code{vellumory-reader}@comma{}
 @code{vellumory-reflow}@comma{} @code{vellumory-thumbnails}@comma{} @code{vellumory-select}@comma{}
-@code{vellumory-annotate}@comma{} @code{vellumory-present}@comma{} @code{vellumory-sync} and
-@code{vellumory-syntax}.
+@code{vellumory-annotate}@comma{} @code{vellumory-edit}@comma{} @code{vellumory-present}@comma{}
+@code{vellumory-sync} and @code{vellumory-syntax}.
 
 A small example:
 
@@ -5170,6 +5173,13 @@ Where the reader caches remote
 @defopt vellumory-watch-file
 Reload a document when its file
   changes@comma{} after a brief quiet period.  Default: @code{t}.
+@end defopt
+
+@defopt vellumory-wheel-step
+Pixels one notch of the mouse wheel
+  scrolls@comma{} or @code{nil} (the default) for GTK's distance: the window's height
+  to the power 2/3@comma{} about 96 pixels in a window 900 pixels high.
+  Trackpads scroll by their own exact distances whatever this is.
 @end defopt
 
 @node Page layout and appearance
