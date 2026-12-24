@@ -3032,6 +3032,19 @@ bytes back when leaving, and a recompiled DVI shown converted anew."
                       (vellumory--with-document-text (lambda (texts) (setq got (mapconcat #'identity texts " "))))
                       (should (vellumory-test--wait (lambda () got)))
                       (should (string-match-p text got))))
+                  ;; A word of the DjVu file's text is found where the file
+                  ;; says it is: 100 to 300 of 827 pixels across, its top
+                  ;; 129 of 1169 down.
+                  (when (equal name "doc.djvu")
+                    (let (quad (size (aref vellumory--pages 0)))
+                      (vellumory--rpc "search" '((page . 0) (query . "Hidden") (case_sensitive . t))
+                                      (lambda (reply)
+                                        (setq quad (aref (aref (alist-get 'hits (alist-get 'result reply)) 0) 0))))
+                      (should (vellumory-test--wait (lambda () quad)))
+                      (should (< (abs (- (/ (alist-get 'x0 quad) (alist-get 'width size)) (/ 100.0 827))) 0.002))
+                      (should (< (abs (- (/ (alist-get 'x1 quad) (alist-get 'width size)) (/ 300.0 827))) 0.002))
+                      (should (< (abs (- (/ (alist-get 'y0 quad) (alist-get 'height size)) (/ 129.0 1169))) 0.002))
+                      (should (< (abs (- (/ (alist-get 'y2 quad) (alist-get 'height size)) (/ 169.0 1169))) 0.002))))
                   ;; A conversion left without its text counts only for the
                   ;; worker that could not add it.
                   (let ((marker (concat vellumory--file ".no-text")))

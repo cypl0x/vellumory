@@ -180,8 +180,9 @@ def content (page : Page) (width height : Float) : String := Id.run do
     let stretch := (word.right - word.left) * sx / natural * 100
     -- The space after the word is part of what is copied, not of its box.
     let hex := String.join ((units.push 32).toList.map hex4)
-    -- The box of a line reaches below its baseline, by about a fifth.
-    let baseline := word.bottom * sy + 0.2 * size
+    -- The font says its characters stand on the baseline and are one em
+    -- high, so what is found or selected is marked as the word's own box.
+    let baseline := word.bottom * sy
     out := out ++ s!"/F {decimal size} Tf {decimal stretch} Tz 1 0 0 1 {decimal (word.left * sx)} {decimal baseline} Tm <{hex}> Tj\n"
   return out ++ "ET\n"
 
