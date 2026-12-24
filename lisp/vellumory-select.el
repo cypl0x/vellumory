@@ -214,6 +214,17 @@ preview, which then says it instead (see `vellumory-link-preview')."
                          areas))))
       areas)))
 
+(defun vellumory--open-uri (uri)
+  "Hand URI, an address from the document, to `browse-url'.
+A web or mail address after asking when `vellumory-confirm-external-links'
+is non-nil; any other kind (file:, man: and whatever else a document
+names) only after asking, whatever that option says."
+  (unless (string-empty-p uri)
+    (when (if (string-match-p "\\`\\(?:https?://\\|mailto:\\)" uri)
+              (or (not vellumory-confirm-external-links) (y-or-n-p (format "Open %s? " uri)))
+            (yes-or-no-p (format "%s is not a web address.  Hand it to the system all the same? " uri)))
+      (browse-url uri))))
+
 (defun vellumory--visit-link (link)
   "Follow LINK: show its target in the document, or open its URI.
 Going to a page is a jump `vellumory-history-back' returns from.  A URI is
@@ -226,11 +237,7 @@ opened with `browse-url', after asking when
         (vellumory--remember-position)
         (vellumory--restore-position `((page . ,page) (y . ,(max 0 (- (alist-get 'y link) 12)))))
         (vellumory--refresh t))
-    (let ((uri (alist-get 'uri link)))
-      (when (and (not (string-empty-p uri))
-                 (or (not vellumory-confirm-external-links)
-                     (y-or-n-p (format "Open %s? " uri))))
-        (browse-url uri)))))
+    (vellumory--open-uri (alist-get 'uri link))))
 
 ;;;; History of jumps
 

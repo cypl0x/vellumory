@@ -31,7 +31,7 @@
 
 (defvar vellumory-program)
 (defvar vellumory--source-file)
-(declare-function vellumory--cli "vellumory-edit" (args callback &optional buffer input))
+(declare-function vellumory--cli "vellumory-edit" (args callback &optional buffer input failure))
 (declare-function vellumory-goto-page "vellumory" (page))
 
 (defconst vellumory-validation-profiles
@@ -219,7 +219,13 @@ RET on a page shows it; \\[next-error] walks checks.
                         (setq vellumory--validation-report report)
                         (vellumory--validation-redraw)
                         (setq next-error-last-buffer buffer)))
-                    buffer)))
+                    buffer nil
+                    (lambda (said)
+                      (when (buffer-live-p buffer)
+                        (with-current-buffer buffer
+                          (let ((inhibit-read-only t))
+                            (goto-char (point-max))
+                            (insert "\nThe validation did not finish: " said "\n"))))))))
 
 (provide 'vellumory-validate)
 ;;; vellumory-validate.el ends here

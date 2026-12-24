@@ -443,8 +443,21 @@
         (let ((external (aref vellumory--outline 4)))
           (should-error (vellumory--follow-outline (current-buffer) "old" external) :type 'user-error)
           (should-not visited)
-          (vellumory--follow-outline (current-buffer) "new" external)
-          (should (equal visited "https://lean-lang.org/")))
+          ;; An address in the contents is asked about as one on a page is.
+          (let ((asked 0))
+            (cl-letf (((symbol-function 'y-or-n-p) (lambda (&rest _) (cl-incf asked) nil)))
+              (vellumory--follow-outline (current-buffer) "new" external)
+              (should (eql asked 1))
+              (should-not visited))
+            (let ((vellumory-confirm-external-links nil))
+              (vellumory--follow-outline (current-buffer) "new" external)))
+          (should (equal visited "https://lean-lang.org/"))
+          ;; What is no web address is asked about whatever the option says.
+          (setq visited nil)
+          (let ((vellumory-confirm-external-links nil))
+            (cl-letf (((symbol-function 'yes-or-no-p) (lambda (&rest _) nil)))
+              (vellumory--open-uri "file:///etc/passwd")))
+          (should-not visited))
         (should-error (vellumory--follow-outline (current-buffer) "new" '((uri . "javascript:alert(1)")))
                       :type 'user-error)
         ;; Going to a heading is a jump `vellumory-history-back' returns from.
@@ -3331,6 +3344,25 @@ still held shows it, though no reply comes for it."
           (advice-remove 'vellumory-reflow--render count)
           (when (buffer-live-p buffer) (kill-buffer buffer))
           (kill-buffer source))))))
+
+(ert-deftest vellumory-cli-tells-its-caller-of-a-failure ()
+  "A run that fails calls the failure function, with the worker's words."
+  (let* ((program (getenv "VELLUMORY_TEST_PROGRAM"))
+         (directory (make-temp-file "vellumory-cli-" t))
+         (process-environment (cons (concat "VELLUMORY_STORE=" (expand-file-name "store" directory))
+                                    process-environment))
+         (vellumory-program program)
+         said answered)
+    (skip-unless program)
+    (unwind-protect
+        (with-temp-buffer
+          (vellumory--cli (list "info" (expand-file-name "missing.pdf" directory))
+                          (lambda (_) (setq answered t)) nil nil
+                          (lambda (text) (setq said text)))
+          (should (vellumory-test--wait (lambda () said)))
+          (should (stringp said))
+          (should-not answered))
+      (delete-directory directory t))))
 
 (ert-deftest vellumory-edit-explains-an-old-worker ()
   "An operation the worker does not know is said as a too old worker."

@@ -129,7 +129,7 @@ Markdown and LaTeX get the text alone."
 `org-link-preview' (Org 9.8) shows the linked page in place of the link."
   :type 'natnum :group 'vellumory)
 
-(declare-function vellumory--cli "vellumory-edit" (args callback &optional buffer input))
+(declare-function vellumory--cli "vellumory-edit" (args callback &optional buffer input failure))
 
 (defun vellumory-org-preview (overlay path _link)
   "Show the page PATH links to on OVERLAY, for `org-link-preview'.

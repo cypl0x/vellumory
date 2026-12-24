@@ -257,10 +257,12 @@ after `vellumory-download-worker' fell back to an earlier release."
       (concat failure ": this worker program is older than the Lisp.  M-x vellumory-download-worker gets this version's when its release has one for this system; the README says how to build it")
     failure))
 
-(defun vellumory--cli (args callback &optional buffer input)
+(defun vellumory--cli (args callback &optional buffer input failure)
   "Run the worker executable with ARGS; call CALLBACK with its parsed JSON.
-Errors are reported as messages.  BUFFER receives the reload afterwards.
-INPUT, when given, is written to the process's standard input."
+Errors are reported as messages, and to FAILURE when given: a function
+of the error's text, for callers that show a result somewhere or have
+more to do.  BUFFER receives the reload afterwards.  INPUT, when given,
+is written to the process's standard input."
   (let* ((output (generate-new-buffer " *vellumory-cli*"))
          ;; Each run its own: concurrent commands must not mix their errors.
          (errors-buffer (generate-new-buffer " *vellumory-cli-errors*"))
@@ -291,8 +293,10 @@ INPUT, when given, is written to the process's standard input."
                    (if ok
                        (when (buffer-live-p source)
                          (with-current-buffer source (funcall callback json)))
-                     (message "Vellumory: %s"
-                              (vellumory-edit--explain (or (alist-get 'error json) errors text)))))))))))
+                     (let ((said (vellumory-edit--explain (or (alist-get 'error json) errors text))))
+                       (message "Vellumory: %s" said)
+                       (when (and failure (buffer-live-p source))
+                         (with-current-buffer source (funcall failure (format "%s" said)))))))))))))
     ;; Its default sentinel would write "Process … finished" after the
     ;; program's last line, which is the JSON read above.
     (when-let* ((pipe (get-buffer-process errors-buffer))) (set-process-sentinel pipe #'ignore))
@@ -354,10 +358,18 @@ Neither password is recorded in the history."
                      (completing-read "Changes allowed: " '("all" "annotate" "form" "assembly" "none")
                                       nil t nil nil "all")
                      (y-or-n-p "Allow copying text and images? ")))
-  ;; The reader reopens the result with it.
-  (setq vellumory--password (and (not (string-empty-p user)) user))
-  (vellumory--edit `((op . "encrypt") (user . ,user) (owner . ,owner) (print . ,print)
-                     (modify . ,modify) (extract . ,(if extract t :false)))))
+  ;; The reader reopens the result with the password.  Should the edit be
+  ;; refused or fail, the document keeps the one it had.
+  (let ((before vellumory--password) (buffer (current-buffer)) done)
+    (setq vellumory--password (and (not (string-empty-p user)) user))
+    (unwind-protect
+        (progn
+          (vellumory--edit `((op . "encrypt") (user . ,user) (owner . ,owner) (print . ,print)
+                             (modify . ,modify) (extract . ,(if extract t :false))))
+          (setq done t))
+      (unless done
+        (when (buffer-live-p buffer)
+          (with-current-buffer buffer (setq vellumory--password before)))))))
 
 ;;;###autoload
 (defun vellumory-decrypt (password)

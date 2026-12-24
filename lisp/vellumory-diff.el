@@ -30,7 +30,7 @@
 (require 'button)
 
 (defvar vellumory--source-file)
-(declare-function vellumory--cli "vellumory-edit" (args callback &optional buffer input))
+(declare-function vellumory--cli "vellumory-edit" (args callback &optional buffer input failure))
 (declare-function vellumory-goto-page "vellumory" (page))
 (declare-function vellumory--refresh "vellumory" (&optional force))
 
@@ -167,7 +167,13 @@ Added text is highlighted in the reader until this buffer is killed.
                     (lambda (result)
                       (with-current-buffer buffer (vellumory--diff-render reader result))
                       (vellumory--diff-highlight reader result))
-                    buffer)))
+                    buffer nil
+                    (lambda (said)
+                      (when (buffer-live-p buffer)
+                        (with-current-buffer buffer
+                          (let ((inhibit-read-only t))
+                            (erase-buffer)
+                            (insert "The comparison did not finish: " said "\n"))))))))
 
 (provide 'vellumory-diff)
 ;;; vellumory-diff.el ends here

@@ -38,7 +38,7 @@
 (defvar vellumory-program)
 (defvar vellumory-validation-profiles)
 (defvar vellumory-transformations)
-(declare-function vellumory--cli "vellumory-edit" (args callback &optional buffer input))
+(declare-function vellumory--cli "vellumory-edit" (args callback &optional buffer input failure))
 (declare-function vellumory-open "vellumory" (file &optional no-select))
 (declare-function vellumory-occur-documents "vellumory-search" (regexp files))
 (declare-function vellumory-virtual-create "vellumory-virtual" (files &optional name))
@@ -200,6 +200,12 @@ Call DONE with its result row, success or not."
                                                     (or (alist-get 'language info) "")
                                                     (vellumory--size-string (alist-get 'bytes info)))
                                               rows)
+                                        (next))
+                                      ;; One unreadable document does not keep
+                                      ;; the others' summary from showing.
+                                      nil nil
+                                      (lambda (_said)
+                                        (push (list file "?" "" "could not be read" "" "" "") rows)
                                         (next)))))))
       (next))))
 

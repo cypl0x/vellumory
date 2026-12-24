@@ -41,7 +41,7 @@
 (defvar TeX-view-program-selection)
 (defvar TeX-source-correlate-mode)
 (defvar TeX-current-process-region-p)
-(declare-function vellumory--cli "vellumory-edit" (args callback &optional buffer input))
+(declare-function vellumory--cli "vellumory-edit" (args callback &optional buffer input failure))
 (declare-function vellumory-open "vellumory" (file &optional no-select))
 (declare-function vellumory--restore-position "vellumory" (position &optional window))
 (declare-function vellumory--refresh "vellumory" (&optional force))

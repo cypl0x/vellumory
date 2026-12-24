@@ -40,6 +40,7 @@
 (defvar vellumory--pages)
 (defvar vellumory--last-motion)
 (declare-function vellumory--remember-position "vellumory-select" ())
+(declare-function vellumory--open-uri "vellumory-select" (uri))
 (declare-function vellumory--rpc "vellumory" (method params callback))
 (declare-function vellumory--restore-position "vellumory" (position))
 (declare-function vellumory--refresh "vellumory" (&optional force))
@@ -128,7 +129,8 @@ the one-based entry number."
         (vellumory--restore-position `((page . ,page) (y . ,(max 0 (alist-get 'y entry)))))
         (vellumory--refresh t))
        ((and (stringp uri) (string-match-p "\\`\\(?:https?://\\|mailto:\\)" uri))
-        (browse-url uri))
+        ;; Asked about as a link on a page is.
+        (vellumory--open-uri uri))
        (t (user-error "This entry has no supported destination"))))))
 
 (defun vellumory-goto-heading ()

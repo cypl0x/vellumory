@@ -33,7 +33,7 @@
 (require 'xref)
 
 (defvar vellumory--source-file)
-(declare-function vellumory--cli "vellumory-edit" (args callback &optional buffer input))
+(declare-function vellumory--cli "vellumory-edit" (args callback &optional buffer input failure))
 (declare-function vellumory-reload "vellumory" ())
 (declare-function vellumory--history-refresh-buffers "vellumory-edit" ())
 

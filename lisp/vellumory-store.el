@@ -33,7 +33,7 @@
 (require 'subr-x)
 
 (defvar vellumory-program)
-(declare-function vellumory--cli "vellumory-edit" (args callback &optional buffer input))
+(declare-function vellumory--cli "vellumory-edit" (args callback &optional buffer input failure))
 (declare-function vellumory-open "vellumory" (file))
 
 (defvar-local vellumory-store--report nil
