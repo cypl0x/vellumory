@@ -1235,6 +1235,9 @@ def screenBench (p : Parsed) : IO UInt32 := do
     ("eaf", ← requiredEnv "VELLUMORY_EAF_EMACS", "(progn (require 'eaf) (require 'eaf-pdf-viewer))")]
   let only := (p.flag? "only").map (·.as! String)
   let input := p.hasFlag "keys"
+  -- The other viewers come compiled from their packages.
+  unless ← (root / "lisp/vellumory.elc").pathExists do
+    IO.println "note: lisp/ is not byte-compiled (the tests delete the .elc files): Vellumory's figures will be too slow"
   let runs := (p.flag? "runs").map (·.as! Nat) |>.getD 1
   let rest := (p.flag? "rest").map (·.as! Nat) |>.getD 3
   -- CPU time comes in clock ticks; the X server's from its lock file.
@@ -1256,7 +1259,11 @@ def screenBench (p : Parsed) : IO UInt32 := do
       let measure := match job with
         | .inl (program, setup) => screenViewer root program display viewer file setup input server ticks rest
         | .inr d => desktopViewer root display file d server ticks rest
-      let measured ← try measure catch e => do IO.println s!"{viewer}: {e}"; continue
+      -- Lean 4.37 no longer takes `continue` inside the handler of a `try`.
+      let attempt ← measure.toBaseIO
+      let measured ← match attempt with
+        | .ok run => pure run
+        | .error e => do IO.println s!"{viewer}: {e}"; continue
       all := all.push (viewer, figures measured)
       let results := measured.results
       let pick (kind : String) := results.filter (·.1.startsWith kind) |>.filterMap (·.2)

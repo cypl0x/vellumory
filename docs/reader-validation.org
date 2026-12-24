@@ -167,30 +167,16 @@ sets it against the wall clock of the script's marks. (Waiting only for frames
 that differ, its default, it gave 6–11 ms between frames and never ended on a
 still screen: it sees its stop signal only when a frame arrives.)
 
-Pinned Emacs 32.0.50 pgtk, tracemonkey, two runs:
-
-| Viewer            | Open: settled | Jump: settled | Step: median | Step: worst |
-|-------------------+---------------+---------------+--------------+-------------|
-| Vellumory         | 178–208 ms    | 34–53 ms      | 13.4–13.9 ms | 17–23 ms    |
-| emacs-reader      | 175–212 ms    | 54–62 ms      | 16.9–17.4 ms | 69–89 ms    |
-| pdf-tools         | 448–493 ms    | 72–82 ms      | 11.5–12.6 ms | 103–109 ms  |
-| pdf-tools roll    | 447–453 ms    | 93 ms         | 14.6–16.7 ms | 100–128 ms  |
-| pdf-tools, vimura | 817–846 ms    | 273–276 ms    | 16.4–16.7 ms | 371–396 ms  |
-| DocView           | 356–607 ms    | 207–262 ms    | 11.7–16.2 ms | 283–320 ms  |
-| doc-tools         | 1373–1381 ms  | 437–440 ms    | 12.2–16.0 ms | 26–28 ms    |
-
-What holds: Vellumory's worst step is the shortest, as under X, and its jumps
-settle first. What does not: opening, it is level with emacs-reader here
-(under X it settled in a third of the time), and its first change on opening
-comes after 105–125 ms, not 7–9 ms. The median steps are level; they cannot
-be told apart at this precision. A client under Wayland draws once per frame
-of its output (5 ms here) and the recorder sees a frame every 5–7 ms, and the
-server these runs were made on was busy with other work throughout (load
-average 9–14 on its 12 threads; later 19–27, when no further runs were made).
-Single runs of Vellumory before and after gave median steps of 9.0, 10.6 and
-15.1–16.6 ms, of pdf-tools 9.5 and 16.9–20.5 ms: the spread between runs is
-wider than the differences between viewers. The figures are therefore upper
-bounds, to be made again on a quiet machine.
+No figures are published from it yet. The runs of 2026-12-24 (pinned Emacs
+32.0.50 pgtk, tracemonkey, every viewer in Emacs, eight runs in three batches)
+were made while the server was busy with other work, at a load average of 9
+to 30 on its 12 threads: the same viewer's median step differed by a factor
+of two between batches (Vellumory 9.0 to 18.9 ms, pdf-tools 8.8 to 20.5 ms),
+more than any two viewers differed within one batch, and the first batches
+ran Vellumory's Lisp without byte-compiling it. What they do show is that the method works:
+every viewer's thirty steps, three jumps and its opening were found in the
+recording in every run. The table is to be made on a quiet machine, with
+the Lisp compiled.
 
 Not measured there: EAF (its viewer did not start in that compositor: =eaf:
 *ERROR*: Wrong type argument: number-or-marker-p, nil=), and the desktop

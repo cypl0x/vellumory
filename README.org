@@ -562,9 +562,7 @@ What pdf-tools still does that Vellumory does not is in the next section.
   mode opened as fast as Vellumory (71–86 ms against 77–90 ms).
 - *emacs-reader* is one dynamic module, no separate process; it builds
   on macOS and Windows, has a Guix channel, and its README says it is to
-  be published on GNU ELPA.  Under Wayland it opened the test paper as fast
-  as Vellumory (175–212 ms against 178–208 ms, on a busy machine; under X
-  Vellumory took a third of its time).
+  be published on GNU ELPA.
 - *EAF's PDF viewer* draws in Qt, outside Emacs' display engine.  Where the
   pgtk build of Emacs ran on X11 and added about 8 ms to every Emacs
   viewer's step, EAF's median step (9.0–10.0 ms) was lower than
