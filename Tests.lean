@@ -54,6 +54,12 @@ def testJson : IO Unit := do
   ensure ((Json.num (0.0 / 0.0)).compress == "null") "non-finite numbers"
   ensure ((toJson (9007199254740991 : Nat)).compress == "9007199254740991") "exact 2^53-1"
   ensure ((toJson (595.275574 : Float)).compress == "595.275574") "fractional precision"
+  -- Long runs of digits: read in time linear in their length, their value kept.
+  let long := String.ofList (List.replicate 2000000 '3')
+  ensure (parse s!"0.{long}" == some (.num (1.0 / 3.0))) "a fraction of two million digits is a third"
+  ensure (parse s!"1.5{String.ofList (List.replicate 1000 '0')}e2" == some (.num 150)) "trailing zeros and an exponent"
+  ensure ((parse long).isNone && (parse s!"1e{long}").isNone) "an integer or exponent of two million digits is refused"
+  ensure (parse s!"1{String.ofList (List.replicate 300 '0')}" == some (.num 1e300)) "a 301-digit integer in range"
   ensure ((fromJson? (.num 2.5) : Except String Nat).toOption.isNone) "fractional is not Nat"
   ensure ((fromJson? (.num (-1)) : Except String Nat).toOption.isNone) "negative is not Nat"
   ensure (((Json.mkObj [("a", .null)]).getObjValAs? (Option Nat) "b").toOption == some none)

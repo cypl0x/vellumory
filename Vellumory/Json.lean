@@ -192,34 +192,47 @@ private partial def parseString : P String := do
   | some s => return s
   | none => fail "invalid UTF-8 in string"
 
-private partial def digits (acc : Nat) (count : Nat) : P (Nat × Nat) := do
+/-- Digits a run of them contributes to a number. A double holds 17; the rest
+    of a longer run is read and dropped, so a number a megabyte long (a PDF can
+    hold one, and qpdf's JSON repeats it) costs its length, not its square. -/
+private def digitLimit : Nat := 400
+
+/-- A run of digits: the value of its first `digitLimit`, how many those
+    were, and how many there were in all. -/
+private partial def digits (acc used count : Nat) : P (Nat × Nat × Nat) := do
   match ← peek with
-  | some b => if 48 ≤ b && b ≤ 57 then advance; digits (acc * 10 + (b - 48).toNat) (count + 1)
-              else return (acc, count)
-  | none => return (acc, count)
+  | some b =>
+    if 48 ≤ b && b ≤ 57 then
+      advance
+      if used < digitLimit then digits (acc * 10 + (b - 48).toNat) (used + 1) (count + 1)
+      else digits acc used (count + 1)
+    else return (acc, used, count)
+  | none => return (acc, used, count)
 
 private def parseNumber : P Json := do
   let negative := (← peek) == some 45
   if negative then advance
-  let (whole, wholeDigits) ← digits 0 0
+  let (whole, wholeUsed, wholeDigits) ← digits 0 0 0
   if wholeDigits == 0 then fail "invalid number"
+  -- Past a double's range anyway.
+  if wholeDigits > wholeUsed then fail "number out of range"
   let mut mantissa := whole
   let mut exponent : Int := 0
   if (← peek) == some 46 then
     advance
-    let (fraction, count) ← digits 0 0
+    let (fraction, used, count) ← digits 0 0 0
     if count == 0 then fail "digits expected after decimal point"
-    mantissa := whole * 10 ^ count + fraction
-    exponent := -count
+    mantissa := whole * 10 ^ used + fraction
+    exponent := -used
   if (← peek) == some 101 || (← peek) == some 69 then
     advance
     let sign : Int ← match ← peek with
       | some 45 => advance; pure (-1)
       | some 43 => advance; pure 1
       | _ => pure 1
-    let (e, count) ← digits 0 0
+    let (e, used, count) ← digits 0 0 0
     if count == 0 then fail "digits expected in exponent"
-    if e > 100000 then fail "exponent out of range"
+    if count > used || e > 100000 then fail "exponent out of range"
     exponent := exponent + sign * e
   let magnitude := if exponent ≥ 0 then Float.ofScientific mantissa false exponent.toNat
                    else Float.ofScientific mantissa true (-exponent).toNat
