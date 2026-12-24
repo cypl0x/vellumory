@@ -2807,8 +2807,11 @@ Mark documents in Dired, then press ~;~ followed by a letter
 - Key: ; e (vellumory-dired-edit) :: Apply one edit to each marked
   document: compress losslessly, linearize, recognize text, set the
   language, set the author, show the title in viewers' title bars, or
-  remove page labels.  Each edit is recorded in that document's own history
-  and can be undone there.
+  remove page labels, or one of the transformations.  Each edit is recorded
+  in that document's own history and can be undone there.  When some of
+  the documents are digitally signed, it asks once whether to edit those
+  too (an edit invalidates a signature); declined, they are left alone
+  and the others are edited.
 - Key: ; i (vellumory-dired-info) :: Summarize the marked documents: pages,
   format, claimed standards, tagging, language and size.
 - Key: ; m (vellumory-dired-merge) :: Merge the marked documents, in Dired's
@@ -3275,7 +3278,8 @@ same commands as the plain Emacs keys: ~e r~ rotates, ~e u~ undoes, ~a h~
 highlights, ~x x~ extracts pages, ~x s~ splits and ~x t~ exports the text.
 
 In Dired, the localleader prefix ~v~ acts on the marked documents: ~v v~
-validates, ~v e~ edits each, ~v i~ summarizes and ~v m~ merges.  Of the ~;~ keys
+validates, ~v e~ edits each, ~v i~ summarizes, ~v m~ merges, ~v o~ lists
+matching lines and ~v V~ reads them as one virtual document.  Of the ~;~ keys
 of plain Emacs, =; i=, =; m=, =; o= and =; V= work as well; =; v= and =; e= are
 evil-collection's encryption keys in Dired's normal state.
 

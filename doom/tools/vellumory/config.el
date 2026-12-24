@@ -105,7 +105,9 @@
        :desc "Validate"       "v" #'vellumory-dired-validate
        :desc "Edit each"      "e" #'vellumory-dired-edit
        :desc "Summarize"      "i" #'vellumory-dired-info
-       :desc "Merge into new" "m" #'vellumory-dired-merge))
+       :desc "Merge into new" "m" #'vellumory-dired-merge
+       :desc "List matching lines" "o" #'vellumory-occur-documents
+       :desc "Read as one (virtual)" "V" #'vellumory-virtual-create))
 
 (after! doom-modeline
   (doom-modeline-def-segment vellumory-pages

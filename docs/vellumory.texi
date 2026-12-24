@@ -4308,8 +4308,11 @@ Validate the marked documents
 Apply one edit to each marked
   document: compress losslessly@comma{} linearize@comma{} recognize text@comma{} set the
   language@comma{} set the author@comma{} show the title in viewers' title bars@comma{} or
-  remove page labels.  Each edit is recorded in that document's own history
-  and can be undone there.
+  remove page labels@comma{} or one of the transformations.  Each edit is recorded
+  in that document's own history and can be undone there.  When some of
+  the documents are digitally signed@comma{} it asks once whether to edit those
+  too (an edit invalidates a signature); declined@comma{} they are left alone
+  and the others are edited.
 @item @kbd{; i} (@code{vellumory-dired-info})
 @kindex ; i
 @findex vellumory-dired-info
@@ -5009,7 +5012,8 @@ same commands as the plain Emacs keys: @code{e r} rotates@comma{} @code{e u} und
 highlights@comma{} @code{x x} extracts pages@comma{} @code{x s} splits and @code{x t} exports the text.
 
 In Dired@comma{} the localleader prefix @code{v} acts on the marked documents: @code{v v}
-validates@comma{} @code{v e} edits each@comma{} @code{v i} summarizes and @code{v m} merges.  Of the @code{;} keys
+validates@comma{} @code{v e} edits each@comma{} @code{v i} summarizes@comma{} @code{v m} merges@comma{} @code{v o} lists
+matching lines and @code{v V} reads them as one virtual document.  Of the @code{;} keys
 of plain Emacs@comma{} @samp{; i}@comma{} @samp{; m}@comma{} @samp{; o} and @samp{; V} work as well; @samp{; v} and @samp{; e} are
 evil-collection's encryption keys in Dired's normal state.
 
