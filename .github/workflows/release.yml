@@ -49,6 +49,7 @@ jobs:
           [ "$GITHUB_REF" = refs/heads/main ] || fail "A release is built from main, not from $GITHUB_REF"
           version="$(sed -n 's/^  version := v!"\(.*\)"$/\1/p' lakefile.lean)"
           [ "$TAG" = "v$version" ] || fail "The tag $TAG is not v$version, the version in lakefile.lean"
+          grep -qF "vellumory NOOP; [\"$version\"]" Main.lean || fail "Main.lean is not at $version"
           grep -q "^(defconst vellumory-version \"$version\"" lisp/vellumory-download.el || fail "lisp/vellumory-download.el is not at $version"
           grep -q "^;; Version: $version\$" lisp/vellumory.el || fail "lisp/vellumory.el is not at $version"
           grep -q "version = \"$version\";" flake.nix || fail "flake.nix is not at $version"
@@ -91,12 +92,9 @@ jobs:
         env:
           SYSTEM: ${{ matrix.system }}
         run: |
-          version="$(sed -n 's/^  version := v!"\(.*\)"$/\1/p' lakefile.lean)"
-          name="vellumory-$version-$SYSTEM"
-          nix develop .#release --command lean --run scripts/Build.lean bundle \
-            "$(readlink -f result)" "dist/$name" "$version ($(git rev-parse --short HEAD)), $SYSTEM"
-          tar -C dist -cJf "dist/$name.tar.xz" "$name"
-          (cd dist && shasum -a 256 "$name.tar.xz" > "$name.tar.xz.sha256")
+          nix develop .#release --command lean --run scripts/Build.lean archive "$(readlink -f result)" "$SYSTEM"
+          cd dist
+          for archive in *.tar.xz; do shasum -a 256 "$archive" > "$archive.sha256"; done
       # The archive's worker answers outside Nix's environment, through its own loader.
       - name: The archive's worker answers
         env:

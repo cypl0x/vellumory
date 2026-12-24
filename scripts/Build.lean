@@ -71,6 +71,35 @@ def orgFiles : IO (Array String) := do
   return #["README.org", "doom/tools/vellumory/README.org"] ++
     ((docs.filterMap fun entry => if entry.fileName.endsWith ".org" then some s!"docs/{entry.fileName}" else none).qsort (· < ·))
 
+/-- The version in lakefile.lean, which the others follow. -/
+def packageVersion : IO String := do
+  let line := ((← IO.FS.readFile "lakefile.lean").splitOn "\n").find? (·.startsWith "  version := v!\"")
+  match line.map (·.splitOn "\"") with
+  | some (_ :: version :: _) => return version
+  | _ => throw <| IO.userError "lakefile.lean names no version"
+
+/-- Where the version is written, with the text it is written in. -/
+def versionPlaces (version : String) : List (String × String) := [
+  ("Main.lean", s!"vellumory NOOP; [\"{version}\"]"),
+  ("flake.nix", s!"version = \"{version}\";"),
+  ("flake.nix", s!"name = \"vellumory-{version}\";"),
+  ("lisp/vellumory.el", s!";; Version: {version}\n"),
+  ("lisp/vellumory-download.el", s!"(defconst vellumory-version \"{version}\""),
+  ("README.org", s!"vellumory-{version}-x86_64-linux.tar.xz"),
+  ("docs/vellumory.org", s!"This manual is for Vellumory, version {version},")]
+
+/-- All of them name the version of lakefile.lean: a release takes it from
+    there, and a worker of another version than its Lisp is told to be old. -/
+def lintVersions : IO Bool := do
+  let version ← packageVersion
+  let wrong ← (versionPlaces version).filterM fun (file, text) =>
+    return ((← IO.FS.readFile file).splitOn text).length < 2
+  if wrong.isEmpty then IO.println s!"✓ versions ({version} everywhere)"
+  else
+    IO.println "✗ versions"
+    for (file, text) in wrong do IO.println s!"{file}: {text.trimAscii} is missing"
+  return wrong.isEmpty
+
 /-- Every linter over the sources; any finding fails. -/
 def lintAll : IO Bool := do
   let lisp ← lispFiles
@@ -82,7 +111,7 @@ def lintAll : IO Bool := do
     lintStep name "emacs" (#["--batch", "-Q", "-L", "lisp", "-L", evil] ++ args) "GNU Emacs" silent
   let quoted (files : Array String) := " ".intercalate (files.map (fun f => (repr f).pretty)).toList
   -- Each check runs once and reports; all run, whatever fails before.
-  let mut ok := true
+  let mut ok ← lintVersions
   -- Warnings are errors; the compiled files go to target/elc.
   ok := (← emacs "byte-compile (warnings are errors)" (#["--eval",
     "(setq byte-compile-error-on-warn t byte-compile-dest-file-function (lambda (f) (expand-file-name (concat (file-name-base f) \".elc\") \"target/elc/\")))",
@@ -255,6 +284,23 @@ def bundle (package output : FilePath) (label : String) : IO Unit := do
     "GPL-3.0-or-later (LICENSE).  Its source is the repository at the release's tag.\n\n" ++
     "\n".intercalate lines.toList ++ "\n"
 
+/-- dist/vellumory-VERSION-SYSTEM.tar.xz from PACKAGE, the Nix build's output.
+    The same commit gives the same bytes, whoever packs it and when: the Nix
+    build repeats bit for bit, and the archive's names are sorted, their time
+    the commit's, their owner nobody in particular. So a release's archive can
+    be made again and compared. -/
+def archive (package : FilePath) (system : String) : IO Unit := do
+  let git (args : Array String) : IO String := return (← outputOf "git" args).trimAscii.toString
+  let version ← packageVersion
+  let name := s!"vellumory-{version}-{system}"
+  let dist := (← IO.currentDir) / "dist"
+  bundle package (dist / name) s!"{version} ({← git #["rev-parse", "--short=10", "HEAD"]}), {system}"
+  let time ← git #["log", "-1", "--format=%ct", "HEAD"]
+  checked "tar" #["--sort=name", s!"--mtime=@{time}", "--owner=0", "--group=0", "--numeric-owner",
+    "--mode=u+rw,go+rX,go-w", "--format=gnu", "-cf", s!"{name}.tar", name] dist
+  checked "xz" #["--force", "--threads=1", "-6", s!"{name}.tar"] dist
+  IO.println s!"dist/{name}.tar.xz"
+
 def lakeArgs : IO (Array String) := do
   return #["--reconfigure", "-KmupdfInclude=" ++ (← requiredEnv "VELLUMORY_MUPDF_INCLUDE"),
            "-KmupdfLib=" ++ (← requiredEnv "VELLUMORY_MUPDF_LIB"),
@@ -293,6 +339,7 @@ def main (args : List String) : IO UInt32 := do
       IO.FS.createDirAll (cwd / "target")
       clean "makeinfo" #["--no-split", "-o", "target/vellumory.info", "docs/vellumory.texi"] cwd "GNU Texinfo"
     | ["bundle", package, output, label] => bundle package output label
+    | ["archive", package, system] => archive package system
     | ["social"] =>
       -- The repository's social preview (Settings, General), from docs/social.svg,
       -- in the font of the pictures only, then losslessly optimized.

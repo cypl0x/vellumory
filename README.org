@@ -979,6 +979,15 @@ archive against it, which a sum published beside the archive cannot do:
 gh attestation verify vellumory-0.1.7-x86_64-linux.tar.xz -R cypl0x/vellumory
 #+end_src
 
+After 0.1.7 the Linux archives can also be made again: in a checkout of the
+release's tag, on a machine of the same system with Nix, this gives the
+archive in =dist= with the same SHA-256 sum.
+
+#+begin_src sh
+nix build .#vellumory
+nix develop .#release --command lean --run scripts/Build.lean archive "$(readlink -f result)" x86_64-linux
+#+end_src
+
 Vellumory downloads the archive itself: when a document opens and no
 worker is found, it offers the one of its version for this system
 (=vellumory-worker-auto-download=, =M-x vellumory-download-worker=),
