@@ -3032,6 +3032,15 @@ bytes back when leaving, and a recompiled DVI shown converted anew."
                       (vellumory--with-document-text (lambda (texts) (setq got (mapconcat #'identity texts " "))))
                       (should (vellumory-test--wait (lambda () got)))
                       (should (string-match-p text got))))
+                  ;; A conversion left without its text counts only for the
+                  ;; worker that could not add it.
+                  (let ((marker (concat vellumory--file ".no-text")))
+                    (should (vellumory--converted-p vellumory--file))
+                    (write-region "/an/older/worker 1" nil marker nil 'silent)
+                    (should-not (vellumory--converted-p vellumory--file))
+                    (write-region (vellumory--worker-stamp) nil marker nil 'silent)
+                    (should (vellumory--converted-p vellumory--file))
+                    (delete-file marker))
                   ;; Bookmarks and links name the original, not the cached
                   ;; conversion, and opening it leads back here.
                   (should (equal (vellumory--document-file) file))

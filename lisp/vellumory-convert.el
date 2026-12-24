@@ -125,10 +125,33 @@ flows it into pages, as it does an e-book, leaving pictures out."
                   :sentinel
                   (lambda (process _event)
                     (unless (process-live-p process)
-                      (unless (zerop (process-exit-status process))
-                        (message "Vellumory: the text of %s could not be added; its pages are shown without"
-                                 (file-name-nondirectory file)))
+                      ;; Without its text the conversion is kept only for
+                      ;; this worker: a newer one may know how to add it.
+                      (let ((marker (concat target ".no-text")))
+                        (make-directory (file-name-directory target) t)
+                        (if (zerop (process-exit-status process))
+                            (when (file-exists-p marker) (delete-file marker))
+                          (write-region (vellumory--worker-stamp) nil marker nil 'silent)
+                          (message "Vellumory: the text of %s could not be added; its pages are shown without"
+                                   (file-name-nondirectory file))))
                       (funcall finish nil)))))))))))))
+
+(defun vellumory--worker-stamp ()
+  "The worker program and when it was last changed, as a string."
+  (let ((program (executable-find vellumory-program)))
+    (format "%s %s" program
+            (and program (format-time-string "%s" (file-attribute-modification-time
+                                                   (file-attributes (file-truename program))))))))
+
+(defun vellumory--converted-p (target)
+  "Whether TARGET, a cached conversion, is there to be shown.
+One that lacks the text it should have counts only while the worker is
+the one that could not add it."
+  (and (file-exists-p target)
+       (let ((marker (concat target ".no-text")))
+         (or (not (file-exists-p marker))
+             (equal (with-temp-buffer (insert-file-contents marker) (buffer-string))
+                    (vellumory--worker-stamp))))))
 
 (defun vellumory--djvu-text-p (file)
   "Whether FILE is a DjVu file whose text DjVuLibre's djvused can print."
@@ -174,7 +197,7 @@ flows it into pages, as it does an e-book, leaving pictures out."
         (cl-flet ((show () (with-current-buffer buffer
                              (setq vellumory--file target vellumory--source-file target)
                              (vellumory-reload))))
-          (if (file-exists-p target) (show)
+          (if (vellumory--converted-p target) (show)
             (setq vellumory--status "Converting…")
             (force-mode-line-update)
             (vellumory--convert file entry target
@@ -207,7 +230,7 @@ Without one, MuPDF reads `vellumory-native-office-extensions' itself."
       (setq-local mode-name (format "Vellumory %s" (upcase (file-name-extension file)))))
      ((not entry)
       (user-error "No converter for %s is installed (see `vellumory-converters')" (file-name-nondirectory file)))
-     ((file-exists-p target) (vellumory--show-converted target file))
+     ((vellumory--converted-p target) (vellumory--show-converted target file))
      (t
       ;; Said, not written: the buffer's text stays the original's.
       (let ((overlay (make-overlay (point-min) (point-max))))
