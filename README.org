@@ -864,10 +864,10 @@ and point =vellumory-program= at it.  Keep the Lisp and the worker at the
 same release: =M-x vellumory-doctor= says when their protocol versions
 differ, and a command that needs a newer worker says so.
 
-The package-vc, use-package, straight.el and Elpaca recipes were tried in
-an empty home directory with Emacs 31.1 on Linux (2026-12-24), the worker
-download included.  Recipes marked /untested/ follow their package manager's
-documented format but have not been run.  Reports are welcome.
+The package-vc, use-package, straight.el, Elpaca and Spacemacs recipes were
+tried in an empty home directory with Emacs 31.1 on Linux (2026-12-24 and
+25), the worker download included.  Recipes marked /untested/ have not been
+run.  Reports are welcome.
 
 ** The worker program
 :PROPERTIES:
@@ -1109,7 +1109,8 @@ and in =config.el=:
 :CUSTOM_ID: spacemacs
 :END:
 There is no Spacemacs layer yet.  Until there is, in
-=dotspacemacs/layers= (untested):
+=dotspacemacs/layers= (tried with the vim editing style, Spacemacs develop
+of 2026-12-23; =SPC= stays Spacemacs' own menu):
 
 #+begin_src emacs-lisp
 dotspacemacs-additional-packages
@@ -1437,7 +1438,7 @@ can fix it, offers a button.
 - No package archive yet.  The worker comes prebuilt for Linux (x86_64,
   aarch64) and Apple silicon, or from source, where Nix is the only tested
   way; the macOS archive has run on one reader's Mac, the aarch64 Linux
-  one only in CI.  The Spacemacs recipe is untested.
+  one only in CI.
 - No signing.
 - Annotations: highlight, underline, strike-out, squiggly, notes and text
   on the page only; no free-hand drawing or shapes; they can be moved but

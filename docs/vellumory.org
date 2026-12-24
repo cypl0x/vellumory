@@ -547,7 +547,7 @@ dotspacemacs-additional-packages
                                :files ("lisp/*.el"))))
 #+end_src
 
-Then, in =dotspacemacs/user-config= (untested):
+Then, in =dotspacemacs/user-config=:
 
 #+begin_src emacs-lisp
 (vellumory-install)

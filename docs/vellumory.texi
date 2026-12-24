@@ -922,7 +922,7 @@ dotspacemacs-additional-packages
                                :files ("lisp/*.el"))))
 @end lisp
 
-Then@comma{} in @samp{dotspacemacs/user-config} (untested):
+Then@comma{} in @samp{dotspacemacs/user-config}:
 
 @lisp
 (vellumory-install)
