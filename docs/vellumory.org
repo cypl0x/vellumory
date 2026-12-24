@@ -3062,6 +3062,7 @@ These leave their inputs unchanged.
 | =VELLUMORY_RENDER_THREADS=       | render threads, 1 to 16 (default: cores minus two, from 2 to 6)          |
 | =VELLUMORY_RUNTIME_BUDGET_MB=    | most memory for the session's strips (default 128, and at most a quarter of the free space there) |
 | =VELLUMORY_PERSISTENT_BUDGET_MB= | most disk for previews kept across sessions (default 256)                |
+| =VELLUMORY_CACHE_BUDGET_MB=      | most disk for each of QDF files, virtual documents and attachments (default 1024); the least recently used go first |
 
 The reader's own files (saved places, and the cache of remote documents
 and conversions) follow ~vellumory-state-directory~ and
@@ -3894,7 +3895,7 @@ In Doom, enable =:editor evil= and the module does it.
 | snapshots and edit histories                   | =~/.local/share/vellumory=                          |
 | previews kept across sessions (256 MB at most) | =~/.cache/vellumory/rasters=                        |
 | page sizes of documents opened (same budget)   | =~/.cache/vellumory/rasters/sizes=                  |
-| QDF files, virtual documents, attachments      | =~/.cache/vellumory=                                |
+| QDF files, virtual documents, attachments (1 GB each at most) | =~/.cache/vellumory=                 |
 | copies of remote documents, conversions        | =~/.cache/vellumory=                                |
 | the session's rendered strips                  | under =$XDG_RUNTIME_DIR/vellumory=, removed on exit |
 

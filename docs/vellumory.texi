@@ -4661,7 +4661,7 @@ work.
 @cindex environment variables
 @cindex XDG directories
 
-@multitable {aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa} {aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}
+@multitable {aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa} {aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}
 @headitem Variable
 @tab Meaning
 @item @samp{VELLUMORY_STORE}
@@ -4678,6 +4678,8 @@ work.
 @tab most memory for the session's strips (default 128@comma{} and at most a quarter of the free space there)
 @item @samp{VELLUMORY_PERSISTENT_BUDGET_MB}
 @tab most disk for previews kept across sessions (default 256)
+@item @samp{VELLUMORY_CACHE_BUDGET_MB}
+@tab most disk for each of QDF files@comma{} virtual documents and attachments (default 1024); the least recently used go first
 @end multitable
 
 The reader's own files (saved places@comma{} and the cache of remote documents
@@ -6044,7 +6046,7 @@ In Doom@comma{} enable @samp{:editor evil} and the module does it.
 @cindex disk usage
 @cindex files Vellumory writes
 
-@multitable {aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa} {aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}
+@multitable {aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa} {aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}
 @headitem What
 @tab Where (by default)
 @item reading positions
@@ -6055,7 +6057,7 @@ In Doom@comma{} enable @samp{:editor evil} and the module does it.
 @tab @samp{~/.cache/vellumory/rasters}
 @item page sizes of documents opened (same budget)
 @tab @samp{~/.cache/vellumory/rasters/sizes}
-@item QDF files@comma{} virtual documents@comma{} attachments
+@item QDF files@comma{} virtual documents@comma{} attachments (1 GB each at most)
 @tab @samp{~/.cache/vellumory}
 @item copies of remote documents@comma{} conversions
 @tab @samp{~/.cache/vellumory}

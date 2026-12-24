@@ -63,6 +63,41 @@ def trimPersistent (dir : FilePath) (budget : Nat) : IO Unit := do
         excess := excess - min excess size
       catch _ => pure ()
 
+/-- Megabytes each cache of derived files (QDF renderings, virtual documents,
+    extracted attachments) may hold: VELLUMORY_CACHE_BUDGET_MB, else 1024. -/
+def cacheBudget : IO Nat := do
+  return ((← IO.getEnv "VELLUMORY_CACHE_BUDGET_MB").bind String.toNat?).getD 1024 * 1048576
+
+/-- A cache hit: the file counts as new again, so trimming takes others first. -/
+def cacheUsed (path : FilePath) : IO Unit := Native.touch path.toString
+
+/-- After `kept` was written into the cache `dir`: remove its oldest files,
+    at any depth, until it is within its budget. `kept` stays, whatever its
+    size. Everything here can be made again from its source. -/
+def trimCache (dir kept : FilePath) (bytes : Option Nat := none) : IO Unit := do
+  let budget ← match bytes with
+    | some n => pure n
+    | none => cacheBudget
+  let mut files : Array (FilePath × Nat × Int) := #[]
+  for path in ← (try dir.walkDir catch _ => pure #[]) do
+    try
+      let m ← path.metadata
+      if m.type == .file then files := files.push (path, m.byteSize.toNat, m.modified.sec)
+    catch _ => pure ()
+  let total := files.foldl (fun sum f => sum + f.2.1) 0
+  if total > budget then
+    let mut excess := total - budget
+    for (path, size, _) in files.qsort (fun a b => a.2.2 < b.2.2) do
+      if excess == 0 then break
+      if path != kept then
+        try
+          IO.FS.removeFile path
+          excess := excess - min excess size
+          -- An attachment has a directory of its own, now empty.
+          if let some parent := path.parent then
+            if parent != dir && (← parent.readDir).isEmpty then IO.FS.removeDir parent
+        catch _ => pure ()
+
 /-- Whether a running process with this PID is a Vellumory worker (a PID can be
     reused by an unrelated program). Without /proc (macOS) only whether it
     runs: a directory then waits for its PID to be free, but a running
@@ -496,9 +531,11 @@ def documentRequest (opened : Opened) (method : String) (params : Json) : IO Jso
     let name := safeFileName ((params.getObjValAs? String "filename").toOption.getD "")
     let dir := (← xdgDirectory "XDG_CACHE_HOME" ".cache") / "vellumory" / "attachments" / hash
     let path := dir / name
-    unless ← path.pathExists do
+    if ← path.pathExists then cacheUsed path
+    else
       privateDirectory dir
       atomicWrite path bytes
+      try trimCache (dir.parent.getD dir) path catch _ => pure ()
     return Json.mkObj [("path", toJson path.toString), ("hash", toJson hash), ("bytes", toJson bytes.size)]
   | "links" =>
     let page ← natField params "page"

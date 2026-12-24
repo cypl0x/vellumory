@@ -252,15 +252,22 @@ def synctexBackCmd : Cmd := `[Cli|
 def runQdf (p : Parsed) : IO UInt32 := jsonCommand do
   let bytes ← IO.FS.readBinFile (fileArg p)
   let hash ← Native.sha256 bytes
-  let root := System.FilePath.mk ((← IO.getEnv "XDG_CACHE_HOME").getD (((← IO.getEnv "HOME").getD ".") ++ "/.cache"))
+  let root ← Worker.xdgDirectory "XDG_CACHE_HOME" ".cache"
   let dir := root / "vellumory" / "qdf"
   let path := dir / (hash ++ ".qdf.pdf")
-  unless ← path.pathExists do
-    IO.FS.createDirAll dir
+  if ← path.pathExists then Worker.cacheUsed path
+  else
+    -- The whole document, decoded: its owner's alone, as the document may be.
+    Worker.privateDirectory (root / "vellumory")
+    Worker.privateDirectory dir
     let temporary := dir / s!"{hash}.{← IO.rand 0 0x7fffffff}.pending"
-    Edit.runQpdf #[(fileArg p).toString, temporary.toString, "--qdf", "--object-streams=disable",
-      "--decode-level=generalized", "--static-id"]
-    IO.FS.rename temporary path
+    try
+      Edit.runQpdf #[(fileArg p).toString, temporary.toString, "--qdf", "--object-streams=disable",
+        "--decode-level=generalized", "--static-id"]
+      IO.FS.rename temporary path
+    finally
+      if ← temporary.pathExists then IO.FS.removeFile temporary
+    try Worker.trimCache dir path catch _ => pure ()
   return .mkObj [("path", .str path.toString), ("hash", .str hash)]
 def qdfCmd : Cmd := `[Cli|
   qdf VIA runQdf; "Write an editable QDF rendering (normalized, uncompressed) to the cache; print its path."
@@ -417,8 +424,10 @@ def runCompose (_ : Parsed) : IO UInt32 := jsonCommand do
   Worker.privateDirectory dir
   let out := dir / s!"{← Native.sha256 key.toUTF8}.pdf"
   let cached ← out.pathExists
-  unless cached do
+  if cached then Worker.cacheUsed out
+  else
     let _ ← Native.compose files ⟨numbers⟩ out.toString
+    try Worker.trimCache dir out catch _ => pure ()
   return .mkObj [("path", .str out.toString), ("pages", toJson start), ("cached", .bool cached),
     ("parts", .arr placed)]
 def composeCmd : Cmd := `[Cli|

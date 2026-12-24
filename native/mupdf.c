@@ -1091,6 +1091,14 @@ lean_obj_res vellumory_native_sync_path(b_lean_obj_arg path, lean_obj_arg world)
     return lean_io_result_mk_ok(lean_box(0));
 }
 
+/* Set PATH's modification time to now: a cache trimmed oldest first keeps
+   what is still used.  Best effort. */
+lean_obj_res vellumory_native_touch(b_lean_obj_arg path, lean_obj_arg world) {
+    (void)world;
+    if (utimensat(AT_FDCWD, lean_string_cstr(path), NULL, 0) != 0) { /* kept as it is */ }
+    return lean_io_result_mk_ok(lean_box(0));
+}
+
 /* Give PATH the owner and group of TARGET, as far as this user may: a file
    replaced by a rename would otherwise become the editor's own, and leave the
    group it was shared with.  Returns whether both are TARGET's now. */

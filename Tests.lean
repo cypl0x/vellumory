@@ -148,6 +148,24 @@ def testEdit : IO Unit := do
 /-- The store gives space back in two steps: forgetting a history can be
     taken back, pruning deletes only what no kept history names. -/
 def testStore : IO Unit := do
+  -- A cache of derived files is trimmed oldest first; a hit makes a file new.
+  withScratchDir fun dir => do
+    let cache := dir / "cache"
+    let hundred := ByteArray.mk (Array.replicate 100 0)
+    IO.FS.createDirAll (cache / "h1")
+    IO.FS.createDirAll (cache / "h2")
+    IO.FS.writeBinFile (cache / "h1" / "used") hundred
+    IO.sleep 1100
+    IO.FS.writeBinFile (cache / "idle") hundred
+    IO.sleep 1100
+    Worker.cacheUsed (cache / "h1" / "used")
+    IO.FS.writeBinFile (cache / "h2" / "written") hundred
+    Worker.trimCache cache (cache / "h2" / "written") (bytes := some 250)
+    ensure (!(← (cache / "idle").pathExists) && (← (cache / "h1" / "used").pathExists)
+      && (← (cache / "h2" / "written").pathExists)) "the cache lost its least recently used file"
+    Worker.trimCache cache (cache / "h2" / "written") (bytes := some 0)
+    ensure (!(← (cache / "h1").pathExists) && (← (cache / "h2" / "written").pathExists))
+      "the file just written stays, an emptied directory goes"
   withScratchDir fun dir => do
     let store : Edit.Store := { root := dir / "store" }
     let nat (j : Json) (key : String) := (j.getObjValAs? Nat key).toOption.getD 999

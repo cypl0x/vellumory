@@ -284,6 +284,10 @@ opaque setFileMode (path : @& String) (mode : UInt32) : IO Unit
 @[extern "vellumory_native_sync_path"]
 opaque syncPath (path : @& String) : IO Unit
 
+/-- Set a file's modification time to now, if that is allowed. -/
+@[extern "vellumory_native_touch"]
+opaque touch (path : @& String) : IO Unit
+
 /-- Give `path` the owner and group of `target` as far as this user may;
     whether both are the target's afterwards. -/
 @[extern "vellumory_native_copy_owner"]
