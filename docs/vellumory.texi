@@ -832,7 +832,9 @@ with Emacs 31.1 on Linux (2026-12-24).
   :init (vellumory-install))
 @end lisp
 
-The worker comes as with straight.el.  This recipe has not been tested.
+The worker comes as with straight.el.  This recipe was tried in an empty
+home directory with Emacs 31.1 and Elpaca 0.12 on Linux (2026-12-24)@comma{}
+after Elpaca's installer and @code{elpaca-use-package-mode}.
 
 @node package-vc and use-package
 @section package-vc and use-package
