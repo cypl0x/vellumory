@@ -70,16 +70,27 @@ Only HTTPS is accepted."
            "aarch64-linux")
           ((and (eq system-type 'darwin) (member machine '("aarch64" "arm64"))) "aarch64-darwin"))))
 
-(defun vellumory--archive-name ()
-  "The name of this version's archive for this system, or nil without one."
+(defconst vellumory--earlier-releases '("0.1.3")
+  "Earlier releases, newest first, whose worker this Lisp can still use.
+Their workers speak the same protocol; what they lack, the commands
+that need it say.  Used when this version's release has no archive for
+this system (yet): a macOS archive can follow its release by days.")
+
+(defun vellumory--archive-name (&optional version)
+  "The name of the archive of VERSION (this one) for this system, or nil."
   (when-let* ((system (vellumory--archive-system)))
-    (format "vellumory-%s-%s" vellumory-version system)))
+    (format "vellumory-%s-%s" (or version vellumory-version) system)))
 
 (defun vellumory-downloaded-program ()
-  "The downloaded worker of this version, if it is installed."
-  (when-let* ((name (vellumory--archive-name)))
-    (let ((program (expand-file-name (concat name "/bin/vellumory") (vellumory--worker-root))))
-      (and (file-executable-p program) program))))
+  "The downloaded worker, if one is installed.
+That of this version, else that of the newest earlier release which
+`vellumory-download-worker' fell back to."
+  (when (vellumory--archive-system)
+    (seq-some (lambda (version)
+                (let ((program (expand-file-name (concat (vellumory--archive-name version) "/bin/vellumory")
+                                                 (vellumory--worker-root))))
+                  (and (file-executable-p program) program)))
+              (cons vellumory-version vellumory--earlier-releases))))
 
 (define-error 'vellumory-no-archive "The release has no such file")
 
@@ -131,25 +142,36 @@ interrupted install leaves no half worker.  Return the worker's path."
 It comes from the project's GitHub release, is checked against the
 SHA-256 sum published beside it, and is unpacked under
 ~/.local/share/vellumory/workers (`XDG_DATA_HOME'), where Vellumory
-finds it from then on.  Return the worker's path."
+finds it from then on.  Return the worker's path.
+
+When this version's release has no archive for this system (yet), the
+newest earlier release's worker is taken instead, and said so; calling
+this command again later gets this version's once it is there."
   (interactive)
-  (let ((name (or (vellumory--archive-name)
-                  (user-error "No prebuilt worker for %s; the README says how to build it"
-                              system-configuration))))
-    (let* ((base (format "%s/v%s/%s.tar.xz" (string-remove-suffix "/" vellumory-release-url)
-                         vellumory-version name))
-           ;; A release's archives are built one by one, and a system's can
-           ;; come later than the release (or, for an old release, never).
-           (archive (condition-case nil
-                        (progn (message "Downloading %s…" base) (vellumory--fetch base))
-                      (vellumory-no-archive
-                       (user-error "Release %s has no prebuilt worker for %s (yet): try again later, or build it as the README says"
-                                   vellumory-version (vellumory--archive-system)))))
-           (sum (vellumory--fetch (concat base ".sha256")))
-           (program (vellumory--install-archive archive sum name)))
-      (setq vellumory-program program)
-      (message "Vellumory's worker is %s" (abbreviate-file-name program))
-      program)))
+  (unless (vellumory--archive-system)
+    (user-error "No prebuilt worker for %s; the README says how to build it" system-configuration))
+  ;; A release's archives are built one by one, and a system's can come
+  ;; later than the release (or, for an old release, never).
+  (let* ((found (seq-some
+                 (lambda (version)
+                   (let ((base (format "%s/v%s/%s.tar.xz" (string-remove-suffix "/" vellumory-release-url)
+                                       version (vellumory--archive-name version))))
+                     (condition-case nil
+                         (progn (message "Downloading %s…" base)
+                                (list version base (vellumory--fetch base)))
+                       (vellumory-no-archive nil))))
+                 (cons vellumory-version vellumory--earlier-releases)))
+         (version (or (car found)
+                      (user-error "Release %s has no prebuilt worker for %s (yet), nor has an earlier one: try again later, or build it as the README says"
+                                  vellumory-version (vellumory--archive-system))))
+         (sum (vellumory--fetch (concat (nth 1 found) ".sha256")))
+         (program (vellumory--install-archive (nth 2 found) sum (vellumory--archive-name version))))
+    (setq vellumory-program program)
+    (if (equal version vellumory-version)
+        (message "Vellumory's worker is %s" (abbreviate-file-name program))
+      (message "Release %s has no worker for %s yet: using that of %s (%s).  What it lacks, the commands that need it say; M-x vellumory-download-worker tries again"
+               vellumory-version (vellumory--archive-system) version (abbreviate-file-name program)))
+    program))
 
 (defun vellumory--offer-worker ()
   "When no worker is found: download one, as `vellumory-worker-auto-download' says.

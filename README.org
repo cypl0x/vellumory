@@ -923,7 +923,8 @@ through the loader it was built with, so it needs none of the system's
 libraries; the x86_64 one was tried in Ubuntu 22.04, Debian 12, Fedora 41
 and Alpine 3.21, the aarch64 one on the CI runner only.  The macOS archive
 is built when a macOS runner can be had, so it can follow a release by
-hours or days; until then Vellumory says that the release has none yet.  It is
+hours or days; until then Vellumory takes the worker of the release
+before, says so, and =M-x vellumory-download-worker= tries again.  It is
 not notarized by Apple: after a download by a browser,
 =xattr -dr com.apple.quarantine= on the unpacked directory lets it run.
 Edits, validation and OCR use the qpdf, veraPDF and ocrmypdf found on
