@@ -43,6 +43,8 @@
 (defvar vellumory--pending-position)
 (defvar vellumory-program)
 (declare-function vellumory-open "vellumory" (file &optional no-select))
+(declare-function vellumory--open-document "vellumory-convert" (file &optional no-select))
+(declare-function vellumory--document-file "vellumory" ())
 (declare-function vellumory--reading-position "vellumory" (&optional window))
 (declare-function vellumory--restore-position "vellumory" (position &optional window))
 (declare-function vellumory--refresh "vellumory" (&optional force))
@@ -64,7 +66,7 @@
 A nil PAGE or Y counts as 0.  A laid-out document first remembers the
 position left for `vellumory-history-back'; one still opening goes there
 once it is laid out."
-  (let ((buffer (vellumory-open (expand-file-name file))))
+  (let ((buffer (vellumory--open-document (expand-file-name file))))
     (with-current-buffer buffer
       (let ((go (lambda ()
                   (vellumory--remember-position)
@@ -94,7 +96,7 @@ once it is laid out."
   (when (derived-mode-p 'vellumory-mode)
     (let* ((position (vellumory--reading-position))
            (page (alist-get 'page position)) (y (alist-get 'y position))
-           (file (abbreviate-file-name (or vellumory--source-file vellumory--file)))
+           (file (abbreviate-file-name (vellumory--document-file)))
            (selected (vellumory-selection-text))
            (heading (vellumory-org--heading page y))
            (description (cond (selected (format "“%s”" (truncate-string-to-width

@@ -39,6 +39,7 @@
 (declare-function image-size "image.c" (spec &optional pixels frame))
 (declare-function clear-image-cache "image.c" (&optional filter animation-cache))
 (declare-function vellumory--existing-directory "vellumory-install" ())
+(declare-function vellumory--open-document "vellumory-convert" (file &optional no-select))
 (require 'cl-lib)
 (require 'subr-x)
 (require 'json)
@@ -1910,13 +1911,13 @@ A change reloads after 0.3 seconds without another one."
 (defun vellumory--bookmark-record ()
   "Return a bookmark record for the reading position in this document."
   `(,(format "%s, page %s" (buffer-name) (1+ (or vellumory--current-page 0)))
-    (filename . ,(or vellumory--source-file vellumory--file)) (handler . vellumory-bookmark-jump)
+    (filename . ,(vellumory--document-file)) (handler . vellumory-bookmark-jump)
     (position . ,(vellumory--reading-position))))
 
 ;;;###autoload
 (defun vellumory-bookmark-jump (record)
   "Jump to the PDF position in bookmark RECORD."
-  (let ((buffer (vellumory-open (bookmark-get-filename record) t)))
+  (let ((buffer (vellumory--open-document (bookmark-get-filename record) t)))
     (with-current-buffer buffer
       (setq vellumory--pending-position (alist-get 'position (bookmark-get-bookmark-record record)))
       (when vellumory--pages
@@ -1941,6 +1942,15 @@ That is its timers, file watch, sidebar buffers and place in the worker."
   "The file this buffer visits when the document read is a conversion of it.
 Such are PostScript, DVI, DjVu and office documents: see
 `vellumory-converted-mode'.")
+
+(defun vellumory--document-file ()
+  "The file this document is known by, for bookmarks, links and names.
+For a conversion that is the original, and for a remote file that file:
+what the worker reads is then a copy in the cache, which is renewed or
+trimmed and means nothing to its reader."
+  (or vellumory--original-file
+      (and buffer-file-name (file-remote-p buffer-file-name) buffer-file-name)
+      vellumory--source-file vellumory--file))
 
 (defun vellumory--restore-source ()
   "Leaving `vellumory-mode': put the document's bytes back into the buffer.

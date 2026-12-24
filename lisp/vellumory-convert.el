@@ -33,6 +33,7 @@
 (require 'cl-lib)
 (require 'subr-x)
 (require 'filenotify)
+(declare-function vellumory-open "vellumory" (file &optional no-select))
 
 (defvar vellumory--materialized)
 (defvar vellumory--file)
@@ -192,6 +193,22 @@ Without one, MuPDF reads `vellumory-native-office-extensions' itself."
                                 (if (not failure) (vellumory--show-converted target file)
                                   (remove-overlays (point-min) (point-max) 'vellumory-converting t)
                                   (message "Vellumory: %s" failure))))))))))
+
+;;;###autoload
+(defun vellumory--open-document (file &optional no-select)
+  "Visit FILE as a document and return its buffer; select it unless NO-SELECT.
+FILE is what a bookmark or a link names: a file some converter reads is
+visited as its conversion, any other by `vellumory-open'."
+  (if (not (vellumory--converter file)) (vellumory-open file no-select)
+    (let ((buffer (find-file-noselect file)))
+      (with-current-buffer buffer
+        ;; Not when it is one already, or on its way to being one.
+        (unless (or (derived-mode-p 'vellumory-mode)
+                    (seq-some (lambda (overlay) (overlay-get overlay 'vellumory-converting))
+                              (overlays-in (point-min) (point-max))))
+          (vellumory-converted-mode)))
+      (unless no-select (pop-to-buffer-same-window buffer))
+      buffer)))
 
 (defun vellumory--native-office-p (file)
   "Whether MuPDF reads FILE itself, as one of `vellumory-native-office-extensions'."

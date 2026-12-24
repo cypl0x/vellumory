@@ -36,6 +36,7 @@
 (defvar vellumory--password)
 (defvar vellumory--signed)
 (declare-function vellumory-reload "vellumory" ())
+(declare-function vellumory--document-file "vellumory" ())
 (declare-function vellumory--choose "vellumory-install" (prompt collection))
 (declare-function vellumory-open "vellumory" (file &optional no-select))
 (declare-function vellumory-diff "vellumory-diff" (old))
@@ -69,9 +70,11 @@ For a document that cannot be changed where it is: its file or its folder
 is read-only.  The copy is writable."
   (interactive
    (list (read-file-name "Write a copy to: " nil nil nil
-                         (concat (file-name-base (or vellumory--source-file vellumory--file)) "-copy.pdf"))))
+                         ;; Named after the document, not after a copy of it in the cache.
+                         (concat (file-name-base (vellumory--document-file)) "-copy.pdf"))))
   (let ((source (or vellumory--source-file vellumory--file)))
-    (when (file-directory-p file) (setq file (expand-file-name (file-name-nondirectory source) file)))
+    (when (file-directory-p file)
+      (setq file (expand-file-name (concat (file-name-base (vellumory--document-file)) ".pdf") file)))
     (copy-file source file 1)
     (set-file-modes file (logior (file-modes file) #o200))
     (find-file file)))

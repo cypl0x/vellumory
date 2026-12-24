@@ -2994,6 +2994,12 @@ bytes back when leaving, and a recompiled DVI shown converted anew."
                       (vellumory--with-document-text (lambda (texts) (setq got (mapconcat #'identity texts " "))))
                       (should (vellumory-test--wait (lambda () got)))
                       (should (string-match-p text got))))
+                  ;; Bookmarks and links name the original, not the cached
+                  ;; conversion, and opening it leads back here.
+                  (should (equal (vellumory--document-file) file))
+                  (should (equal (alist-get 'filename (cdr (vellumory--bookmark-record))) file))
+                  (should (eq (vellumory--open-document file t) buffer))
+                  (should (derived-mode-p 'vellumory-mode))
                   (should-error (vellumory--edit-file) :type 'user-error)
                   (when (equal name "doc.dvi")
                     ;; Recompiled: one page now.
