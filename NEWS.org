@@ -1,0 +1,163 @@
+#+title: Vellumory news
+
+What each release brought, newest first.  From 0.1.3 on the same text is
+on the [[https://github.com/cypl0x/vellumory/releases][releases page]],
+where the prebuilt archives are.
+
+* Not yet released (on main)
+
+- The conversions of DjVu, DVI, PostScript and office documents kept in the
+  cache keep to a limit (~vellumory-conversion-cache-limit~, 1024 MB): those
+  shown longest ago go first, none that a buffer shows.
+- Reading a stream through qpdf no longer waits forever when qpdf's
+  warnings about a damaged file fill their pipe.
+- The check of outline destinations follows 256 levels of an outline, and
+  moving an annotation follows nested arrays four deep, whatever a damaged
+  file holds.
+
+* 0.1.6 (2026-12-24)
+
+Fixes found by a review of the whole code and by first users, and one new feature.
+
+*New*
+- Page colours chosen for one document (~C-c C-d~, the theme commands, night mode) are kept with its place: it opens in them again, in a later session too. A document shown in the colours of ~vellumory-theme~ keeps nothing and follows the option.
+- A signature is said to cover the whole file only when it signs everything from the first byte to the last except the signature itself. Otherwise the report says which it is: bytes follow what was signed, the start is left out, or the unsigned gap holds more than the signature.
+- The caches of QDF files, virtual documents and extracted attachments keep to a budget (1 GB each, ~VELLUMORY_CACHE_BUDGET_MB~), least recently used first.
+
+*Fixed*
+- The reading place was kept under the content only, never under the file's name: a document that was edited or compiled again and then reopened started at its first page.
+- With ~pixel-scroll-precision-mode~ on, the vertical wheel ran that mode's command instead of the reader's.
+- A word found or selected in a DjVu file was marked a fifth of a line too high (0.1.5).
+- A regexp search of a long document without a match held Emacs until its last page; it reads keys between pages now.
+- A document was read twice after each edit.
+- An edit is written to the disk before it takes the file's name, and the file keeps its group.
+- The watch on the original of a converted document (DjVu, DVI, PostScript, office) outlived a change of major mode.
+- The hidden buffer of worker diagnostics grew without limit; it keeps its last 200,000 characters.
+- The QDF cache directory is its owner's alone.
+- A number of a million digits in a document no longer costs the JSON reader its square in time.
+
+Archives: x86_64 Linux, aarch64 Linux and Apple silicon. The Lisp of 0.1.6 also works with the workers of 0.1.5, 0.1.4 and 0.1.3; what they lack, the commands that need it say.
+
+* 0.1.5 (2026-12-24)
+
+- A prebuilt worker for Apple silicon again: 0.1.4 had none.  Lean for
+  macOS is not in the NixOS cache, so the project now builds it once and
+  keeps it in its own cache.  From this release on, a release is tagged
+  only when the archives for all three systems are built and tested.
+- DjVu files keep their text: the text layer of a scan is read with
+  djvused and laid under the converted pages, so a DjVu file can be
+  searched and its text selected and copied.  An org-noter session on a
+  DjVu or DVI file starts the first time too, and its notes name that file.
+- Edits are more careful: a file that changed while a tool ran is left
+  alone, a damaged snapshot is rewritten before it is used, a document that
+  needs a password gets its history, a file being replaced is private
+  before it holds the document, and an edit of marked files in Dired asks
+  once before it invalidates signatures.
+- Without this release's archive for a system, the worker of the release
+  before is taken, and said so; a worker older than the Lisp says what it
+  lacks instead of failing.
+- Reading mode shows a page it still holds and renders each arriving page
+  once.  Reading positions are saved when Emacs quits.
+- A virtual document's edited list stays unsaved while its pages are
+  shown, and saving there writes it.  Bookmarks and Org links to a
+  converted or remote document name that document, not its copy in the
+  cache.
+- The history tree indents only where it branches.  next-error in a list of
+  matching lines starts with the first match.  RET on an empty prompt
+  chooses nothing.  An address in the contents is asked about before it is
+  opened, like a link on a page.
+- Pruning the store also removes what a killed edit left behind.
+- Doom: e L, e D and a t in a document, v o and v V in Dired.
+- README and manual checked against the code; the Elpaca recipe is tried.
+
+* 0.1.4 (2026-12-24)
+
+- The store gives space back: M-x vellumory-store (SPC m e S) lists the
+  snapshot store by document, with what each history holds and what
+  forgetting it would free.  A forgotten history can be taken back until
+  the next prune; pruning shows what it would delete before it deletes.
+  From the command line: vellumory store, forget, restore, prune.
+- Transformations of a whole document (e T), each one recorded edit:
+  flatten annotations and form fields into the pages, turn page rotation
+  into page content, generate the appearances of form fields, join content
+  streams, turn inline images into image objects, remove the restrictions,
+  the information dictionary, the XMP metadata, the form or the structure
+  tree, and recompress images as JPEG (the one that loses quality).
+- Interleave documents (e I): pages in turn from two documents, the second
+  one's from its last page with a prefix argument, for the front and back
+  sides of a stack scanned in two passes.
+- A prebuilt archive for aarch64 Linux, beside x86_64 Linux and Apple
+  silicon; Vellumory offers it there as on the others.
+- Built with Lean 4.37.1.  Memory at rest is as before.
+- The Doom module installs the Lisp itself: no package! line is needed.
+  The README says what doom upgrade, git pull and the worker download each
+  update.
+- The screen benchmark also runs under Wayland (headless sway); the
+  figures of three runs are in docs/reader-validation.org.
+- The README says how Vellumory was written: with substantial assistance
+  from Claude.
+
+The prebuilt worker of 0.1.3 has none of the store commands and neither of
+the two new edits: with this release's Lisp, Vellumory offers this
+release's worker.
+
+* 0.1.3 (2026-12-23)
+
+- Prebuilt archives for x86_64 Linux and Apple silicon: the worker the Nix
+  build tested, its libraries, the Emacs Lisp and the manual.  Unpacked,
+  the Lisp finds its worker; the Linux worker needs none of the system's
+  libraries (tried on Ubuntu 22.04, Debian 12, Fedora 41, Alpine 3.21).
+- The worker downloads itself: when a document opens and none is found,
+  Vellumory offers that archive of its own version, checks its SHA-256 sum
+  and finds it from then on (M-x vellumory-download-worker by hand).
+- Contents: SPC m . (i; O with evil) goes to a heading as
+  consult-org-heading does in Org, each one's place shown while choosing,
+  and SPC m / across every open document.  imenu and consult-imenu (SPC s i,
+  SPC s I) go there too, and a jump from the contents is one
+  vellumory-history-back returns from.
+- Selection: a drag ending between two lines of a column, or below it,
+  stays in that column (GitHub issue 2).
+- Text written on the page (FreeText), its font embedded, so PDF/A stays
+  PDF/A; annotations recoloured, faded and moved, keeping their appearance.
+- MOBI books; Word, Excel, PowerPoint and HWPX text read by MuPDF without
+  LibreOffice.
+- Printing through CUPS: printer, pages and copies.
+- Org link previews: a vellumory: link shows its page in place.
+- OCR on a busy machine: Tesseract on one thread, and a page it gave up on
+  is named in the history.
+- Long documents: a window change lays out in one insertion and the
+  contents sidebar is built once.  At rest the worker gives back what it
+  freed, so Vellumory with Emacs holds less memory than Evince.
+- The README opens with a tour, typed with real keys into Doom.
+
+* 0.1.2 (2026-11-03)
+
+- Presentations: a window resized during a slide transition (a long message
+  growing the echo area) is fitted after the transition instead of cutting it
+  short.
+- Presentations on macOS: full screen is asked for again while the frame does
+  not cover its monitor; macOS dropped the request of a presentation started
+  right after another left full screen.
+- Tests: the history tree's GUI test restores (c), views (v) and compares (d)
+  states on two documents; the screen benchmark reports proportional memory
+  (PSS) besides resident sets.
+
+* 0.1.1 (2026-10-30)
+
+- Layout in linear time: on a 5,019-page book a layout (opening, zooming,
+  a window's width changing) takes 120 ms instead of 750 ms.
+- Page sizes kept by content address: reopening that book 0.5 s, not 0.8 s.
+- Memory given back as reading rests, in Emacs and in the worker; strips
+  written by the renderer without a second copy; after 30 s without reading
+  the worker drops its caches (vellumory-deep-rest-delay): a 10-page scan
+  went from 142 MB to 58 MB.
+- An idle document wakes Emacs once a second instead of five times
+  (0.02-0.03 s of CPU a minute); views scrolled by other code refresh at once.
+- macOS (Apple silicon): built and tested in CI, graphical tests included;
+  a worker's strips are no longer swept by another worker without /proc.
+- The manual is found beside a Nix-installed worker; a missing worker is
+  said plainly; a transition frame the worker cannot make is said.
+
+* 0.1.0 (2026-10-30)
+
+The first public release.
