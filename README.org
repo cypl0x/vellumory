@@ -380,7 +380,9 @@ pages on, previewed over the page./
 - *Validation* (=V=) with veraPDF: PDF/A-1a to 4f, PDF/UA-1 and -2, WTPDF,
   or whatever the document claims.  Failed rules by clause, repeated checks
   counted, =RET= on a check goes to its page.  PDF/UA has requirements
-  only a person can judge, and the report says so.
+  only a person can judge, and the report says so.  Rules of your own are
+  checked beside them: a policy in Schematron (=P= in the report), or a
+  validation profile instead of veraPDF's.
 - *Checks beyond veraPDF* (=b= in the report): links and contents entries
   that lead nowhere (MuPDF would silently send them to page 1), earlier
   versions recoverable from incremental updates, RC4 or 40-bit encryption,

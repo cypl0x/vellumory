@@ -357,8 +357,9 @@ error of the system names a file: a program when it is a bare name."
             (when (process-get run 'vellumory-writes) (set-process-query-on-exit-flag run t))
             (unless mode-line-process (setq-local mode-line-process vellumory--run-construct))
             (unless (active-minibuffer-window)
-              (message "%s…  %s stops it" (process-get run 'vellumory-label)
-                       (substitute-command-keys "\\[vellumory-stop-running]"))))
+              (process-put run 'vellumory-said
+                           (message "%s…  %s stops it" (process-get run 'vellumory-label)
+                                    (substitute-command-keys "\\[vellumory-stop-running]")))))
           (force-mode-line-update))))))
 
 (defun vellumory--run-began (run buffer args input)
@@ -374,6 +375,9 @@ error of the system names a file: a program when it is a bare name."
 (defun vellumory--run-ended (run)
   "Note that RUN ended."
   (setq vellumory--runs (delq run vellumory--runs))
+  ;; The echo area would go on saying that it runs.
+  (when-let* ((said (process-get run 'vellumory-said)))
+    (when (equal (current-message) said) (message nil)))
   (unless vellumory--runs
     (when (timerp vellumory--runs-timer) (cancel-timer vellumory--runs-timer))
     (setq vellumory--runs-timer nil))

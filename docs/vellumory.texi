@@ -184,6 +184,10 @@ Inspecting documents
 * Checks beyond veraPDF::
 * The PDF syntax view::
 
+Validating PDF/A@comma{} PDF/UA and WTPDF
+
+* Rules of your own::
+
 Editing safely
 
 * How every edit is kept::
@@ -3365,6 +3369,15 @@ Previous failed rule.
 @findex vellumory-validation-beyond
 Go to the checks beyond veraPDF
   (next section).
+@item @kbd{g} (@code{vellumory-validation-again})
+@kindex g
+@findex vellumory-validation-again
+Validate again@comma{} as this report did.
+@item @kbd{P} (@code{vellumory-validation-check-policy})
+@kindex P
+@findex vellumory-validation-check-policy
+Validate again with a policy@comma{}
+  a file of your own rules; with a prefix argument@comma{} without one.
 @item @kbd{@key{TAB}}
 @kindex TAB
 Next button; @code{<backtab>}@comma{} the previous one.
@@ -3374,6 +3387,54 @@ The verdict is veraPDF's.  PDF/UA has requirements that only a person can
 judge@comma{} such as whether alternative text is meaningful or the reading order
 makes sense@comma{} and the report says so.  Validation needs veraPDF@comma{} a Java
 program@comma{} and a document read from a local file.
+
+@menu
+* Rules of your own::
+@end menu
+
+@node Rules of your own
+@subsection Rules of your own
+
+@cindex policy
+@cindex Schematron
+@cindex validation profile, own
+
+A @emph{policy} is a file with rules of your own@comma{} for what a standard does not
+ask: that a document has a title@comma{} say@comma{} or comes from a certain program.
+It is written in Schematron (@samp{.sch}) or XSLT (@samp{.xsl}) and speaks about the
+XML report veraPDF writes@comma{} including what it found in the document:
+
+@example
+<sch:schema xmlns:sch="http://purl.oclc.org/dsdl/schematron" queryBinding="xslt">
+  <sch:pattern name="Our documents">
+    <sch:rule context="/report/jobs/job/featuresReport/informationDict">
+      <sch:assert test="entry[@@key='Title']">The document needs a title.</sch:assert>
+    </sch:rule>
+  </sch:pattern>
+</sch:schema>
+@end example
+
+The report shows the policy above veraPDF's rules@comma{} with the message of each
+rule that failed.  "Nothing was checked" means that no rule applied: the
+part of the report its @samp{context} names is not there@comma{} as @samp{informationDict}
+is not in a document without an information dictionary.  A policy takes a
+second run of veraPDF beside the first.  An XSLT file is a program: use
+only files you trust.
+
+A @emph{validation profile} replaces veraPDF's rules by others@comma{} in the format of
+its own profiles.  Choose "profile file…" where Vellumory asks what to
+validate against@comma{} or give yours names in the option below.
+
+@defopt vellumory-validation-policy
+A policy file that every
+  validation checks as well@comma{} of one document or of many in Dired.
+  Default: @code{nil}.
+@end defopt
+
+@defopt vellumory-validation-own-profiles
+Profiles of your own@comma{} a
+  list of pairs of a name and a file@comma{} offered beside veraPDF's.  Default: @code{nil}.
+@end defopt
 
 @node Checks beyond veraPDF
 @section Checks beyond veraPDF
@@ -4499,7 +4560,8 @@ Run the batch again.
 @end table
 
 In a validation batch@comma{} a file that cannot be read still gets its row@comma{}
-with the error.  In Doom@comma{}
+with the error@comma{} and with @code{vellumory-validation-policy} a column says whether
+each document meets your own rules.  In Doom@comma{}
 the same commands are on the localleader under @code{v} (see @ref{The Doom module}).
 
 @node The command line
@@ -4561,12 +4623,13 @@ Verify every signature: integrity of the
 signed bytes@comma{} trust of the signer.
 @item @code{vellumory preflight FILE}
 The checks beyond veraPDF (see @ref{Checks beyond veraPDF}).
-@item @code{vellumory validate [-f FLAVOUR] FILE}
+@item @code{vellumory validate [-f FLAVOUR] [--profile XML] [--policy SCH] FILE}
 Validate with veraPDF and print a
 normalized report.  The flavours are @samp{0} (detect from the document's
 metadata@comma{} the default)@comma{} @samp{1a} @samp{1b} @samp{2a} @samp{2b} @samp{2u} @samp{3a} @samp{3b} @samp{3u} @samp{4} @samp{4e} @samp{4f}
-@samp{ua1} @samp{ua2} @samp{wt1r} @samp{wt1a}.
-@item @code{vellumory batch-validate [-f FLAVOUR] FILE…}
+@samp{ua1} @samp{ua2} @samp{wt1r} @samp{wt1a}.  @code{--profile} takes a profile of your own instead@comma{}
+and @code{--policy} adds the result of a policy under @samp{policy} (see @ref{Rules of your own}).
+@item @code{vellumory batch-validate [-f FLAVOUR] [--profile XML] [--policy SCH] FILE…}
 Validate many documents in
 one veraPDF run and print one result per file.  With @samp{0}@comma{} each file is
 checked against its own claim.

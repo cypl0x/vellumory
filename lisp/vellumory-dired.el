@@ -36,13 +36,15 @@
 (require 'tabulated-list)
 
 (defvar vellumory-program)
-(defvar vellumory-validation-profiles)
+(defvar vellumory-validation-policy)
+(declare-function vellumory--read-validation-profile "vellumory-validate" ())
+(declare-function vellumory--validation-arguments "vellumory-validate" (flavour policy))
 (defvar vellumory-transformations)
 (declare-function vellumory--cli "vellumory-edit" (args callback &optional buffer input failure))
 (declare-function vellumory-open "vellumory" (file &optional no-select))
 (declare-function vellumory-occur-documents "vellumory-search" (regexp files))
 (declare-function vellumory-virtual-create "vellumory-virtual" (files &optional name))
-(declare-function vellumory-validate "vellumory-validate" (flavour))
+(declare-function vellumory-validate "vellumory-validate" (flavour &optional policy))
 (declare-function vellumory--standards "vellumory-details" (info))
 (declare-function vellumory--size-string "vellumory-details" (bytes))
 
@@ -97,30 +99,47 @@ buffer."
     (display-buffer buffer)
     buffer))
 
+(defun vellumory-batch--policy (policy)
+  "One word on the result of POLICY, the failed rules as its tooltip."
+  (let ((failed (alist-get 'failed policy)))
+    (cond ((null failed) "—")
+          ((> failed 0)
+           (propertize (format "%d failed" failed) 'face 'warning
+                       'help-echo (mapconcat (lambda (c) (alist-get 'message c))
+                                             (seq-remove (lambda (c) (equal (alist-get 'status c) "passed"))
+                                                         (alist-get 'checks policy))
+                                             "\n")))
+          ((zerop (alist-get 'passed policy)) (propertize "unchecked" 'face 'warning))
+          (t (propertize "met" 'face 'success)))))
+
 ;;;###autoload
 (defun vellumory-dired-validate (flavour &optional files)
-  "Validate the marked FILES against FLAVOUR in one veraPDF run."
+  "Validate the marked FILES against FLAVOUR in one veraPDF run.
+FLAVOUR is as for `vellumory-validate'.  Where `vellumory-validation-policy'
+names a file, its rules are checked too, in a column of their own."
   (interactive (progn (require 'vellumory)
-                      (list (cdr (assoc (vellumory--choose "Validate against: " vellumory-validation-profiles)
-                                        vellumory-validation-profiles)))))
+                      (list (vellumory--read-validation-profile))))
   (require 'vellumory)
-  (let ((files (or files (vellumory-dired--files))))
+  (let ((files (or files (vellumory-dired--files))) (policy vellumory-validation-policy))
     (message "Validating %d documents…" (length files))
-    (vellumory--cli (append (list "batch-validate" "-f" flavour) files)
+    (vellumory--cli (append '("batch-validate") (vellumory--validation-arguments flavour policy) files)
                     (lambda (result)
                       (let ((buffer (vellumory-batch--show
                                      "validation"
-                                     '(("Profile" 26 t) ("Result" 14 t) ("Failed rules" 12 t))
+                                     `(("Profile" 26 t) ("Result" 14 t) ("Failed rules" 12 t)
+                                       ,@(and policy '(("Policy" 12 t))))
                                      (mapcar (lambda (r)
-                                               (list (alist-get 'file r)
-                                                     (or (alist-get 'profile r) "")
-                                                     (cond ((alist-get 'error r)
-                                                            (propertize "error" 'help-echo (alist-get 'error r)
-                                                                        'face 'error))
-                                                           ((eq (alist-get 'compliant r) t)
-                                                            (propertize "compliant" 'face 'success))
-                                                           (t (propertize "not compliant" 'face 'warning)))
-                                                     (format "%s" (or (alist-get 'failed_rules r) "—"))))
+                                               `(,(alist-get 'file r)
+                                                 ,(or (alist-get 'profile r) "")
+                                                 ,(cond ((alist-get 'error r)
+                                                         (propertize "error" 'help-echo (alist-get 'error r)
+                                                                     'face 'error))
+                                                        ((eq (alist-get 'compliant r) t)
+                                                         (propertize "compliant" 'face 'success))
+                                                        (t (propertize "not compliant" 'face 'warning)))
+                                                 ,(format "%s" (or (alist-get 'failed_rules r) "—"))
+                                                 ,@(and policy (list (vellumory-batch--policy
+                                                                      (alist-get 'policy r))))))
                                              (alist-get 'results result))
                                      (lambda () (vellumory-dired-validate flavour files)))))
                         (with-current-buffer buffer (setq vellumory-batch--flavour flavour))

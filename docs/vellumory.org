@@ -2183,12 +2183,52 @@ one line with a count.  A check that names a page takes you there with
 - Key: p (vellumory-validation-previous-rule) :: Previous failed rule.
 - Key: b (vellumory-validation-beyond) :: Go to the checks beyond veraPDF
   (next section).
+- Key: g (vellumory-validation-again) :: Validate again, as this report did.
+- Key: P (vellumory-validation-check-policy) :: Validate again with a policy,
+  a file of your own rules; with a prefix argument, without one.
 - Key: TAB :: Next button; ~<backtab>~, the previous one.
 
 The verdict is veraPDF's.  PDF/UA has requirements that only a person can
 judge, such as whether alternative text is meaningful or the reading order
 makes sense, and the report says so.  Validation needs veraPDF, a Java
 program, and a document read from a local file.
+
+*** Rules of your own
+#+cindex: policy
+#+cindex: Schematron
+#+cindex: validation profile, own
+
+A /policy/ is a file with rules of your own, for what a standard does not
+ask: that a document has a title, say, or comes from a certain program.
+It is written in Schematron (=.sch=) or XSLT (=.xsl=) and speaks about the
+XML report veraPDF writes, including what it found in the document:
+
+#+begin_src xml
+<sch:schema xmlns:sch="http://purl.oclc.org/dsdl/schematron" queryBinding="xslt">
+  <sch:pattern name="Our documents">
+    <sch:rule context="/report/jobs/job/featuresReport/informationDict">
+      <sch:assert test="entry[@key='Title']">The document needs a title.</sch:assert>
+    </sch:rule>
+  </sch:pattern>
+</sch:schema>
+#+end_src
+
+The report shows the policy above veraPDF's rules, with the message of each
+rule that failed.  "Nothing was checked" means that no rule applied: the
+part of the report its =context= names is not there, as =informationDict=
+is not in a document without an information dictionary.  A policy takes a
+second run of veraPDF beside the first.  An XSLT file is a program: use
+only files you trust.
+
+A /validation profile/ replaces veraPDF's rules by others, in the format of
+its own profiles.  Choose "profile file…" where Vellumory asks what to
+validate against, or give yours names in the option below.
+
+- User Option: vellumory-validation-policy :: A policy file that every
+  validation checks as well, of one document or of many in Dired.
+  Default: ~nil~.
+- User Option: vellumory-validation-own-profiles :: Profiles of your own, a
+  list of pairs of a name and a file, offered beside veraPDF's.  Default: ~nil~.
 
 ** Checks beyond veraPDF
 #+cindex: preflight
@@ -2964,7 +3004,8 @@ The results appear in a table, =*Vellumory batch*=:
 - Key: g (vellumory-batch-rerun) :: Run the batch again.
 
 In a validation batch, a file that cannot be read still gets its row,
-with the error.  In Doom,
+with the error, and with ~vellumory-validation-policy~ a column says whether
+each document meets your own rules.  In Doom,
 the same commands are on the localleader under ~v~ (see [[*The Doom module]]).
 
 * The command line
@@ -3008,11 +3049,13 @@ field of the report gives the verdict.
   signed bytes, trust of the signer.
 - ~vellumory preflight FILE~ :: The checks beyond veraPDF (see [[*Checks beyond
   veraPDF]]).
-- ~vellumory validate [-f FLAVOUR] FILE~ :: Validate with veraPDF and print a
+- ~vellumory validate [-f FLAVOUR] [--profile XML] [--policy SCH] FILE~ :: Validate with veraPDF and print a
   normalized report.  The flavours are =0= (detect from the document's
   metadata, the default), =1a= =1b= =2a= =2b= =2u= =3a= =3b= =3u= =4= =4e= =4f=
-  =ua1= =ua2= =wt1r= =wt1a=.
-- ~vellumory batch-validate [-f FLAVOUR] FILE…~ :: Validate many documents in
+  =ua1= =ua2= =wt1r= =wt1a=.  ~--profile~ takes a profile of your own instead,
+  and ~--policy~ adds the result of a policy under =policy= (see [[*Rules of
+  your own]]).
+- ~vellumory batch-validate [-f FLAVOUR] [--profile XML] [--policy SCH] FILE…~ :: Validate many documents in
   one veraPDF run and print one result per file.  With =0=, each file is
   checked against its own claim.
 - ~vellumory check FILE~ :: qpdf's structural check, with qpdf's own output

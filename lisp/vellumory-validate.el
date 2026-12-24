@@ -44,7 +44,38 @@
     ("WTPDF 1.0 reuse" . "wt1r") ("WTPDF 1.0 accessibility" . "wt1a"))
   "Validation profiles of veraPDF and their --flavour values.")
 
+(defcustom vellumory-validation-own-profiles nil
+  "Validation profiles of your own, offered beside veraPDF's.
+An alist of names and files in veraPDF's profile format (XML)."
+  :type '(alist :key-type (string :tag "Name") :value-type (file :tag "Profile"))
+  :group 'vellumory)
+
+(defcustom vellumory-validation-policy nil
+  "File of your own rules every validation checks as well, or nil.
+Schematron (.sch) or XSLT (.xsl) about veraPDF's XML report: a title,
+embedded fonts, a producer.  XSLT is a program: use files you trust."
+  :type '(choice (const :tag "None" nil) (file :tag "Policy"))
+  :group 'vellumory)
+
+(defun vellumory--read-validation-profile ()
+  "Ask what to validate against: a flavour of veraPDF or a profile's file name."
+  (let* ((choices (append vellumory-validation-profiles vellumory-validation-own-profiles
+                          '(("profile file…" . file))))
+         (chosen (cdr (assoc (vellumory--choose "Validate against: " choices) choices))))
+    (cond ((eq chosen 'file) (expand-file-name (read-file-name "Validation profile (XML): " nil nil t)))
+          ((rassoc chosen vellumory-validation-profiles) chosen)
+          (t (expand-file-name chosen)))))
+
+(defun vellumory--validation-arguments (flavour policy)
+  "The worker's arguments for FLAVOUR, a profile's file name too, and POLICY."
+  (dolist (file (list flavour policy))
+    (when (and file (file-remote-p file)) (user-error "Not a local file: %s" file)))
+  (append (list (if (file-name-absolute-p flavour) "--profile" "--flavour") flavour)
+          (and policy (list "--policy" (expand-file-name policy)))))
+
 (defvar-local vellumory--validation-source nil)
+(defvar-local vellumory--validation-flavour nil "What this report validated against.")
+(defvar-local vellumory--validation-policy nil "The policy file of this report, or nil.")
 
 (defun vellumory--validation-jump (page)
   "Show zero-based PAGE of the validated document."
@@ -105,8 +136,30 @@
                                                   counts '("error" "warning" "note")))
                              ", "))))))
 
+(defun vellumory--policy-insert (policy)
+  "Insert the result of POLICY, if there is one: its name and the failed checks."
+  (when policy
+    (let ((failed (alist-get 'failed policy)) (problem (alist-get 'error policy)))
+      (insert (propertize "Policy " 'face 'bold) (file-name-nondirectory (alist-get 'file policy)) "  "
+              (cond (problem (propertize problem 'face 'error))
+                    ((> failed 0) (propertize (format "%d failed" failed) 'face 'error))
+                    ;; A rule whose context is nowhere in the report checks nothing.
+                    ((zerop (alist-get 'passed policy)) (propertize "nothing was checked" 'face 'warning))
+                    (t (propertize "met" 'face 'success)))
+              (if problem "" (format ", %d passed" (alist-get 'passed policy)))
+              "\n")
+      (pcase-dolist (`(,check . ,count)
+                     (vellumory--validation-group
+                      (seq-remove (lambda (c) (equal (alist-get 'status c) "passed")) (alist-get 'checks policy))))
+        (insert (propertize "✗ " 'face 'error)
+                (propertize (or (alist-get 'message check) "")
+                            'help-echo (format "%s\nat %s" (alist-get 'test check) (alist-get 'location check)))
+                (if (> count 1) (propertize (format "  ×%d" count) 'face 'shadow) "")
+                "\n"))
+      (insert "\n"))))
+
 (defun vellumory--validation-render (report)
-  "Insert veraPDF's REPORT: the verdict, the counts and each failed rule.
+  "Insert veraPDF's REPORT: the verdict, the counts, the policy, each failed rule.
 Under each rule, identical checks share one line."
   (let ((inhibit-read-only t) (compliant (alist-get 'compliant report)))
     (insert (propertize (or (alist-get 'profile report) "Validation") 'face 'bold) "  "
@@ -121,6 +174,7 @@ Under each rule, identical checks share one line."
             (if-let* ((summary (vellumory--preflight-summary vellumory--preflight)))
                 (concat (propertize summary 'face 'bold) "\n\n")
               "\n"))
+    (vellumory--policy-insert (alist-get 'policy report))
     (cl-loop for rule across (alist-get 'rules report) do
              (let ((start (point)))
                (insert (propertize "✗ " 'face 'error)
@@ -179,8 +233,29 @@ A negative N visits earlier checks; RESET starts from the top."
   (beginning-of-line)
   (when (eq (window-buffer) (current-buffer)) (recenter 0)))
 
+(defun vellumory--validation-repeat (flavour policy)
+  "Validate this report's document again, against FLAVOUR and POLICY."
+  (let ((source vellumory--validation-source))
+    (unless (buffer-live-p source) (user-error "The document has been closed"))
+    (with-current-buffer source (vellumory-validate flavour (or policy 'none)))))
+
+(defun vellumory-validation-again ()
+  "Validate the document again, as this report did."
+  (interactive nil vellumory-validation-mode)
+  (vellumory--validation-repeat vellumory--validation-flavour vellumory--validation-policy))
+
+(defun vellumory-validation-check-policy (file)
+  "Validate again and check the rules of the policy FILE too.
+With a prefix argument, validate without a policy."
+  (interactive (list (unless current-prefix-arg
+                       (read-file-name "Policy (Schematron .sch or XSLT .xsl): " nil nil t)))
+               vellumory-validation-mode)
+  (vellumory--validation-repeat vellumory--validation-flavour (and file (expand-file-name file))))
+
 (defvar vellumory-validation-mode-map
   (let ((map (make-sparse-keymap)))
+    (keymap-set map "g" #'vellumory-validation-again)
+    (keymap-set map "P" #'vellumory-validation-check-policy)
     (keymap-set map "n" #'vellumory-validation-next-rule)
     (keymap-set map "p" #'vellumory-validation-previous-rule)
     (keymap-set map "b" #'vellumory-validation-beyond)
@@ -195,16 +270,22 @@ RET on a page shows it; \\[next-error] walks checks.
   (setq-local truncate-lines nil next-error-function #'vellumory--validation-next-error))
 
 ;;;###autoload
-(defun vellumory-validate (flavour)
-  "Validate against FLAVOUR (a veraPDF profile) and show the report."
-  (interactive (list (cdr (assoc (vellumory--choose "Validate against: " vellumory-validation-profiles)
-                                 vellumory-validation-profiles))))
+(defun vellumory-validate (flavour &optional policy)
+  "Validate against FLAVOUR and show the report.
+FLAVOUR is one of veraPDF's profiles or the absolute name of a file with
+one of your own (`vellumory-validation-own-profiles').  POLICY is a file
+of rules of your own to check as well, by default
+`vellumory-validation-policy'; the symbol `none' means no policy."
+  (interactive (list (vellumory--read-validation-profile)))
   (let* ((file (or vellumory--source-file (user-error "Validation needs a local file")))
          (source (current-buffer))
+         (policy (if (eq policy 'none) nil (or policy vellumory-validation-policy)))
+         (arguments (vellumory--validation-arguments flavour policy))
          (buffer (get-buffer-create (format "*Validation: %s*" (file-name-nondirectory file)))))
     (with-current-buffer buffer
       (vellumory-validation-mode)
-      (setq vellumory--validation-source source vellumory--validation-report nil vellumory--preflight nil)
+      (setq vellumory--validation-source source vellumory--validation-report nil vellumory--preflight nil
+            vellumory--validation-flavour flavour vellumory--validation-policy policy)
       (vellumory--validation-redraw))
     (display-buffer buffer)
     ;; The checks beyond veraPDF take milliseconds; show them while it works.
@@ -214,7 +295,7 @@ RET on a page shows it; \\[next-error] walks checks.
                         (setq vellumory--preflight (or findings []))
                         (vellumory--validation-redraw)))
                     buffer)
-    (vellumory--cli (list "validate" "--flavour" flavour file)
+    (vellumory--cli `("validate" ,@arguments ,file)
                     (lambda (report)
                       (with-current-buffer buffer
                         (setq vellumory--validation-report report)

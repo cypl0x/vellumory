@@ -325,6 +325,12 @@ links arriving after sharp tiles never gaining their image map
 ** DONE Rich technical report by default on =I=; per-page boxes and resources
 ** DONE Native attachments: list, open (content-addressed extraction), add, remove
 ** DONE veraPDF validation (all built-in profiles), report UI, next-error
+** DONE Validation with rules of one's own (2026-12-24): a policy file
+(veraPDF's --policyfile, Schematron or XSLT) and a validation profile
+(--profile), for one document and in Dired batches.  Found by comparing
+veraPDF 1.30.0's options with those the worker passes.  Left out on purpose:
+--fixmetadata (the metadata edit keeps Info and XMP in agreement, with undo).
+Open: --password (an encrypted document cannot be validated yet)
 ** DONE Metadata editing: Info, catalog (/Lang, DisplayDocTitle) and XMP kept
 consistent via qpdf JSON and Adobe's XMP Toolkit (Exempi); PDF/UA-1 rules 7.1-8,
 7.1-10 and 7.2-34 fixed by it, PDF/A-1b 6.7.3 kept (a naive Info-only change
@@ -386,6 +392,13 @@ flatten annotations and rotation, generate appearances, coalesce contents,
 externalize inline images, remove restrictions, information dictionary, XMP,
 form and structure tree, optimize images (lossy).  Found by comparing
 =qpdf --help=all= (12.3.2) with the options the worker passes (2026-12-24)
+** TODO What a second comparison with qpdf 12.3.2 left (2026-12-24)
+Of 139 options, those a user would miss: denser lossless compression with
+zopfli (compiled into qpdf only on request), copying attachments or the
+encryption of another document, metadata left readable in an encrypted one,
+the JPEG quality and smallest size for recompressed images, and a PDF version
+of one's choice.  The others not passed are for scripts (job files,
+completion, warnings), for debugging qpdf, or limits and defaults to keep.
 ** DONE Interleave documents (=e I=, qpdf's collate): pages in turn, the other
 document's from its last page with a prefix argument (two-pass duplex scans)
 ** DONE Encryption UI: AES-256 with print/modify/extract permissions, password

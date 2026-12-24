@@ -325,6 +325,10 @@ def scannedPdf (width height : Nat) (gray : ByteArray) : String := Id.run do
 def testValidateAndOcr : IO Unit := do
   ensure (Validate.contextPage "root/document[0]/pages[12](3 0 obj PDPage)/x" == some 12) "context page"
   ensure (Validate.contextPage "root/document[0]/metadata" == none) "context without page"
+  let rule := fun (specification clause : String) (test : Nat) =>
+    Json.mkObj [("specification", .str specification), ("clause", .str clause), ("testNumber", Vellumory.toJson test)]
+  ensure (Validate.inOrder #[rule "B" "1" 1, rule "A" "6.1.10" 1, rule "A" "6.1.9" 2, rule "A" "6.1.9" 1, rule "A" "6.1" 7]
+    == #[rule "A" "6.1" 7, rule "A" "6.1.9" 1, rule "A" "6.1.9" 2, rule "A" "6.1.10" 1, rule "B" "1" 1]) "rules by clause"
   withScratchDir fun dir => do
     let file := dir / "doc.pdf"
     IO.FS.writeFile file Fixtures.reader
@@ -338,6 +342,46 @@ def testValidateAndOcr : IO Unit := do
       (c.getObjValAs? Nat "page").toOption == some 0) "checks carry page indices"
     let rejected ← try let _ ← Validate.run file.toString "9z"; pure false catch _ => pure true
     ensure rejected "unknown flavour accepted"
+    -- Rules of one's own: a policy about veraPDF's report, and a profile.
+    let policy := dir / "house.sch"
+    IO.FS.writeFile policy "<?xml version=\"1.0\" encoding=\"UTF-8\"?>
+<sch:schema xmlns:sch=\"http://purl.oclc.org/dsdl/schematron\" queryBinding=\"xslt\">
+<sch:pattern name=\"House\"><sch:rule context=\"/report/jobs/job/validationReport\">
+<sch:assert test=\"@isCompliant='true' and count(details) &gt; 0\">Valid &amp; \"checked\",
+  as &lt;we&gt; ask.</sch:assert>
+<sch:report test=\"@profileName\">Has a profile.</sch:report>
+</sch:rule></sch:pattern></sch:schema>"
+    let checksOf := fun (report : Json) =>
+      (((report.getObjValD "policy").getObjValAs? (Array Json) "checks").toOption.getD #[]).map fun c =>
+        (((c.getObjValAs? String "status").toOption.getD ""), ((c.getObjValAs? String "message").toOption.getD ""))
+    let expected := #[("failed", "Valid & \"checked\", as <we> ask."), ("passed", "Has a profile.")]
+    let judged ← Validate.run file.toString "2b" (policy := some policy.toString)
+    ensure (checksOf judged == expected) s!"policy checks: {checksOf judged}"
+    let judgedRules := (judged.getObjValAs? (Array Json) "rules").toOption.getD #[]
+    ensure (judgedRules == rules)
+      s!"the validation is as without a policy:\n{(Json.arr judgedRules).compress}\n{(Json.arr rules).compress}"
+    let twin := dir / "a & b.pdf"
+    IO.FS.writeFile twin Fixtures.reader
+    let both ← Validate.runMany #[file.toString, twin.toString] "2b" (policy := some policy.toString)
+    ensure (both.size == 2 && both.all (checksOf · == expected)) s!"policy of each file: {both.map checksOf}"
+    IO.FS.writeFile (dir / "broken.sch") "<sch:schema>"
+    let refusal := fun (action : IO Json) => do
+      try let _ ← action; pure "" catch e => pure (toString e)
+    let broken ← refusal (Validate.run file.toString "2b" (policy := some (dir / "broken.sch").toString))
+    ensure ((broken.splitOn "could not use the policy").length == 2) s!"a broken policy is named: {broken}"
+    let absent ← refusal (Validate.run file.toString "2b" (profile := some (dir / "none.xml").toString))
+    ensure ((absent.splitOn "no such validation profile").length == 2) s!"a missing profile is named: {absent}"
+    let unread ← refusal (Validate.run file.toString "2b" (profile := some (dir / "broken.sch").toString))
+    ensure ((unread.splitOn "could not use the profile").length == 2) s!"a broken profile is named: {unread}"
+    IO.FS.writeFile (dir / "own.xml") "<?xml version=\"1.0\" encoding=\"UTF-8\"?>
+<profile xmlns=\"http://www.verapdf.org/ValidationProfile\" flavour=\"PDFA_2_B\">
+<details creator=\"x\" created=\"2026-12-24T00:00:00.000+01:00\"><name>Own rules</name><description>x</description></details>
+<hash></hash><rules><rule object=\"CosDocument\"><id specification=\"ISO_19005_2\" clause=\"9.1\" testNumber=\"1\"/>
+<description>Few objects</description><test>nrIndirects &lt; 1</test>
+<error><message>Too many objects</message><arguments/></error><references/></rule></rules><variables/></profile>"
+    let own ← Validate.run file.toString "0" (profile := some (dir / "own.xml").toString)
+    ensure ((own.getObjValAs? String "profile").toOption == some "Own rules" &&
+      ((own.getObjValAs? (Array Json) "rules").toOption.getD #[]).size == 1) s!"a profile of one's own: {own.compress}"
     -- One veraPDF run for many files; one that cannot be opened still gets a row.
     let other := dir / "other.pdf"
     IO.FS.writeFile other Fixtures.reader

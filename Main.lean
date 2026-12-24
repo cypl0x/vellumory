@@ -276,14 +276,20 @@ def qdfCmd : Cmd := `[Cli|
     file : String; "Document."
 ]
 
+/-- A flag's text, if it was given. -/
+def flagText (p : Parsed) (name : String) : Option String := (p.flag? name).map (·.as! String)
+
 def runValidate (p : Parsed) : IO UInt32 := jsonCommand do
-  let flavour := (p.flag? "flavour").map (·.as! String) |>.getD "0"
-  Edit.withUnpacked (fileArg p).toString (Validate.run · flavour)
+  let flavour := (flagText p "flavour").getD "0"
+  Edit.withUnpacked (fileArg p).toString
+    (Validate.run · flavour (profile := flagText p "profile") (policy := flagText p "policy"))
 def validateCmd : Cmd := `[Cli|
   validate VIA runValidate;
   "Validate PDF/A, PDF/UA or WTPDF conformance with veraPDF; print normalized JSON."
   FLAGS:
     f, flavour : String; "0 (detect from metadata), 1a 1b 2a 2b 2u 3a 3b 3u 4 4e 4f ua1 ua2 wt1r wt1a."
+    profile : String; "A validation profile of your own (veraPDF's XML format), instead of a flavour."
+    policy : String; "Rules of your own about the document, in Schematron (.sch) or XSLT (.xsl)."
   ARGS:
     file : String; "Document."
 ]
@@ -321,14 +327,17 @@ def annotationsCmd : Cmd := `[Cli|
 ]
 
 def runBatchValidate (p : Parsed) : IO UInt32 := jsonCommand do
-  let flavour := (p.flag? "flavour").map (·.as! String) |>.getD "0"
+  let flavour := (flagText p "flavour").getD "0"
   let files := p.variableArgsAs! String
-  return .mkObj [("results", .arr (← Validate.runMany files flavour))]
+  return .mkObj [("results", .arr (← Validate.runMany files flavour
+    (profile := flagText p "profile") (policy := flagText p "policy")))]
 def batchValidateCmd : Cmd := `[Cli|
   "batch-validate" VIA runBatchValidate;
   "Validate many documents in one veraPDF run; print one normalized result per file."
   FLAGS:
     f, flavour : String; "As for validate; 0 detects each file's claim."
+    profile : String; "As for validate."
+    policy : String; "As for validate."
   ARGS:
     ...files : String; "Documents."
 ]

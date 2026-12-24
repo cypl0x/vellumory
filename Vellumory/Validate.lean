@@ -41,6 +41,16 @@ def normalizeRule (rule : Json) : Json :=
           ("test", rule.getObjValD "test"), ("failed_checks", rule.getObjValD "failedChecks"),
           ("checks", .arr (checks.map normalizeCheck))]
 
+/-- Rules as the standard orders them: by specification, by clause (6.1.9
+    before 6.1.10) and by test. veraPDF's own order changes from run to run. -/
+def inOrder (rules : Array Json) : Array Json :=
+  let key := fun (rule : Json) =>
+    let clause := (rule.getObjValAs? String "clause").toOption.getD ""
+    ((rule.getObjValAs? String "specification").toOption.getD "",
+      (clause.splitOn ".").map (·.toNat?.getD 0) ++ [(rule.getObjValAs? Nat "testNumber").toOption.getD 0])
+  let before := fun (a b : String × List Nat) => a.1 < b.1 || (a.1 == b.1 && a.2 < b.2)
+  ((rules.map fun rule => (key rule, rule)).insertionSort fun a b => before a.1 b.1).map (·.2)
+
 /-- Normalize one job (one file) of a veraPDF JSON report. -/
 def normalizeJob (job : Json) (exitCode : UInt32) : Except String Json := do
   let results := (job.getObjValAs? (Array Json) "validationResult").toOption.getD #[]
@@ -52,7 +62,7 @@ def normalizeJob (job : Json) (exitCode : UInt32) : Except String Json := do
     ("statement", result.getObjValD "statement"), ("exit", .str (exitMeaning exitCode)),
     ("passed_rules", details.getObjValD "passedRules"), ("failed_rules", details.getObjValD "failedRules"),
     ("passed_checks", details.getObjValD "passedChecks"), ("failed_checks", details.getObjValD "failedChecks"),
-    ("rules", .arr (rules.map normalizeRule))]
+    ("rules", .arr ((inOrder rules).map normalizeRule))]
 
 /-- Normalize a veraPDF JSON report of one file. -/
 def normalize (report : Json) (exitCode : UInt32) : Except String Json := do
@@ -60,39 +70,187 @@ def normalize (report : Json) (exitCode : UInt32) : Except String Json := do
   let some job := jobs[0]? | throw "veraPDF report has no job"
   normalizeJob job exitCode
 
-def run (file : String) (flavour : String) (maxChecks : Nat := 20) : IO Json := do
+/-- What to validate against: one of veraPDF's flavours, or a validation
+    profile of one's own (a file in veraPDF's profile format) instead. -/
+def target (flavour : String) (profile : Option String) : IO (Array String) := do
+  if let some file := profile then
+    unless ← System.FilePath.pathExists file do throw <| IO.userError s!"no such validation profile: {file}"
+    return #["--profile", file]
   unless flavours.contains flavour do
     throw <| IO.userError s!"unknown veraPDF flavour {flavour}; one of {", ".intercalate flavours}"
-  let args := #["--format", "json", "--flavour", flavour, "--maxfailuresdisplayed", toString maxChecks, file]
+  return #["--flavour", flavour]
+
+/-- What a Java program that gave up says is the cause: the last one it
+    names (a linked exception stands in brackets), or all it said. -/
+def cause (stderr : String) : String :=
+  match ((stderr.splitOn "\n").filter fun l => l.startsWith "Caused by: " || l.startsWith "[org.").getLast? with
+  | some line => if line.startsWith "[" then ((line.drop 1).dropEnd 1).toString
+      else (line.drop "Caused by: ".length).toString
+  | none => stderr.trimAscii.toString
+
+/-- A profile of one's own that cannot be read ends veraPDF without a report,
+    and with 1, as an invalid document does: say what it was. -/
+def checkProfile (profile : Option String) (stdout stderr : String) : IO Unit := do
+  if let some file := profile then
+    if stdout.trimAscii.isEmpty then
+      throw <| IO.userError s!"veraPDF could not use the profile {file}: {cause stderr}"
+
+/-! ### Policies
+
+A policy is a file of rules of one's own, in Schematron (.sch) or XSLT (.xsl),
+about veraPDF's report: a title, an embedded font, no encryption. With one,
+veraPDF writes XML whatever format is asked for, and Lean has no XML parser;
+only the `<policyReport>` elements are read here, which veraPDF writes itself:
+elements, attributes and text, without comments or CDATA sections. -/
+
+/-- The characters XML's predefined entities and character references stand for. -/
+def unescape (text : String) : String :=
+  match text.splitOn "&" with
+  | [] => ""
+  | first :: rest => rest.foldl (init := first) fun done piece =>
+    match piece.splitOn ";" with
+    | name :: after@(_ :: _) =>
+      let numeric := if name.startsWith "#x" then
+          (name.drop 2).toString.toLower.foldl (init := some 0) fun n c => do
+            let digit ← if c.isDigit then some (c.toNat - 48)
+              else if 'a' ≤ c && c ≤ 'f' then some (c.toNat - 87) else none
+            return (← n) * 16 + digit
+        else if name.startsWith "#" then (name.drop 1).toString.toNat? else none
+      let character := match name with
+        | "lt" => some "<" | "gt" => some ">" | "amp" => some "&" | "quot" => some "\"" | "apos" => some "'"
+        | _ => numeric.map fun n => (Char.ofNat n).toString
+      match character with
+      | some c => done ++ c ++ ";".intercalate after
+      | none => done ++ "&" ++ piece
+    | _ => done ++ "&" ++ piece
+
+/-- A tag without its `<`: the attributes, and the text after its `>`. A `>`
+    may stand in an attribute's value. -/
+partial def attributes (tag : List Char) (found : Array (String × String) := #[]) :
+    Array (String × String) × String :=
+  match tag.dropWhile fun c => c.isWhitespace || c == '/' with
+  | [] => (found, "")
+  | '>' :: text => (found, String.ofList text)
+  | rest =>
+    let name := rest.takeWhile fun c => c != '=' && c != '>' && !c.isWhitespace
+    match (rest.drop name.length).dropWhile (·.isWhitespace) with
+    | '=' :: value =>
+      match value.dropWhile (·.isWhitespace) with
+      | quote :: value =>
+        let text := value.takeWhile (· != quote)
+        attributes (value.drop (text.length + 1)) (found.push (String.ofList name, unescape (String.ofList text)))
+      | [] => (found, "")
+    | after => if name.isEmpty then (found, "") else attributes after found
+
+/-- The checks of each file's policy report in veraPDF's XML, by the file's name. -/
+def policyChecks (xml : String) : Array (String × Array Json) := Id.run do
+  let mut found := #[]
+  let mut file := ""
+  let mut inItem := false
+  let mut checks : Option (Array Json) := none
+  let mut check : Array (String × String) := #[]
+  for piece in (xml.splitOn "<").drop 1 do
+    let name := (piece.takeWhile fun c => !c.isWhitespace && c != '>').toString
+    let rest := (piece.drop name.length).toString
+    match checks with
+    | none =>
+      if name == "item" then inItem := true
+      else if name == "name" && inItem then
+        file := unescape (rest.drop 1).toString
+        inItem := false
+      -- An element without content ends at once: no rule of the policy applied.
+      else if name == "policyReport" then
+        if ((rest.splitOn ">").head!).endsWith "/" then found := found.push (file, #[]) else checks := some #[]
+      else if name == "policyReport/" then found := found.push (file, #[])
+    | some soFar =>
+      if name == "check" then check := (attributes rest.toList).1
+      else if name == "message" then
+        let words := (unescape (attributes rest.toList).2).split Char.isWhitespace
+          |>.toList.map (·.toString) |>.filter (!·.isEmpty)
+        check := check.push ("message", " ".intercalate words)
+      else if name == "/check" then
+        checks := some (soFar.push (.mkObj (check.toList.map fun (key, value) => (key, .str value))))
+      else if name == "/policyReport" then
+        found := found.push (file, soFar)
+        checks := none
+  return found
+
+/-- Check FILES against the policy file POLICY, validating as TARGET says: a
+    policy may ask for the verdict. -/
+def runPolicy (files : Array String) (target : Array String) (policy : String) :
+    IO (Array (String × Array Json)) := do
+  unless ← System.FilePath.pathExists policy do throw <| IO.userError s!"no such policy file: {policy}"
+  let args := #["--format", "xml"] ++ target ++ #["--policyfile", policy] ++ files
   let result ← Shell.run <| Shell.capture { program := ← Shell.locate Tools.verapdf, args }
-  unless result.exitCode == 0 || result.exitCode == 1 do
-    throw <| IO.userError s!"veraPDF: {exitMeaning result.exitCode}: {result.stderr.trimAscii}"
-  IO.ofExcept (Json.parse result.stdout >>= (normalize · result.exitCode))
+  -- A policy that cannot be read ends veraPDF with 1, as an invalid document does.
+  if result.stdout.trimAscii.isEmpty then
+    throw <| IO.userError s!"veraPDF could not use the policy {policy}: {cause result.stderr}"
+  return policyChecks result.stdout
 
+/-- A policy's result for one file as the report has it, failed checks first;
+    an error if veraPDF gave none. -/
+def policyJson (policy : String) (checks : Option (Array Json)) : Json :=
+  match checks with
+  | none => .mkObj [("file", .str policy), ("error", .str "veraPDF did not check the policy")]
+  | some checks =>
+    let (failed, passed) := checks.partition fun c => (c.getObjValAs? String "status").toOption != some "passed"
+    .mkObj [("file", .str policy), ("failed", toJson failed.size), ("passed", toJson passed.size),
+      ("checks", .arr (failed ++ passed))]
 
-/-- Validate FILES in one veraPDF run (one JVM start). Each result names its
-    file; a file veraPDF could not validate gets an error instead. -/
-def runMany (files : Array String) (flavour : String) (maxChecks : Nat := 20) : IO (Array Json) := do
-  unless flavours.contains flavour do
-    throw <| IO.userError s!"unknown veraPDF flavour {flavour}; one of {", ".intercalate flavours}"
+/-- Run VALIDATION, and beside it POLICY's checks if there is one. -/
+def withPolicy (files : Array String) (target : Array String) (policy : Option String) (validation : IO α) :
+    IO (α × Array (String × Array Json)) := do
+  let some policy := policy | return (← validation, #[])
+  let checks ← IO.asTask (runPolicy files target policy) .dedicated
+  let result ← validation
+  return (result, ← IO.ofExcept (← IO.wait checks))
+
+def run (file : String) (flavour : String) (maxChecks : Nat := 20) (profile policy : Option String := none) :
+    IO Json := do
+  let target ← target flavour profile
+  let args := #["--format", "json"] ++ target ++ #["--maxfailuresdisplayed", toString maxChecks, file]
+  let (report, checks) ← withPolicy #[file] target policy do
+    let result ← Shell.run <| Shell.capture { program := ← Shell.locate Tools.verapdf, args }
+    checkProfile profile result.stdout result.stderr
+    unless result.exitCode == 0 || result.exitCode == 1 do
+      throw <| IO.userError s!"veraPDF: {exitMeaning result.exitCode}: {cause result.stderr}"
+    IO.ofExcept (Json.parse result.stdout >>= (normalize · result.exitCode))
+  let some policy := policy | return report
+  return report.setObjVal! "policy" (policyJson policy (checks[0]?.map (·.2)))
+
+/-- Validate FILES in one veraPDF run (one JVM start; a second one beside it
+    for a policy). Each result names its file; a file veraPDF could not
+    validate gets an error instead. -/
+def runMany (files : Array String) (flavour : String) (maxChecks : Nat := 20)
+    (profile policy : Option String := none) : IO (Array Json) := do
+  let target ← target flavour profile
   if files.isEmpty then return #[]
-  let args := #["--format", "json", "--flavour", flavour, "--maxfailuresdisplayed", toString maxChecks] ++ files
-  let result ← Shell.run <| Shell.capture { program := ← Shell.locate Tools.verapdf, args }
-  let some report := (Json.parse result.stdout).toOption
-    | throw <| IO.userError s!"veraPDF: {exitMeaning result.exitCode}: {result.stderr.trimAscii}"
+  let args := #["--format", "json"] ++ target ++ #["--maxfailuresdisplayed", toString maxChecks] ++ files
+  let ((report, exitCode), checks) ← withPolicy files target policy do
+    let result ← Shell.run <| Shell.capture { program := ← Shell.locate Tools.verapdf, args }
+    checkProfile profile result.stdout result.stderr
+    let some report := (Json.parse result.stdout).toOption
+      | throw <| IO.userError s!"veraPDF: {exitMeaning result.exitCode}: {cause result.stderr}"
+    return (report, result.exitCode)
+  let checksOf := fun (name : String) => (checks.find? fun (entry : String × Array Json) => entry.1 == name).map Prod.snd
+  let judged := fun (name : String) (json : Json) => match policy with
+    | none => json
+    | some policy => json.setObjVal! "policy" (policyJson policy (checksOf name))
   let jobs := ((report.getObjValD "report").getObjValAs? (Array Json) "jobs").toOption.getD #[]
   let results := jobs.map fun job =>
     let name := ((job.getObjValD "itemDetails").getObjValAs? String "name").toOption.getD ""
-    match normalizeJob job result.exitCode with
+    match normalizeJob job exitCode with
     | .ok json =>
       let compliant := (json.getObjValAs? Bool "compliant").toOption == some true
-      (json.setObjVal! "exit" (.str (if compliant then "valid" else "invalid"))).setObjVal! "file" (.str name)
+      ((judged name json).setObjVal! "exit" (.str (if compliant then "valid" else "invalid"))).setObjVal! "file" (.str name)
     | .error message => .mkObj [("file", .str name), ("error", .str message)]
   -- veraPDF skips files it cannot open without a job: every input gets a row.
   let named := results.filterMap fun r => (r.getObjValAs? String "file").toOption
   let missing ← files.filterM fun (f : String) => do
-    let absolute := (← (IO.FS.realPath (System.FilePath.mk f)).toBaseIO).toOption.map (·.toString)
-    return !(named.contains f || absolute.any named.contains)
+    -- veraPDF names a file by its absolute path, links not followed.
+    let absolute := ((← IO.currentDir) / f).toString
+    let real := (← (IO.FS.realPath (System.FilePath.mk f)).toBaseIO).toOption.map (·.toString)
+    return !(named.contains f || named.contains absolute || real.any named.contains)
   return results ++ missing.map fun f => .mkObj [("file", .str f), ("error", .str "veraPDF could not open the file")]
 
 end Vellumory.Validate

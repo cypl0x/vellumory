@@ -6,6 +6,19 @@ where the prebuilt archives are.
 
 * Not yet released (on main)
 
+- Validation checks rules of your own too.  A policy, a Schematron or XSLT
+  file about veraPDF's report (a title is there, the fonts are embedded),
+  is checked beside every validation with ~vellumory-validation-policy~, or
+  with ~P~ in a report; Dired batches show its result in a column.  A
+  validation profile of your own can be chosen instead of veraPDF's
+  (~vellumory-validation-own-profiles~).  On the command line: ~--policy~
+  and ~--profile~.  ~g~ in a report validates again.
+- A validation report lists the failed rules in the order of the standard's
+  clauses; veraPDF's own order could change from one run to the next.
+- The echo area no longer goes on saying that a validation, edit or text
+  recognition runs after it has ended.
+- ~batch-validate~ no longer adds a false "could not open" for a file given
+  by a relative path that is a link.
 - A document that is read anew, after LaTeX rewrote it say, no longer
   flashes white: the old pages and page previews stay until the new ones
   are rendered.
