@@ -4177,6 +4177,19 @@ still held shows it, though no reply comes for it."
           (should-not answered))
       (delete-directory directory t))))
 
+(ert-deftest vellumory-compress-more-is-its-own-edit ()
+  "The slow compression is asked for by name, and a qpdf without it explained."
+  (let (operation)
+    (cl-letf (((symbol-function 'vellumory--edit) (lambda (op &rest _) (setq operation op))))
+      (call-interactively (keymap-lookup vellumory-edit-map "C"))
+      (should (equal operation '((op . "compress-more"))))
+      (call-interactively (keymap-lookup vellumory-edit-map "c"))
+      (should (equal operation '((op . "compress")))))
+    (should (equal (vellumory--run-label '("edit" "f" "{\"op\":\"compress-more\"}") nil) "Compressing"))
+    (should (string-match-p "built without Zopfli"
+                            (vellumory-edit--explain
+                             "qpdf failed (2): qpdf: QPDF_ZOPFLI=force, and zopfli support is not enabled")))))
+
 (ert-deftest vellumory-edit-explains-an-old-worker ()
   "An operation the worker does not know is said as a too old worker."
   (should (string-match-p "older than the Lisp.*vellumory-download-worker"

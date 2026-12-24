@@ -392,9 +392,11 @@ flatten annotations and rotation, generate appearances, coalesce contents,
 externalize inline images, remove restrictions, information dictionary, XMP,
 form and structure tree, optimize images (lossy).  Found by comparing
 =qpdf --help=all= (12.3.2) with the options the worker passes (2026-12-24)
+** DONE Lossless compression with Zopfli (=e C=, 2026-12-24): tracemonkey.pdf
+1,016,315 bytes to 781,689 in 46 s (=e c=: 866,677 in under 1 s), all 14 pages
+pixel-identical at 100 dpi, encrypted too; the flake builds qpdf with it
 ** TODO What a second comparison with qpdf 12.3.2 left (2026-12-24)
-Of 139 options, those a user would miss: denser lossless compression with
-zopfli (compiled into qpdf only on request), copying attachments or the
+Of 139 options, those a user would miss: copying attachments or the
 encryption of another document, metadata left readable in an encrypted one,
 the JPEG quality and smallest size for recompressed images, and a PDF version
 of one's choice.  The others not passed are for scripts (job files,

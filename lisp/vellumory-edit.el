@@ -300,6 +300,8 @@ error of the system names a file: a program when it is a bare name."
    ((not (stringp failure)) failure)
    ((string-match-p "\\`unknown operation " failure)
     (concat failure ": this worker program is older than the Lisp.  M-x vellumory-download-worker gets this version's when its release has one for this system; the README says how to build it"))
+   ((string-search "zopfli support is not enabled" failure)
+    "This qpdf is built without Zopfli, which this compression needs; `vellumory-compress' works without it")
    ((equal failure "no objects found") "This is not a PDF, or it is damaged beyond repair")
    ((string-match "\\`\\([^\n]*?\\) (error code: \\([0-9]+\\)[^\n]*)\n  file: \\(.+\\)\\'" failure)
     (let* ((what (match-string 1 failure)) (code (string-to-number (match-string 2 failure)))
@@ -326,7 +328,7 @@ error of the system names a file: a program when it is a bare name."
   (pcase (car args)
     ("edit" (let ((json (if (equal (nth 2 args) "-") input (nth 2 args))))
               (pcase (ignore-errors (alist-get 'op (json-parse-string json :object-type 'alist)))
-                ("ocr" "Recognizing text") ("compress" "Compressing") ("linearize" "Linearizing")
+                ("ocr" "Recognizing text") ((or "compress" "compress-more") "Compressing") ("linearize" "Linearizing")
                 (_ "Editing"))))
     ((or "validate" "batch-validate" "preflight") "Validating")
     ("merge" "Merging") ("split" "Splitting") ("extract" "Extracting pages") ("diff" "Comparing")
@@ -646,6 +648,14 @@ document is shorter follow at the end."
 (defun vellumory-compress ()
   "Compress losslessly: object streams and maximum Flate recompression."
   (interactive) (vellumory--edit '((op . "compress"))))
+
+;;;###autoload
+(defun vellumory-compress-more ()
+  "Compress losslessly as `vellumory-compress' does, but smaller and slowly.
+Zopfli searches for the shortest streams, which takes some hundred times
+longer.  The mode line shows it while it runs, and `vellumory-stop-running'
+stops it."
+  (interactive) (vellumory--edit '((op . "compress-more"))))
 
 (defconst vellumory-transformations
   '(("Flatten annotations and form fields into the pages" . "flatten-annotations")

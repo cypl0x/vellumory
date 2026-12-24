@@ -32,6 +32,9 @@ inductive Operation where
   | append (files : Array String)
   /-- Lossless: object streams, Flate recompression at level 9. -/
   | compress
+  /-- As `compress`, with Zopfli's search for the shortest Flate stream: some
+      hundred times slower, smaller again. qpdf has it when built with it. -/
+  | compressMore
   | linearize
   | decrypt (password : String)
   /-- qpdf page-label specs such as `1:r` or `5:D/1/A-`. -/
@@ -104,6 +107,7 @@ def Operation.label : Operation → String
   | .rotate pages degrees => s!"rotate pages {pageList pages} by {if degrees > 0 then "+" else ""}{degrees}°"
   | .append files => s!"append {", ".intercalate (files.toList.map fun f => (FilePath.mk f).fileName.getD f)}"
   | .compress => "compress losslessly"
+  | .compressMore => "compress losslessly with Zopfli"
   | .linearize => "linearize for fast web view"
   | .decrypt _ => "remove encryption"
   | .setLabels specs => s!"set page labels {" ".intercalate specs.toList}"
@@ -137,6 +141,7 @@ def Operation.toJson : Operation → Json
       ("degrees", .num (Float.ofInt degrees))]
   | .append files => .mkObj [("op", .str "append"), ("files", Vellumory.toJson files)]
   | .compress => .mkObj [("op", .str "compress")]
+  | .compressMore => .mkObj [("op", .str "compress-more")]
   | .linearize => .mkObj [("op", .str "linearize")]
   | .decrypt _ => .mkObj [("op", .str "decrypt")]   -- the password is never recorded
   | .setLabels specs => .mkObj [("op", .str "labels"), ("specs", Vellumory.toJson specs)]
@@ -182,6 +187,7 @@ def Operation.fromJson (j : Json) : Except String Operation := do
                                                            else (degrees.toUInt64.toNat : Int))
   | "append" => return .append (← j.getObjValAs? (Array String) "files")
   | "compress" => return .compress
+  | "compress-more" => return .compressMore
   | "linearize" => return .linearize
   | "decrypt" => return .decrypt ((j.getObjValAs? String "password").toOption.getD "")
   | "labels" => return .setLabels (← j.getObjValAs? (Array String) "specs")
@@ -348,7 +354,7 @@ def Operation.qpdfArgs (op : Operation) (input output : String) (pdfa : Option N
     let angle := if normalized < 0 then normalized + 360 else normalized
     #[input, output, s!"--rotate=+{angle}:{pageList pages}"] ++ deterministic
   | .append files => #[input, "--pages", "--file=."] ++ files.map ("--file=" ++ ·) ++ #["--", output] ++ deterministic
-  | .compress => #[input, output, objectStreams, "--compress-streams=y",
+  | .compress | .compressMore => #[input, output, objectStreams, "--compress-streams=y",
       "--recompress-flate", "--compression-level=9"] ++ deterministic
   | .linearize => #[input, output, "--linearize"] ++ deterministic
   -- Secrets go through files beside the output, never the command line.
@@ -688,7 +694,8 @@ def ocrSkipped (log : String) : Array Nat :=
     | [page, _] => page.toNat?
     | _ => none
 
-def runTool (program : String) (args : Array String) : IO IO.Process.Output := do
+/-- Run a tool with literal arguments; ZOPFLI has qpdf compress with it. -/
+def runTool (program : String) (args : Array String) (zopfli : Bool := false) : IO IO.Process.Output := do
   -- tesseract's OpenMP threads wait for each other by spinning: beside other
   -- work on four cores, the OCR test's page took 56 s on three threads and 3.4 s
   -- on one (0.8 s and 0.9 s idle; tesseract 5.5.3). Unless OMP_THREAD_LIMIT is
@@ -696,13 +703,15 @@ def runTool (program : String) (args : Array String) : IO IO.Process.Output := d
   let single := program == Tools.ocrmypdf && !(← IO.getEnv "OMP_THREAD_LIMIT").any String.isNat
   let located ← Shell.locate program
   let result ← Shell.run <| (if single then Shell.withEnv "OMP_THREAD_LIMIT" "1" else id) <|
+    -- "force": a qpdf built without it fails instead of compressing as usual.
+    (if zopfli then Shell.withEnv "QPDF_ZOPFLI" "force" else id) <|
     Shell.capture { program := located, args }
   -- qpdf: 0 clean, 3 warnings; ocrmypdf: 0 success. Both produced a usable file.
   unless result.exitCode == 0 || (program == Tools.qpdf && result.exitCode == 3) do
     throw <| IO.userError s!"{program} failed ({result.exitCode}): {result.stderr.trimAscii}"
   return result
 
-def runQpdf (args : Array String) : IO Unit := discard <| runTool Tools.qpdf args
+def runQpdf (args : Array String) (zopfli : Bool := false) : IO Unit := discard <| runTool Tools.qpdf args zopfli
 
 /-! ### Encrypted documents
 
@@ -735,13 +744,18 @@ def decryptTo (input output password : String) : IO Unit := do
   finally
     if ← FilePath.pathExists secret then IO.FS.removeFile secret
 
-/-- Write PLAIN to OUTPUT with the encryption of ORIGINAL, which PASSWORD opens. -/
-def encryptLike (original password plain output : String) (linearize : Bool) : IO Unit := do
+/-- Write PLAIN, the result of OP, to OUTPUT with the encryption of ORIGINAL,
+    which PASSWORD opens. qpdf writes object streams anew: as OP would. -/
+def encryptLike (original password plain output : String) (op : Operation) : IO Unit := do
   let arguments := s!"{output}.args"
   try
     IO.FS.writeFile arguments s!"--copy-encryption={original}\n--encryption-file-password={password}\n"
-    runQpdf (#[plain, output, s!"@{arguments}", "--newline-before-endstream"] ++
-      if linearize then #["--linearize"] else #[])
+    runQpdf (zopfli := op matches .compressMore) <|
+      #[plain, output, s!"@{arguments}", "--newline-before-endstream"] ++
+      match op with
+      | .linearize => #["--linearize"]
+      | .compress | .compressMore => #["--compression-level=9"]
+      | _ => #[]
   finally
     if ← FilePath.pathExists arguments then IO.FS.removeFile arguments
 
@@ -791,14 +805,14 @@ def apply (s : Store) (path : FilePath) (op : Operation) (password : String := "
         for step in op.steps input output.toString scratch.toString (← Metadata.pdfaPart input) do
           match step with
           | .tool program args =>
-            let result ← runTool program args
+            let result ← runTool program args (op matches .compressMore)
             if program == Tools.ocrmypdf then skipped.modify (· ++ ocrSkipped result.stderr)
           | .native run => run
         if encrypted && op.keepsEncryption then
           -- What changed nothing stays the file it is, not one encrypted anew.
           if (← IO.FS.readBinFile output) == before then return summary h false
           IO.FS.rename output scratch
-          encryptLike original password scratch.toString output.toString (op matches .linearize)
+          encryptLike original password scratch.toString output.toString op
       finally
         for file in #[scratch.toString, unpacked.toString, plain.toString] ++ sideFiles output.toString do
           if ← FilePath.pathExists file then IO.FS.removeFile file
@@ -811,7 +825,7 @@ def apply (s : Store) (path : FilePath) (op : Operation) (password : String := "
       let hash ← s.put stored
       let skipped ← skipped.get
       let label := match op with
-        | .compress => s!"{op.label} ({bytes.size} → {result.size} bytes)"
+        | .compress | .compressMore => s!"{op.label} ({bytes.size} → {result.size} bytes)"
         -- Kept, and said: recognizing again in skip mode retries only those pages.
         | .ocr .. => if skipped.isEmpty then s!"{op.label} ({History.pagesText pages})" else
           s!"{op.label} ({History.pagesText pages}; {if skipped.size == 1 then "page" else "pages"} \

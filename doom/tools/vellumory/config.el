@@ -70,6 +70,7 @@
          :desc "Append documents"        "a" #'vellumory-append-documents
          :desc "Interleave with a document" "I" #'vellumory-interleave-documents
          :desc "Compress losslessly"     "c" #'vellumory-compress
+         :desc "Compress further (slow)" "C" #'vellumory-compress-more
          :desc "Linearize (fast web view)" "L" #'vellumory-linearize
          :desc "Transform (flatten, remove…)" "T" #'vellumory-transform
          :desc "Page labels"             "l" #'vellumory-set-page-labels

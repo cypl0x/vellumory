@@ -191,10 +191,10 @@
                 && pkgs.lib.cleanSourceFilter path type;
             };
             VELLUMORY_CLI_SRC = lean-cli;
-            VELLUMORY_QPDF = "${pkgs.qpdf}/bin/qpdf";
+            VELLUMORY_QPDF = "${qpdfFor pkgs}/bin/qpdf";
             VELLUMORY_VERAPDF = "${pkgs.verapdf}/bin/verapdf";
             VELLUMORY_OCRMYPDF = "${ocrmypdf}/bin/ocrmypdf";
-            VELLUMORY_FIX_QDF = "${pkgs.qpdf}/bin/fix-qdf";
+            VELLUMORY_FIX_QDF = "${qpdfFor pkgs}/bin/fix-qdf";
             VELLUMORY_EVIL_LISP = "${pkgs.emacsPackages.evil}/share/emacs/site-lisp/elpa/evil-${pkgs.emacsPackages.evil.version}";
             VELLUMORY_OX_TYPST_LISP = "${pkgs.emacsPackages.ox-typst}/share/emacs/site-lisp/elpa/ox-typst-${pkgs.emacsPackages.ox-typst.version}";
             VELLUMORY_ORG_NOTER_LISP = "${pkgs.emacsPackages.org-noter}/share/emacs/site-lisp/elpa/org-noter-${pkgs.emacsPackages.org-noter.version}";
@@ -219,7 +219,7 @@
               pkgs.leanCc
               pkgs.binutils
               pkgs.coreutils
-              pkgs.qpdf
+              (qpdfFor pkgs)
               pkgs.emacs-nox
               (exportTexFor pkgs)
               pkgs.typst
@@ -350,6 +350,14 @@
             mutool sign -s cert.pfx -P test -o $out/signed.pdf $out/unsigned.pdf
             cp cert.pem $out/cert.pem
           '';
+      # qpdf with Zopfli, which nixpkgs leaves out, for the slow and smaller
+      # compression.  Only the worker's: ocrmypdf keeps the cached one.
+      qpdfFor =
+        pkgs:
+        pkgs.qpdf.overrideAttrs (old: {
+          buildInputs = (old.buildInputs or [ ]) ++ [ pkgs.zopfli ];
+          cmakeFlags = (old.cmakeFlags or [ ]) ++ [ "-DZOPFLI=ON" ];
+        });
       # A LaTeX document compiled with SyncTeX by the pinned TeX Live; the
       # recorded source path is this store path, valid wherever tests run.
       synctexFixtureFor =
@@ -442,7 +450,7 @@
               // {
                 packages = [
                   pkgs.lean4
-                  pkgs.qpdf
+                  (qpdfFor pkgs)
                   pkgs.poppler-utils
                   pkgs.mupdf
                   pkgs.tesseract
@@ -618,7 +626,7 @@
               // {
                 packages = [
                   pkgs.lean4
-                  pkgs.qpdf
+                  (qpdfFor pkgs)
                   pkgs.emacs-nox
                   pkgs.git
                   pkgs.texinfo

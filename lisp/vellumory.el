@@ -2367,7 +2367,8 @@ buffer, on leaving the mode and when Emacs ends."
                        ("d" . vellumory-delete-pages) ("m" . vellumory-move-page)
                        ("k" . vellumory-keep-pages) ("a" . vellumory-append-documents)
                        ("I" . vellumory-interleave-documents)
-                       ("c" . vellumory-compress) ("L" . vellumory-linearize) ("T" . vellumory-transform)
+                       ("c" . vellumory-compress) ("C" . vellumory-compress-more)
+                       ("L" . vellumory-linearize) ("T" . vellumory-transform)
                        ("l" . vellumory-set-page-labels) ("A" . vellumory-attach-file)
                        ("D" . vellumory-remove-attachment) ("x" . vellumory-extract-pages)
                        ("s" . vellumory-split) ("t" . vellumory-export-text)
@@ -2496,7 +2497,8 @@ Mouse events inside an area arrive prefixed with its id.")
      ["Delete pages…" vellumory-delete-pages] ["Move page…" vellumory-move-page]
      ["Keep or reorder pages…" vellumory-keep-pages] ["Append documents…" vellumory-append-documents]
      ["Interleave with a document…" vellumory-interleave-documents]
-     ["Compress losslessly" vellumory-compress] ["Linearize" vellumory-linearize]
+     ["Compress losslessly" vellumory-compress] ["Compress further (slow)" vellumory-compress-more]
+     ["Linearize" vellumory-linearize]
      ["Transform (flatten, remove…)…" vellumory-transform]
      ["Set page labels…" vellumory-set-page-labels] ["Attach file…" vellumory-attach-file]
      ["Remove attachment…" vellumory-remove-attachment] ["Recognize text (OCR)…" vellumory-ocr] "--"

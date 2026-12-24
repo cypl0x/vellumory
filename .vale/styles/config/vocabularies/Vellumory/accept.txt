@@ -218,5 +218,4 @@ Alberti's
 Anthropic
 lossy
 Schematron
-Zopfli
-zopfli
+(?i)zopfli

@@ -2465,6 +2465,13 @@ removed attachment leaves nothing behind in the file.
   every zlib-compressed stream recompressed at the strongest level.  The
   history shows the size before and after.  Rewriting the file this way also repairs a damaged structure and
   removes earlier versions left by incremental updates.
+- Key: e C (vellumory-compress-more) :: Compress as ~e c~ does, but smaller
+  and slowly: Zopfli searches for the shortest form of every stream.  A
+  paper of 1 MB became 23% smaller instead of 15%, and took 46 seconds
+  instead of less than one.  The mode line shows it while it runs, and
+  ~M-x vellumory-stop-running~ stops it.  It needs a qpdf built with Zopfli;
+  the one in the Nix build of the worker is, and ~qpdf --zopfli~ says
+  whether another is.
 - Key: e L (vellumory-linearize) :: Linearize the document ("fast web view"),
   so that a browser can show the first page before the whole file has
   arrived.
@@ -3132,6 +3139,7 @@ numbered from 1.
 | =append=            | =files=: documents whose pages are appended                                      |
 | =interleave=        | =files=; optional =group= (pages at a time, 1) and =reverse= (the files' pages from the last) |
 | =compress=          | none                                                                             |
+| =compress-more=     | none                                                                             |
 | =linearize=         | none                                                                             |
 | =labels=            | =specs=: qpdf page-label specifications, such as =["1:r", "5:D"]=                |
 | =remove-labels=     | none                                                                             |

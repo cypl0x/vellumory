@@ -173,6 +173,21 @@ def testEdit : IO Unit := do
     for page in [0:3] do
       ensure ((← Native.render before page.toUInt32 300 0 100) == (← Native.render after page.toUInt32 300 0 100))
         s!"compression changed page {page + 1}"
+    -- Zopfli's is smaller again and as lossless; a qpdf without it says so.
+    let usual := (← IO.FS.readBinFile file).size
+    let _ ← Edit.checkout store file 0
+    let zopfli ← IO.Process.output { cmd := (← Shell.locate Tools.qpdf), args := #["--zopfli"] }
+    if zopfli.exitCode == 0 then
+      let _ ← Edit.apply store file .compressMore
+      let small ← IO.FS.readBinFile file
+      ensure (small.size < usual) s!"Zopfli: {small.size} bytes, usual {usual}"
+      let after ← Native.openDocument small ""
+      for page in [0:3] do
+        ensure ((← Native.render before page.toUInt32 300 0 100) == (← Native.render after page.toUInt32 300 0 100))
+          s!"Zopfli changed page {page + 1}"
+    else
+      let said ← try let _ ← Edit.apply store file .compressMore; pure "" catch e => pure (toString e)
+      ensure ((said.splitOn "zopfli support is not enabled").length == 2) s!"a qpdf without Zopfli: {said}"
     -- Tampered snapshots are detected on restore, not silently written.
     let some hist := ← Edit.loadHistory store (← IO.FS.realPath file) | throw (IO.userError "no history")
     let victim := store.object hist.nodes[0]!.hash

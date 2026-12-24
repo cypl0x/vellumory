@@ -61,6 +61,7 @@
     ("o" "Recognize text (OCR)" vellumory-ocr)]
    ["Bytes"
     ("c" "Compress losslessly" vellumory-compress)
+    ("C" "Compress further (slow)" vellumory-compress-more)
     ("L" "Linearize (fast web view)" vellumory-linearize)
     ("T" "Transform (flatten, remove…)" vellumory-transform)
     ("E" "Encrypt" vellumory-encrypt)

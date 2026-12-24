@@ -3789,6 +3789,16 @@ Compress losslessly: object streams@comma{} and
   every zlib-compressed stream recompressed at the strongest level.  The
   history shows the size before and after.  Rewriting the file this way also repairs a damaged structure and
   removes earlier versions left by incremental updates.
+@item @kbd{e C} (@code{vellumory-compress-more})
+@kindex e C
+@findex vellumory-compress-more
+Compress as @code{e c} does@comma{} but smaller
+  and slowly: Zopfli searches for the shortest form of every stream.  A
+  paper of 1 MB became 23% smaller instead of 15%@comma{} and took 46 seconds
+  instead of less than one.  The mode line shows it while it runs@comma{} and
+  @code{M-x vellumory-stop-running} stops it.  It needs a qpdf built with Zopfli;
+  the one in the Nix build of the worker is@comma{} and @code{qpdf --zopfli} says
+  whether another is.
 @item @kbd{e L} (@code{vellumory-linearize})
 @kindex e L
 @findex vellumory-linearize
@@ -4731,6 +4741,8 @@ numbered from 1.
 @item @samp{interleave}
 @tab @samp{files}; optional @samp{group} (pages at a time@comma{} 1) and @samp{reverse} (the files' pages from the last)
 @item @samp{compress}
+@tab none
+@item @samp{compress-more}
 @tab none
 @item @samp{linearize}
 @tab none

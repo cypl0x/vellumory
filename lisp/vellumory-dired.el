@@ -53,6 +53,7 @@
 
 (defconst vellumory-dired-operations
   '(("Compress losslessly" . (lambda () '((op . "compress"))))
+    ("Compress further (Zopfli, slow)" . (lambda () '((op . "compress-more"))))
     ("Linearize (fast web view)" . (lambda () '((op . "linearize"))))
     ("Recognize text (OCR)" .
      (lambda () `((op . "ocr") (languages . ,(read-string "Tesseract languages: " "eng")) (mode . "skip"))))

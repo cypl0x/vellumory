@@ -13,6 +13,9 @@ where the prebuilt archives are.
   can now be edited, exported and split as well, once it is open.  The
   result is encrypted as the document was, with the same passwords and
   permissions.
+- ~e C~ compresses losslessly further than ~e c~, with Zopfli: a 1 MB paper
+  became 23% smaller instead of 15%, in 46 seconds instead of less than one.
+  It needs a qpdf built with Zopfli, as the Nix build of the worker has.
 - Validation checks rules of your own too.  A policy, a Schematron or XSLT
   file about veraPDF's report (a title is there, the fonts are embedded),
   is checked beside every validation with ~vellumory-validation-policy~, or
