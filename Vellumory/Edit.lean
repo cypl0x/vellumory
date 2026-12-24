@@ -316,6 +316,10 @@ def Operation.validate (count : Nat) : Operation → Except String Unit
       throw "modify is all, annotate, form, assembly or none"
   | _ => pure ()
 
+/-- A file name where a tool expects one by position: a relative name that
+    begins with a hyphen would be read as an option. -/
+def pathArg (file : String) : String := if file.startsWith "-" then "./" ++ file else file
+
 /-- An attachment's MIME type from its extension (PDF/A-3 and -4 require one). -/
 def mimeType (file : String) : String :=
   match ((FilePath.mk file).extension.getD "").toLower with
@@ -359,7 +363,7 @@ def Operation.qpdfArgs (op : Operation) (input output : String) (pdfa : Option N
   -- The update (written by Metadata.dissociate) comes first: qpdf applies it on reading.
   -- PDF/UA-2 requires a description of every embedded file (ISO 14289-2 8.14.1).
   | .attach file key description _ => #[input, s!"--update-from-json={output}.update.json", output,
-      "--add-attachment", file, s!"--key={key}",
+      "--add-attachment", pathArg file, s!"--key={key}",
       s!"--description={if description.isEmpty then (FilePath.mk file).fileName.getD file else description}",
       s!"--mimetype={mimeType file}", "--replace", "--"] ++ deterministic
   | .detach key => #[input, s!"--update-from-json={output}.update.json", output, s!"--remove-attachment={key}",
@@ -533,10 +537,16 @@ def nonce : IO String := return s!"{← IO.Process.getPID}-{← IO.rand 0 0x7fff
 def atomicWrite (path : FilePath) (bytes : ByteArray) : IO Unit := do
   let temporary := FilePath.mk s!"{path}.vellumory-{← nonce}"
   try
+    -- Private before it holds anything: under the umask's mode the contents
+    -- of a document only its owner may read would be readable by others
+    -- until the mode is set.
+    IO.FS.writeBinFile temporary ByteArray.empty
+    Native.setFileMode temporary.toString 0o600
     IO.FS.writeBinFile temporary bytes
     if ← path.pathExists then
       -- Keep the original permissions, not the umask default.
       Native.setFileMode temporary.toString (← Native.fileMode path.toString)
+    -- A new file stays its owner's: such are only the store's own.
     IO.FS.rename temporary path
   finally
     if ← temporary.pathExists then IO.FS.removeFile temporary

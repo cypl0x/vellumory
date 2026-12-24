@@ -83,6 +83,10 @@ def testEdit : IO Unit := do
     let selected ← Edit.apply store file (.select #[3, 1])
     ensure (headOf selected == 2 && (← pages file) == 2) "select recorded"
     ensure ((← Native.fileMode file.toString) == 0o640) "atomic replacement keeps permissions"
+    ensure ((← Native.fileMode (store.historyFile (← Edit.historyKey file)).toString) == 0o600)
+      "the store's own files are their owner's"
+    ensure (Edit.pathArg "-n.pdf" == "./-n.pdf" && Edit.pathArg "n.pdf" == "n.pdf" && Edit.pathArg "/a/-n.pdf" == "/a/-n.pdf")
+      "a relative name beginning with a hyphen is no option"
     -- Undo and redo move between exact stored states.
     let edited ← IO.FS.readBinFile file
     let _ ← Edit.undo store file

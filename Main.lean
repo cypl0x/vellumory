@@ -326,8 +326,8 @@ def batchValidateCmd : Cmd := `[Cli|
 
 def runExtract (p : Parsed) : IO UInt32 := jsonCommand do
   let output := p.positionalArg! "output" |>.as! String
-  Edit.runQpdf #[(fileArg p).toString, "--pages", "--file=.", s!"--range={p.positionalArg! "pages" |>.as! String}", "--",
-    output, "--deterministic-id", "--newline-before-endstream"]
+  Edit.runQpdf #[Edit.pathArg (fileArg p).toString, "--pages", "--file=.", s!"--range={p.positionalArg! "pages" |>.as! String}", "--",
+    Edit.pathArg output, "--deterministic-id", "--newline-before-endstream"]
   return .mkObj [("output", .str output)]
 def extractCmd : Cmd := `[Cli|
   extract VIA runExtract; "Write selected pages to a new document, keeping outlines and tags."
@@ -356,7 +356,7 @@ def runMerge (p : Parsed) : IO UInt32 := jsonCommand do
   let inputs := p.variableArgsAs! String
   if inputs.isEmpty then throw <| IO.userError "no input documents"
   -- --file=: a name such as 2-3 given positionally would be a page range.
-  Edit.runQpdf (#[inputs[0]!, "--pages", "--file=."] ++ (inputs.extract 1 inputs.size).map ("--file=" ++ ·) ++ #["--", output, "--deterministic-id", "--newline-before-endstream"])
+  Edit.runQpdf (#[Edit.pathArg inputs[0]!, "--pages", "--file=."] ++ (inputs.extract 1 inputs.size).map ("--file=" ++ ·) ++ #["--", Edit.pathArg output, "--deterministic-id", "--newline-before-endstream"])
   return .mkObj [("output", .str output), ("inputs", toJson inputs)]
 def mergeCmd : Cmd := `[Cli|
   merge VIA runMerge; "Concatenate documents; document-level data comes from the first."
