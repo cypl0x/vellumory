@@ -2791,6 +2791,11 @@ Locations are stored in org-noter's own form, so notes made with other
 org-noter back-ends keep working.  With evil, org-noter's ~i~, ~C-i~ and ~q~
 take precedence over the reader's keys during a session.
 
+A session also runs on what Vellumory reads through a conversion: DjVu,
+DVI and office documents (see [[*Other formats]]).  The notes name that file,
+not its conversion, and the first session on a file waits until it is
+converted.  pdf-tools is not needed for any of this.
+
 * Batch work in Dired
 :PROPERTIES:
 :DESCRIPTION: Validate, edit, summarize and merge many documents.

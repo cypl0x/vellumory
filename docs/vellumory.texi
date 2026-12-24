@@ -4287,6 +4287,11 @@ Locations are stored in org-noter's own form@comma{} so notes made with other
 org-noter back-ends keep working.  With evil@comma{} org-noter's @code{i}@comma{} @code{C-i} and @code{q}
 take precedence over the reader's keys during a session.
 
+A session also runs on what Vellumory reads through a conversion: DjVu@comma{}
+DVI and office documents (see @ref{Other formats}).  The notes name that file@comma{}
+not its conversion@comma{} and the first session on a file waits until it is
+converted.  pdf-tools is not needed for any of this.
+
 @node Batch work in Dired
 @chapter Batch work in Dired
 

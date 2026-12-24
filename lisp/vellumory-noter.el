@@ -56,6 +56,7 @@ valid."
   `(let ((session org-noter--session))
      (when (org-noter--valid-session session) ,@body)))
 
+(declare-function vellumory--document-file "vellumory" ())
 (defvar vellumory--current-page)
 (defvar vellumory--pages)
 (defvar vellumory--selection)
@@ -145,8 +146,10 @@ Only for MODE `vellumory-mode'."
 
 (defun vellumory-noter--buffer-file-name (&optional mode)
   "Return the reader's document file.
-Only when MODE, or else the major mode, is `vellumory-mode'."
-  (when (eq (or mode major-mode) 'vellumory-mode) vellumory--source-file))
+Only when MODE, or else the major mode, is `vellumory-mode'.  For a
+conversion that is the original: notes name the DjVu file, not its
+conversion in the cache."
+  (when (eq (or mode major-mode) 'vellumory-mode) (vellumory--document-file)))
 
 (defun vellumory-noter--set-up (mode)
   "Make the notes follow page changes in the reader and return t.
@@ -206,6 +209,16 @@ Only for MODE `vellumory-mode'; return t."
          (setq ast (org-noter--parse-root))
          (org-noter--narrow-to-root ast))
        t))))
+
+(defvar vellumory-convert-wait)
+
+(defun vellumory-noter--wait-for-conversion (start &rest arguments)
+  "Call START, `org-noter', with ARGUMENTS, waiting for a conversion.
+A session starts from the buffer it finds right after visiting the
+file: a DjVu or DVI file not yet converted would be no document there."
+  (let ((vellumory-convert-wait 120)) (apply start arguments)))
+
+(advice-add 'org-noter :around #'vellumory-noter--wait-for-conversion)
 
 (add-to-list 'org-noter-supported-modes 'vellumory-mode)
 (add-hook 'org-noter-get-buffer-file-name-hook #'vellumory-noter--buffer-file-name)

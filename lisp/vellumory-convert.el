@@ -158,6 +158,12 @@ flows it into pages, as it does an e-book, leaving pictures out."
                                   (when (buffer-live-p buffer)
                                     (if failure (message "Vellumory: %s" failure) (show)))))))))))
 
+(defvar vellumory-convert-wait nil
+  "Seconds `vellumory-converted-mode' waits for a first conversion, or nil.
+Nil, the default, shows the document when it is converted and returns at
+once.  Bound to a number by callers that look at the buffer right after
+visiting the file and must find a document there, as `org-noter' does.")
+
 ;;;###autoload
 (defun vellumory-converted-mode ()
   "Read this file (DVI, PostScript, DjVu, an office document) converted to PDF.
@@ -186,13 +192,20 @@ Without one, MuPDF reads `vellumory-native-office-extensions' itself."
                                                           (file-name-nondirectory file) (cadr entry))
                                                   'face 'shadow)))
       (setq buffer-read-only t)
-      (vellumory--convert file entry target
-                          (lambda (failure)
-                            (when (buffer-live-p buffer)
-                              (with-current-buffer buffer
-                                (if (not failure) (vellumory--show-converted target file)
-                                  (remove-overlays (point-min) (point-max) 'vellumory-converting t)
-                                  (message "Vellumory: %s" failure))))))))))
+      (let ((pending t))
+        (vellumory--convert file entry target
+                            (lambda (failure)
+                              (setq pending nil)
+                              (when (buffer-live-p buffer)
+                                (with-current-buffer buffer
+                                  (if (not failure) (vellumory--show-converted target file)
+                                    (remove-overlays (point-min) (point-max) 'vellumory-converting t)
+                                    (message "Vellumory: %s" failure))))))
+        ;; A caller that needs the document now: see `vellumory-convert-wait'.
+        (when vellumory-convert-wait
+          (message "Converting %s with %s…" (file-name-nondirectory file) (cadr entry))
+          (with-timeout (vellumory-convert-wait)
+            (while pending (accept-process-output nil 0.05)))))))))
 
 ;;;###autoload
 (defun vellumory--open-document (file &optional no-select)
