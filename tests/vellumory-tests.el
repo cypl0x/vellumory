@@ -3284,6 +3284,54 @@ rendered once into the content-addressed cache, then found there."
             (should (equal (alist-get 'remove operation) []))))
       (kill-buffer source))))
 
+(ert-deftest vellumory-reflow-shows-held-pages-again-and-renders-each-once ()
+  "Reading on renders only the pages that arrive; a jump back to a page
+still held shows it, though no reply comes for it."
+  (require 'vellumory-reflow)
+  (let ((source (generate-new-buffer " *vellumory-test-reflow-source*"))
+        (renders 0) queue buffer)
+    (cl-letf (((symbol-function 'vellumory--rpc)
+               (lambda (_method params callback &rest _)
+                 (setq queue (append queue (list (list (alist-get 'page params) (current-buffer) callback))))))
+              ((symbol-function 'vellumory--page-description) (lambda (page) (number-to-string (1+ page)))))
+      (let ((answer
+             (lambda ()
+               (while queue
+                 (pcase-let ((`(,page ,asker ,callback) (pop queue)))
+                   (with-current-buffer asker
+                     (funcall callback
+                              `((result . ,(format "<vellumory-page size=\"10\"><p y=\"0.1\">%s</p></vellumory-page>"
+                                                   (mapconcat (lambda (_) (format "page %d words" page))
+                                                              (number-sequence 1 160) " "))))))))))
+            (count (lambda (&rest _) (cl-incf renders))))
+        (advice-add 'vellumory-reflow--render :before count)
+        (unwind-protect
+            (save-window-excursion
+              (with-current-buffer source
+                (setq vellumory--pages (make-vector 40 '((width . 612) (height . 792)))))
+              (setq buffer (vellumory-reflow--buffer-for source))
+              (set-window-buffer (selected-window) buffer)
+              (with-current-buffer buffer
+                (setq vellumory-reflow--width 70 vellumory-reflow--target (cons 0 0.0))
+                (vellumory-reflow--fetch '(0 1 2))
+                (funcall answer)
+                (dotimes (page 16)
+                  (when-let* ((bounds (vellumory-reflow--page-bounds page)))
+                    (set-window-start (selected-window) (car bounds))
+                    (vellumory-reflow--want)
+                    (let ((before renders))
+                      (funcall answer)
+                      ;; Two pages are asked for at a time.
+                      (should (<= (- renders before) 2)))))
+                (should (> vellumory-reflow--first 0))
+                (vellumory-reflow-goto-page 1)
+                (funcall answer)
+                (should (eql vellumory-reflow--first 0))
+                (should (> (buffer-size) 1000))))
+          (advice-remove 'vellumory-reflow--render count)
+          (when (buffer-live-p buffer) (kill-buffer buffer))
+          (kill-buffer source))))))
+
 (ert-deftest vellumory-edit-explains-an-old-worker ()
   "An operation the worker does not know is said as a too old worker."
   (should (string-match-p "older than the Lisp.*vellumory-download-worker"

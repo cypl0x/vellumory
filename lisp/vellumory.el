@@ -364,8 +364,18 @@ EVENT."
       (with-current-buffer buffer
         (when (eq process vellumory--process)
           (when vellumory--inflight (clrhash vellumory--inflight))
-          (setq vellumory--search-job nil
-                vellumory--status (concat "Worker stopped: " (string-trim event)))
+          ;; What was asked and will never be answered is asked again by
+          ;; the next worker: a search in flight, and the pages whose text,
+          ;; links, annotations or form fields were on their way.
+          (setq vellumory--search-job nil vellumory--search-busy nil)
+          (dolist (table (list (cdr-safe (bound-and-true-p vellumory--chars))
+                               (cdr-safe (bound-and-true-p vellumory--annotations))
+                               (bound-and-true-p vellumory--links)))
+            (when (hash-table-p table)
+              (maphash (lambda (page known) (when (eq known 'pending) (remhash page table))) table)))
+          (when (eq (cdr-safe (bound-and-true-p vellumory--form-fields)) 'pending)
+            (setq vellumory--form-fields nil))
+          (setq vellumory--status (concat "Worker stopped: " (string-trim event)))
           (force-mode-line-update))))))
 
 (defun vellumory--start ()

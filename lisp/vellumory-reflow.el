@@ -324,6 +324,22 @@ render pages, figures and running text.")
       (set-window-start window start t)
       (set-window-point window point))))
 
+(defun vellumory-reflow--read-page ()
+  "The page being read: the one at the top of a window on this buffer.
+Without a window, or before anything is shown, the target's page."
+  (or (when-let* ((window (get-buffer-window nil t))
+                  ((< (window-start window) (point-max))))
+        (get-text-property (window-start window) 'vellumory-page))
+      (car vellumory-reflow--target)
+      vellumory-reflow--first))
+
+(defun vellumory-reflow--addable (page)
+  "Non-nil when PAGE is held and near enough to the page read to be shown.
+A page further away is one `vellumory-reflow--trim' would take out again."
+  (and (gethash page vellumory-reflow--html)
+       (when-let* ((read (vellumory-reflow--read-page)))
+         (<= (abs (- page read)) (/ vellumory-reflow--keep 2)))))
+
 (defun vellumory-reflow--grow ()
   "Put pages that arrived next to those shown into the buffer.
 Then show the target, and ask for more as the windows need them."
@@ -335,10 +351,10 @@ Then show the target, and ask for more as the windows need them."
         (insert (vellumory-reflow--render page))
         (setq vellumory-reflow--first page vellumory-reflow--last page)))
     (when vellumory-reflow--first
-      (while (gethash (1+ vellumory-reflow--last) vellumory-reflow--html)
+      (while (vellumory-reflow--addable (1+ vellumory-reflow--last))
         (let ((page (cl-incf vellumory-reflow--last)))
           (save-excursion (goto-char (point-max)) (insert (vellumory-reflow--render page)))))
-      (while (and (> vellumory-reflow--first 0) (gethash (1- vellumory-reflow--first) vellumory-reflow--html))
+      (while (and (> vellumory-reflow--first 0) (vellumory-reflow--addable (1- vellumory-reflow--first)))
         (let ((page (cl-decf vellumory-reflow--first)))
           (vellumory-reflow--keeping-place
            (lambda () (save-excursion (goto-char (point-min)) (insert (vellumory-reflow--render page)))))))))
@@ -380,7 +396,13 @@ Also drop pages far from the one read."
             (when (< (- start (point-min)) 3000) (setq more-before t)))))
       (when more-after (vellumory-reflow--fetch (list (1+ vellumory-reflow--last) (+ 2 vellumory-reflow--last))))
       (when more-before (vellumory-reflow--fetch (list (1- vellumory-reflow--first))))
-      (vellumory-reflow--trim))))
+      (vellumory-reflow--trim)
+      ;; A page wanted that is still held (it was shown before and taken
+      ;; out) brings no reply to put it back: put it back now.
+      (when (or (and more-after (vellumory-reflow--addable (1+ vellumory-reflow--last)))
+                (and more-before (> vellumory-reflow--first 0)
+                     (vellumory-reflow--addable (1- vellumory-reflow--first))))
+        (vellumory-reflow--grow)))))
 
 (defun vellumory-reflow--trim ()
   "Keep the buffer to `vellumory-reflow--keep' pages around the one read."
@@ -588,7 +610,9 @@ for being narrow, to give it back to the pages when it widens."
             (erase-buffer)
             (insert (propertize "Reflowing…" 'face 'shadow)))
           (setq vellumory-reflow--first nil vellumory-reflow--last nil)
-          (vellumory-reflow--fetch (number-sequence page (+ page 2))))))))
+          (vellumory-reflow--fetch (number-sequence page (+ page 2)))
+          ;; Held already: no reply will come to show it.
+          (when (gethash page vellumory-reflow--html) (vellumory-reflow--grow)))))))
 
 (defun vellumory-reflow-quit ()
   "Show the document's pages in this window, at the place read here."
@@ -616,7 +640,9 @@ for being narrow, to give it back to the pages when it widens."
         (vellumory-reflow--show-target)
       (let ((inhibit-read-only t)) (erase-buffer))
       (setq vellumory-reflow--first nil vellumory-reflow--last nil)
-      (vellumory-reflow--fetch (number-sequence page (+ page 2))))))
+      (vellumory-reflow--fetch (number-sequence page (+ page 2)))
+      ;; Held already: no reply will come to show it.
+      (when (gethash page vellumory-reflow--html) (vellumory-reflow--grow)))))
 
 (defun vellumory-reflow-next-page (count)
   "Read from the start of the next page, or the COUNTth."
