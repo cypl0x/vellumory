@@ -776,6 +776,21 @@ runs each, with byte-compiled Lisp:
 | Vellumory | 116–180 ms         | 900–1210 ms   | 25–41 ms      | 4.8–5.1 ms         | 301–318 MiB |
 | Evince    | 211–244 ms         | 1074–1091 ms  | 38–44 ms      | 3.4–4.7 ms         | 324–325 MiB |
 
+Against the other Emacs viewers memory was measured once (2026-12-24, two
+runs, Emacs 31 on X, the same 14-page paper, all of a viewer's processes
+after the steps), so take it as a first figure: Vellumory 164–171 MiB,
+DocView 147 MiB, emacs-reader 303–308 MiB, pdf-tools 692–726 MiB (730 MiB
+with its roll mode).  Where pdf-tools holds that was then looked at in a
+separate run: its server, =epdfinfo=, held 40 MiB; the rest is in Emacs,
+whose image cache had grown to 391 MiB after every page was shown (675 MiB
+in roll mode) and fell to 7 MiB on =clear-image-cache=, Emacs with it from
+654 to 270 MiB.  pdf-tools hands Emacs each page as a whole image, here at
+twice the window's width (=pdf-view-use-scaling=), and Emacs keeps a decoded
+image for up to =image-cache-eviction-delay= (300 seconds) after it was
+last shown, sooner when the cache holds many images.  So what it holds
+grows with the pages seen in those minutes, and is given back later.  A
+long document was not measured.
+
 The method and the reasons, from each reader's source, are in
 [[file:docs/reader-validation.org][docs/reader-validation.org]].
 
