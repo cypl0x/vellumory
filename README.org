@@ -1,5 +1,7 @@
 #+title: Vellumory
 
+[[https://github.com/cypl0x/vellumory/releases/latest][https://img.shields.io/github/v/release/cypl0x/vellumory.svg]] [[https://github.com/cypl0x/vellumory/actions/workflows/ci.yml][https://github.com/cypl0x/vellumory/actions/workflows/ci.yml/badge.svg]] [[#licensing][https://img.shields.io/badge/license-GPL--3.0--or--later%20and%20AGPL--3.0--or--later-blue.svg]]
+
 A PDF reader for GNU Emacs.  Pages scroll as one continuous, sharp column
 in an ordinary buffer, rendered by MuPDF on threads outside Emacs' main
 thread, in plain Emacs, with evil, or as a Doom Emacs module.  It also checks
@@ -36,12 +38,32 @@ previews, an edit and its history, reading mode./
   Emacs holds less memory than Evince (see [[#benchmarks][Benchmarks]]).
 
 It is young: version 0.1.4, used by its author on Linux, and tested there
-and, by CI, on macOS.  [[#known-limitations][Known limitations]] says what it does not do yet.
+and, by CI, on macOS.  It was written with substantial assistance from an
+AI model ([[#credits][Credits]] says how).  [[#known-limitations][Known limitations]] says what it does
+not do yet, and [[#where-others-are-better][Where others are better]] where the other Emacs readers
+are ahead.  Reports are very welcome, from a Mac most of all: no person
+has used it there yet.
 
 * Try it
 :PROPERTIES:
 :CUSTOM_ID: try-it
 :END:
+In Emacs 30 or newer, with nothing to compile:
+
+#+begin_src emacs-lisp
+(use-package vellumory
+  :vc (:url "https://github.com/cypl0x/vellumory" :lisp-dir "lisp" :rev :newest)
+  :defer t
+  :init (vellumory-install))
+#+end_src
+
+Then open a PDF.  Vellumory asks once whether to download its worker
+program, the part that renders, from this repository's release; it checks
+the download against its SHA-256 sum and shows the document.  There are
+prebuilt workers for Linux (x86_64 and aarch64) and for Apple silicon;
+elsewhere the worker is built from source.  =?= in a document (=g?= with
+evil) opens a menu of every command.
+
 With Nix (flakes enabled), without installing anything:
 
 #+begin_src sh
@@ -50,16 +72,11 @@ emacs -Q -L result/share/emacs/site-lisp/vellumory -l vellumory-autoloads \
       --eval '(vellumory-install)' some.pdf
 #+end_src
 
-Without Nix, a prebuilt archive from the [[https://github.com/cypl0x/vellumory/releases][releases]] (x86_64 Linux, Apple
-silicon) works the same way: unpack it, and give =emacs -Q= its
-=share/emacs/site-lisp/vellumory= ([[#the-worker-program][The worker program]]).  With the Lisp installed
-by your package manager, the first document you open offers to download
-the worker.
-
-The build runs the test suites, so the first one takes a while.  For Doom
-Emacs, plain Emacs with straight.el, Elpaca or package-vc, and without
-Nix, see [[#installation][Installation]].  =?= in a document (=g?= with evil)
-opens a menu of every command.
+That build runs the test suites, so the first one takes a while.  A
+prebuilt archive from the [[https://github.com/cypl0x/vellumory/releases][releases]] works the same way without Nix:
+unpack it and give =emacs -Q= its =share/emacs/site-lisp/vellumory=
+([[#the-worker-program][The worker program]]).  For Doom Emacs, straight.el, Elpaca, Spacemacs and
+Emacs 29, see [[#installation][Installation]].
 
 * Contents :TOC_2_gh:
 - [[#try-it][Try it]]
@@ -162,8 +179,9 @@ The full list is under [[#known-limitations][Known limitations]].
 :CUSTOM_ID: status
 :END:
 Version 0.1.4 is its fifth release; 0.1.0 and 0.1.1 came out on
-2026-10-30, 0.1.2 on 2026-11-03, 0.1.3 on 2026-12-23.  It runs in its author's Doom Emacs on
-Emacs 32 (development, pgtk), and it is tested by a native Lean suite,
+2026-10-30, 0.1.2 on 2026-11-03, 0.1.3 on 2026-12-23 and 0.1.4 on
+2026-12-24.  It runs in its author's Doom Emacs on Emacs 32 (development,
+pgtk), and it is tested by a native Lean suite,
 headless ERT suites on Emacs 31.1 and 32, a GUI suite run on X11, on
 native Wayland and inside Doom, and 23 Lean theorems (render scheduler,
 edit history, page geometry, argument passing, navigation, comparison)
@@ -375,8 +393,9 @@ pages on, previewed over the page./
 :END:
 All edits are under =e=: rotate (=e r=, =e R=), delete (=e d=), move
 (=e m=), keep or reorder pages (=e k=, e.g. =3,1-2=), append documents
-(=e a=) or interleave them (=e I=, for two-pass duplex scans), page labels (=e l=), metadata (=e i=), attachments (=e A=, =e D=),
-stamps and watermarks (=e w=), OCR with ocrmypdf (=e o=), lossless
+(=e a=) or interleave them (=e I=, for the two passes of a duplex scan),
+page labels (=e l=), metadata (=e i=), attachments (=e A=, =e D=), stamps
+and watermarks (=e w=), OCR with ocrmypdf (=e o=), lossless
 compression (=e c=), linearization (=e L=), AES-256 encryption (=e E=) and
 its removal (=e P=), and qpdf's transformations of a whole document
 (=e T=): flatten annotations, form fields or page rotation into the pages,
@@ -501,8 +520,8 @@ documentation too.
 Versions checked: DocView of Emacs 31.1; pdf-tools 20260102.1101;
 emacs-reader at revision 4fca3aa (Codeberg; since 0.4.0 of 2026-11-04 it is
 called EMuReader, and what is said and measured here is of that earlier
-revision unless a date says otherwise); EAF PDF viewer
-of 2025-07-26 (nixpkgs); Vellumory 0.1.0.
+revision unless a date says otherwise); EAF PDF viewer of 2025-07-26
+(nixpkgs); Vellumory 0.1.4.
 
 |                        | Vellumory                                                | DocView                                    | pdf-tools                                     | emacs-reader                              | EAF PDF viewer                   |
 |------------------------+----------------------------------------------------------+--------------------------------------------+-----------------------------------------------+-------------------------------------------+----------------------------------|
@@ -522,7 +541,7 @@ of 2025-07-26 (nixpkgs); Vellumory 0.1.0.
 | SyncTeX                | yes                                                      | no                                         | yes                                           | no                                        | yes                              |
 | org-noter              | yes                                                      | yes                                        | yes                                           | no                                        | no                               |
 | evil keys              | built in                                                 | evil-collection                            | evil-collection                               | evil-collection                           | its own single keys              |
-| Platforms              | Linux (tested)                                           | any Emacs with PNG and a converter         | Linux; macOS and Windows "as is"              | Linux, macOS, Windows                     | ?                                |
+| Platforms              | Linux (tested); macOS in CI only                         | any Emacs with PNG and a converter         | Linux; macOS and Windows "as is"              | Linux, macOS, Windows                     | ?                                |
 
 Vellumory also inspects, validates and edits documents (see [[#features][Features]]);
 the matrix leaves those out.
@@ -565,10 +584,11 @@ What pdf-tools still does that Vellumory does not is in the next section.
   written for it, and org-noter supports it.  On a short document its roll
   mode opened as fast as Vellumory (71–86 ms against 77–90 ms).
 - *emacs-reader*, now *EMuReader*, is one dynamic module, no separate
-  process, written by hand: its project accepts no generated content.  It is on
-  GNU ELPA (=emureader=, since 2026-11-04; =M-x package-install=), runs on
-  GNU/Linux, macOS, Windows and OpenBSD, and its authors have asked on emacs-devel whether it could be
-  part of Emacs beside DocView (as of 2026-12-24).
+  process, written by hand: its project accepts no generated content.  It
+  is on GNU ELPA (=emureader=, since 2026-11-04; =M-x package-install=),
+  runs on GNU/Linux, macOS, Windows and OpenBSD, and its authors have asked
+  on emacs-devel whether it could be part of Emacs beside DocView (as of
+  2026-12-24).
 - *EAF's PDF viewer* draws in Qt, outside Emacs' display engine.  Where the
   pgtk build of Emacs ran on X11 and added about 8 ms to every Emacs
   viewer's step, EAF's median step (9.0–10.0 ms) was lower than
@@ -800,10 +820,11 @@ The method and the reasons, from each reader's source, are in
   29.4 and 30.2, and CI is set up for 29.4, 30.2, 31.1 and the snapshot.
   Exporting Org to accessible PDF needs Org 9.7 (Emacs 30's, or from GNU
   ELPA).
-- Linux.  The Nix flake builds for =x86_64-linux= and =aarch64-linux=;
-  tests and measurements were made on x86_64.
-- The worker program (next section): prebuilt for x86_64 Linux and Apple
-  silicon, or built from source.
+- Linux, or macOS on Apple silicon.  Tests and measurements were made on
+  x86_64 Linux; on macOS it has run in CI only.  The Nix flake builds for
+  =x86_64-linux=, =aarch64-linux= and =aarch64-darwin=.
+- The worker program (next section): prebuilt for Linux (x86_64, aarch64)
+  and Apple silicon, or built from source.
 
 Optional programs, each enabling only what its row says:
 
@@ -826,14 +847,17 @@ ocrmypdf into the worker; other builds look for them on =PATH=.
 :END:
 Two parts are installed: the Emacs Lisp package and the worker it talks
 to.  The Nix flake builds both and is the tested way.  The other recipes
-below install the Lisp from GitHub.  On Linux (x86_64, aarch64) and Apple silicon,
-Vellumory then offers to download the prebuilt worker of its version the
-first time you open a document; elsewhere you build the worker and point
-=vellumory-program= at it.  Keep the Lisp and the worker at the same
-revision: =M-x vellumory-doctor= says when their protocol versions differ.
+below install the Lisp from GitHub.  On Linux (x86_64, aarch64) and Apple
+silicon, Vellumory then offers to download the prebuilt worker of its
+version the first time you open a document; elsewhere you build the worker
+and point =vellumory-program= at it.  Keep the Lisp and the worker at the
+same revision: =M-x vellumory-doctor= says when their protocol versions
+differ.
 
-Recipes marked /untested/ follow each package manager's documented format
-but have not been run by the author.  Reports are welcome.
+The package-vc, use-package and straight.el recipes were tried in an empty
+home directory with Emacs 31.1 on Linux (2026-12-24), the worker download
+included.  Recipes marked /untested/ follow their package manager's
+documented format but have not been run.  Reports are welcome.
 
 ** The worker program
 :PROPERTIES:
@@ -894,9 +918,12 @@ worker is found, it offers the one of its version for this system
 (=vellumory-worker-auto-download=, =M-x vellumory-download-worker=),
 checks its SHA-256 sum and unpacks it under =~/.local/share/vellumory/workers=.
 With the Lisp installed another way and an archive unpacked by hand, set
-=vellumory-program= to its =bin/vellumory=.  On Linux the worker runs through the loader it
-was built with, so it needs none of the system's libraries; it was tried in
-Ubuntu 22.04, Debian 12, Fedora 41 and Alpine 3.21.  The macOS archive is
+=vellumory-program= to its =bin/vellumory=.  On Linux the worker runs
+through the loader it was built with, so it needs none of the system's
+libraries; the x86_64 one was tried in Ubuntu 22.04, Debian 12, Fedora 41
+and Alpine 3.21, the aarch64 one on the CI runner only.  The macOS archive
+is built when a macOS runner can be had, so it can follow a release by
+hours or days; until then Vellumory says that the release has none yet.  It is
 not notarized by Apple: after a download by a browser,
 =xattr -dr com.apple.quarantine= on the unpacked directory lets it run.
 Edits, validation and OCR use the qpdf, veraPDF and ocrmypdf found on
@@ -912,7 +939,7 @@ offers the prebuilt one of its version (=d= downloads it, =n= leaves it)./
 :PROPERTIES:
 :CUSTOM_ID: nix-flake
 :END:
-Outputs for =x86_64-linux= and =aarch64-linux=:
+Outputs for =x86_64-linux=, =aarch64-linux= and =aarch64-darwin=:
 
 | Output                                  | What it is                                                                             |
 |-----------------------------------------+----------------------------------------------------------------------------------------|
@@ -967,8 +994,9 @@ The repository has a Doom module, =:tools vellumory=, in
 two.
 
 1. Clone the repository (here in =~/src/vellumory=), for the module.  The
-   worker: on Linux (x86_64, aarch64) and Apple silicon, Vellumory downloads it when
-   you first open a document; elsewhere build it as above.
+   worker: on Linux (x86_64, aarch64) and Apple silicon, Vellumory
+   downloads it when you first open a document; elsewhere build it as
+   above.
 2. Link the module into your private modules (=$DOOMDIR=, usually
    =~/.config/doom=):
    #+begin_src sh
@@ -998,12 +1026,10 @@ updates it.  The worker is a separate program and neither of them touches
 it: a downloaded one belongs to a release, and Vellumory offers the next
 release's when the Lisp reaches it; one you built you build again.
 
-Without the module, a =package!= line with the recipe
-=(:host github :repo "cypl0x/vellumory" :files ("lisp/*.el"))= and
-=(require 'vellumory-autoloads) (vellumory-install)= in =config.el= give
-you the reader.  The module adds what is Doom's: the evil keys, the
+The module is optional.  It adds what is Doom's: the evil keys, the
 =SPC m= keys with their descriptions, popup rules, =ESC=, the modeline
-segment and the =doom doctor= checks.
+segment and the =doom doctor= checks.  The end of this section shows the
+reader without it.
 
 With [[https://github.com/marienz/nix-doom-emacs-unstraightened][nix-doom-emacs-unstraightened]], the module leaves the package to Nix:
 add the flake's =lisp= output to =extraPackages= and the =default= output
@@ -1029,16 +1055,21 @@ evil=), doom-modeline (=:ui modeline=), AUCTeX (=:lang latex=) and Org.
 - Localleader (=SPC m=) keys with which-key descriptions: =o= contents,
   =t= previews, =s= find, =i= details, =v= validate, =d= PDF syntax, the
   equals sign to compare versions, =c= page colours, =?= all commands,
-  =!= the doctor, and the prefixes =e= (edit), =a= (annotate), =x= (export).  In Dired, =SPC m v=
-  acts on marked documents.
+  =!= the doctor, and the prefixes =e= (edit), =a= (annotate), =x=
+  (export).  In Dired, =SPC m v= acts on marked documents.
 - With =:lang latex=, Vellumory as AUCTeX's viewer, so =SPC m v= in a TeX
   buffer shows the line at point.
 
-Without the module, =package!= in =packages.el= as above and, in
-=config.el=:
+Without the module, in =packages.el=:
 
 #+begin_src emacs-lisp
-(setq vellumory-program (expand-file-name "~/src/vellumory/result/bin/vellumory"))
+(package! vellumory
+  :recipe (:host github :repo "cypl0x/vellumory" :files ("lisp/*.el")))
+#+end_src
+
+and in =config.el=:
+
+#+begin_src emacs-lisp
 (vellumory-install)
 (after! evil (require 'vellumory-evil) (vellumory-evil-setup))
 #+end_src
@@ -1060,7 +1091,6 @@ dotspacemacs-additional-packages
 and in =dotspacemacs/user-config=:
 
 #+begin_src emacs-lisp
-(setq vellumory-program (expand-file-name "~/src/vellumory/result/bin/vellumory"))
 (vellumory-install)
 (with-eval-after-load 'evil (require 'vellumory-evil) (vellumory-evil-setup))
 #+end_src
@@ -1069,13 +1099,10 @@ and in =dotspacemacs/user-config=:
 :PROPERTIES:
 :CUSTOM_ID: straightel
 :END:
-Untested:
-
 #+begin_src emacs-lisp
 (straight-use-package
  '(vellumory :type git :host github :repo "cypl0x/vellumory"
              :files ("lisp/*.el")))
-(setq vellumory-program (expand-file-name "~/src/vellumory/result/bin/vellumory"))
 (vellumory-install)
 #+end_src
 
@@ -1089,17 +1116,15 @@ Untested:
 (use-package vellumory
   :ensure (:host github :repo "cypl0x/vellumory" :files ("lisp/*.el"))
   :defer t
-  :init
-  (setq vellumory-program (expand-file-name "~/src/vellumory/result/bin/vellumory"))
-  (vellumory-install))
+  :init (vellumory-install))
 #+end_src
 
 ** package-vc and use-package
 :PROPERTIES:
 :CUSTOM_ID: package-vc-and-use-package
 :END:
-Emacs 29 and later (untested); =:doc= also builds and installs the Info
-manual:
+Emacs 29 and later; =:doc= also builds and installs the Info manual
+(=makeinfo= is needed for that):
 
 #+begin_src emacs-lisp
 (package-vc-install
@@ -1109,19 +1134,25 @@ manual:
 (vellumory-install)
 #+end_src
 
-With use-package's =:vc= keyword, Emacs 30 and later (untested):
+With use-package's =:vc= keyword, Emacs 30 and later.  It does not take
+=:doc=, so this way the Info manual is not built:
 
 #+begin_src emacs-lisp
 (use-package vellumory
-  :vc (:url "https://github.com/cypl0x/vellumory"
-       :lisp-dir "lisp" :doc "docs/vellumory.texi" :rev :newest)
+  :vc (:url "https://github.com/cypl0x/vellumory" :lisp-dir "lisp" :rev :newest)
   :defer t
   :init (vellumory-install))
 #+end_src
 
 package-vc keeps the whole repository, so a worker built inside that
-checkout in the development shell is found without further settings;
-otherwise set =vellumory-program=.
+checkout in the development shell is found without further settings.
+
+With every recipe here, a worker you built yourself is named by
+=vellumory-program=; a downloaded one is found by itself:
+
+#+begin_src emacs-lisp
+(setq vellumory-program (expand-file-name "~/src/vellumory/result/bin/vellumory"))
+#+end_src
 
 ** Guix, MELPA and prebuilt binaries
 :PROPERTIES:
@@ -1133,7 +1164,8 @@ otherwise set =vellumory-program=.
   Even then the worker has to be installed separately, because it is a
   compiled program.
 - *Prebuilt worker binaries*: with each release from 0.1.3, for x86_64
-  Linux and Apple silicon, from 0.1.4 for aarch64 Linux too (see [[#the-worker-program][The worker program]]).
+  Linux and Apple silicon, from 0.1.4 for aarch64 Linux too (see
+  [[#the-worker-program][The worker program]]).
 
 ** Init file and evil
 :PROPERTIES:
@@ -1168,8 +1200,7 @@ emacs --batch -Q --eval '(loaddefs-generate "lisp" (expand-file-name "lisp/vellu
 *The manual*: =M-x vellumory-info= opens it.  The Nix package installs it
 beside the Lisp and the package-vc recipes build it; from a clone,
 =lean --run scripts/Build.lean manual= writes =target/vellumory.info=
-(needs =makeinfo=).  It does not describe the reading mode and link
-previews yet; their docstrings do (=C-h f vellumory-reflow=).
+(needs =makeinfo=).
 
 * Configuration
 :PROPERTIES:
@@ -1335,14 +1366,15 @@ can fix it, offers a button.
   forgets a history (=u= takes that back) and =x= prunes what was forgotten.
 - *Can I edit the text on a page?*  No.  For the raw PDF, the syntax view
   lets an expert change objects.
-- *macOS or Windows?*  The flake also declares Apple silicon Macs
-  (=aarch64-darwin=), and CI builds it on macOS 26 and runs its tests there:
-  the Lean suites, the proof audit, the Emacs tests, and the graphical tests
-  in Emacs's Cocoa build (all 32 pass).  That job is started by hand, not
-  on every change, since macOS runners are scarce; each release builds a
-  prebuilt archive for macOS and starts its worker there.  No person has
-  used it on a Mac yet.  Intel Macs are out: nixpkgs 26.11 dropped them.  Windows is untried.  Reports are
-  welcome.
+- *macOS or Windows?*  Apple silicon Macs: CI builds Vellumory on macOS 26
+  and runs its tests there, the Lean suites, the proof audit, the Emacs
+  tests, and the graphical tests in Emacs's Cocoa build (all 32 passed
+  when it last ran, before 0.1.4).  That job is started by hand, not on
+  every change, since macOS runners are scarce; a release builds a prebuilt
+  archive for macOS and starts its worker there once a runner can be had.
+  No person has used it on a Mac yet, so a report from one would help more
+  than anything.  Intel Macs are out: nixpkgs 26.11 dropped them.  Windows
+  is untried.
 - *Can I print or sign?*  Print, yes: =M-x vellumory-print= (or the File
   menu's Print Buffer) sends the pages you choose to a CUPS printer.
   Signing, not yet: Vellumory verifies signatures but does not create them.
@@ -1361,14 +1393,14 @@ can fix it, offers a button.
 :CUSTOM_ID: known-limitations
 :END:
 - Needs a graphical Emacs; no text terminal.
-- Tested on Linux x86_64 only, with Emacs 31.1 and 32 (development).
-  On Emacs 29 and 30 only the batch tests have run (they pass); on macOS (Apple
-  silicon) CI runs the batch and the graphical tests, no person has used it
-  there yet, and Windows is untried.
-- No package archive yet.  The worker comes prebuilt for x86_64 Linux and
-  Apple silicon, or from source, where Nix is the only tested way; no
-  person has used the macOS archive yet.  The straight.el, Elpaca,
-  package-vc and Spacemacs recipes are untested.
+- Tested on Linux x86_64 only, with Emacs 31.1 and 32 (development).  On
+  Emacs 29 and 30 only the batch tests have run (they pass); on macOS
+  (Apple silicon) CI runs the batch and the graphical tests, no person has
+  used it there yet, and Windows is untried.
+- No package archive yet.  The worker comes prebuilt for Linux (x86_64,
+  aarch64) and Apple silicon, or from source, where Nix is the only tested
+  way; no person has used the macOS or the aarch64 Linux archive yet.  The
+  Elpaca and Spacemacs recipes are untested.
 - No signing.
 - Annotations: highlight, underline, strike-out, squiggly, notes and text
   on the page only; no free-hand drawing or shapes; they can be moved but
@@ -1376,9 +1408,8 @@ can fix it, offers a button.
 - No JavaScript (by design) and no dynamic XFA forms (MuPDF does not render
   them).
 - The edit store grows until you prune it (=M-x vellumory-store=, which
-  needs the worker of 0.1.4 or later), and a document's
-  history belongs to its path: after moving a file, its next edit starts a
-  new history.
+  needs the worker of 0.1.4 or later), and a document's history belongs to
+  its path: after moving a file, its next edit starts a new history.
 - Converted documents (DVI, PostScript, DjVu, office), virtual documents,
   remote files and snapshots cannot be edited.  The LibreOffice conversion
   is not covered by the tests.
@@ -1491,9 +1522,9 @@ Vellumory stands on the work of many people:
 
 It learned from the Emacs readers before it, and thanks their authors:
 DocView; [[https://github.com/vedang/pdf-tools][pdf-tools]], whose features, file formats and users' wishes set the
-bar; [[https://codeberg.org/MonadicSheep/emureader][EMuReader]] (emacs-reader), which showed what MuPDF in Emacs can do; EAF's PDF
-viewer; doc-tools; and [[https://github.com/org-noter/org-noter][org-noter]].  The evil keys follow [[https://github.com/emacs-evil/evil-collection][evil-collection]]'s
-for pdf-tools; presenting, caret browsing and link previews follow Evince,
+bar; [[https://codeberg.org/MonadicSheep/emureader][EMuReader]] (emacs-reader), which showed what MuPDF in Emacs can do;
+EAF's PDF viewer; doc-tools; and [[https://github.com/org-noter/org-noter][org-noter]].  The evil keys follow
+[[https://github.com/emacs-evil/evil-collection][evil-collection]]'s for pdf-tools; presenting, caret browsing and link previews follow Evince,
 Okular, Firefox and GNOME's Papers; fitting the content follows pdf-tools'
 slicing and [[https://sioyek.info][Sioyek]]'s smart fit.  The rendering design learned from
 [[https://github.com/mozilla/pdf.js][PDF.js]], Chromium's PDF viewer, Okular, Evince, zathura and Sioyek.  The
@@ -1502,10 +1533,12 @@ Doom module builds on [[https://github.com/doomemacs][Doom Emacs]] and nix-doom-
 The test documents include =tracemonkey.pdf= and =alphatrans.pdf= from
 PDF.js' test suite and Adobe's published copy of ISO 32000-1.
 
-Vellumory was written with substantial assistance from Claude, an AI model made by
-Anthropic: most of the code, the tests and this documentation.  Its author
-set the goals, decided what was built and tried it in Doom Emacs.  Judge it
-by what it does on your documents, and please report what it gets wrong.
+Vellumory was written with substantial assistance from Claude, an AI model
+made by Anthropic: most of the code, the tests and this documentation.  Its
+author
+set the goals, decided what was built and tried it in Doom Emacs.  Judge
+it by what it does on your documents, and please report what it gets
+wrong.
 
 * Licensing
 :PROPERTIES:
@@ -1564,10 +1597,11 @@ vellumory synctex FILE.pdf SOURCE LINE      # forward search
 vellumory synctexback FILE.pdf PAGE X Y     # backward search
 #+end_example
 
-Edit operations: =select=, =rotate=, =append=, =interleave=, =compress=, =linearize=,
-=labels=, =remove-labels=, =transform=, =attach=, =detach=, =metadata=, =ocr=, =stamp=,
-=encrypt=, =decrypt=, =fill-form=, =annotate=, =annotation-edit=,
-=annotation-style=, =annotation-move=, =annotation-delete= and =syntax=.
+Edit operations: =select=, =rotate=, =append=, =interleave=, =compress=,
+=linearize=, =labels=, =remove-labels=, =transform=, =attach=, =detach=,
+=metadata=, =ocr=, =stamp=, =encrypt=, =decrypt=, =fill-form=, =annotate=,
+=annotation-edit=, =annotation-style=, =annotation-move=,
+=annotation-delete= and =syntax=.
 Operations carrying passwords are read from standard input (=vellumory edit
 FILE -=), and qpdf receives passwords through private files, never on its
 command line.  The reader and the command line share the store, so an edit

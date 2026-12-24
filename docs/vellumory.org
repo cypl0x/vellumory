@@ -401,8 +401,9 @@ The repository contains a Doom module, =:tools vellumory=, in
 =doom/tools/vellumory=.  It replaces Doom's =:tools pdf=; enable one of the
 two, not both.
 
-1. Clone the repository and build the worker (see [[*The worker
-   program]]), for example in =~/src/vellumory=.
+1. Clone the repository, for example in =~/src/vellumory=.  The worker is
+   downloaded when you first open a document where a prebuilt one exists,
+   and built otherwise (see [[*The worker program]]).
 2. Link the module into your private modules:
    #+begin_example
    mkdir -p "${DOOMDIR:-$HOME/.config/doom}/modules/tools"
@@ -411,11 +412,17 @@ two, not both.
    #+end_example
 3. In =init.el=, add =vellumory= under =:tools= (and remove =pdf=).  The
    module has no flags.
-4. Tell Vellumory where the worker is, in =config.el=:
+4. Only for a worker you built: tell Vellumory where it is, in
+   =config.el=:
    #+begin_src emacs-lisp
    (setq vellumory-program (expand-file-name "~/src/vellumory/result/bin/vellumory"))
    #+end_src
 5. Run =doom sync=, restart Emacs, and run =doom doctor=.
+
+=doom upgrade= updates the Lisp, as for any package.  The module is a
+link into your clone, so =git pull= there updates it.  Neither touches the
+worker: a downloaded one belongs to a release, and Vellumory offers the
+next release's when the Lisp reaches it.
 
 The module's =packages.el= installs the Lisp with Doom's usual package
 manager (straight.el) from GitHub; if the environment variable
@@ -431,7 +438,7 @@ tagging code that Org export needs.
 
 What the module sets up is described in [[*The Doom module]].  The route
 through nix-doom-emacs-unstraightened is the one the project tests; the
-straight.el route from GitHub has not been tested yet.
+straight.el route from GitHub has been tried outside Doom only.
 
 ** straight.el
 #+cindex: straight.el
@@ -440,14 +447,14 @@ straight.el route from GitHub has not been tested yet.
 (straight-use-package
  '(vellumory :type git :host github :repo "cypl0x/vellumory"
              :files ("lisp/*.el")))
-(setq vellumory-program (expand-file-name "~/src/vellumory/result/bin/vellumory"))
 (vellumory-install)
 #+end_src
 
-straight.el generates and loads the autoloads itself.  Build the worker
-separately (see [[*The worker program]]); the path above assumes a Nix build
-in =~/src/vellumory=.  This recipe follows straight.el's documented format
-but has not been tested.
+straight.el generates and loads the autoloads itself.  The worker is
+downloaded when you first open a document, or built separately (see
+[[*The worker program]]); a worker you built is named by
+~vellumory-program~.  This recipe was tried in an empty home directory
+with Emacs 31.1 on Linux (2026-12-24).
 
 ** Elpaca
 #+cindex: Elpaca
@@ -456,13 +463,10 @@ but has not been tested.
 (use-package vellumory
   :ensure (:host github :repo "cypl0x/vellumory" :files ("lisp/*.el"))
   :defer t
-  :init
-  (setq vellumory-program (expand-file-name "~/src/vellumory/result/bin/vellumory"))
-  (vellumory-install))
+  :init (vellumory-install))
 #+end_src
 
-As with straight.el, build the worker separately.  This recipe has not
-been tested.
+The worker comes as with straight.el.  This recipe has not been tested.
 
 ** package-vc and use-package
 #+cindex: package-vc
@@ -480,23 +484,23 @@ in the =lisp= subdirectory, and its manual in =docs=:
 (vellumory-install)
 #+end_src
 
-With use-package's =:vc= keyword:
+With use-package's =:vc= keyword, which does not take =:doc=:
 
 #+begin_src emacs-lisp
 (use-package vellumory
-  :vc (:url "https://github.com/cypl0x/vellumory"
-       :lisp-dir "lisp" :doc "docs/vellumory.texi" :rev :newest)
+  :vc (:url "https://github.com/cypl0x/vellumory" :lisp-dir "lisp" :rev :newest)
   :defer t
   :init (vellumory-install))
 #+end_src
 
-The =:doc= entry builds this manual and installs it into Info, so
-~vellumory-info~ finds it, and package-vc generates the autoloads.
-package-vc keeps the whole repository, so if you build the worker inside
-that checkout (in the development shell, see [[*Building the worker in the
-development shell]]), Vellumory finds it there without further settings;
-otherwise set ~vellumory-program~.  These recipes follow the documented
-package-vc format but have not been tested.
+The =:doc= entry of the first recipe builds this manual (with =makeinfo=)
+and installs it into Info, so ~vellumory-info~ finds it; the second leaves
+it out.  package-vc generates the autoloads.  The worker is downloaded
+when you first open a document; package-vc also keeps the whole
+repository, so if you build the worker inside that checkout (in the
+development shell, see [[*Building the worker in the development shell]]),
+Vellumory finds it there without further settings.  Both recipes were
+tried in an empty home directory with Emacs 31.1 on Linux (2026-12-24).
 
 ** Spacemacs
 #+cindex: Spacemacs
@@ -511,11 +515,9 @@ dotspacemacs-additional-packages
                                :files ("lisp/*.el"))))
 #+end_src
 
-Then, in =dotspacemacs/user-config=, point Vellumory at the worker you
-built and install it:
+Then, in =dotspacemacs/user-config= (untested):
 
 #+begin_src emacs-lisp
-(setq vellumory-program (expand-file-name "~/src/vellumory/result/bin/vellumory"))
 (vellumory-install)
 (with-eval-after-load 'evil (require 'vellumory-evil) (vellumory-evil-setup))
 #+end_src
