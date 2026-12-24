@@ -18,7 +18,8 @@ concurrency:
 jobs:
   build:
     name: Worker, tests and lints (Nix)
-    # While the repository is private, runs cost Actions minutes: by hand only.
+    # In a private repository (a private fork, say) only by hand: runs cost
+    # Actions minutes there.
     if: ${{ !github.event.repository.private || github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-latest
     timeout-minutes: 120

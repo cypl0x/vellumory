@@ -2,7 +2,7 @@
 #+subtitle: Continuous, incremental, asynchronous document reading
 
 * Description
-Vellumory reads PDF, EPUB, XPS, CBZ and FB2 files natively in Emacs, and
+Vellumory reads PDF, EPUB, MOBI, XPS, CBZ and FB2 files natively in Emacs, and
 DjVu, PostScript, DVI and office documents through converters. Pages render
 in parallel off the main thread, only where windows show them, at device
 resolution, with low-resolution previews during fast motion that refocus
@@ -17,10 +17,12 @@ installs the Lisp from GitHub, or from the checkout the environment variable
 =VELLUMORY_SOURCE= names. With nix-doom-emacs-unstraightened add the flake's
 =lisp= package to =extraPackages= instead.
 
-The worker program renders the pages: install the flake's package (for
-example =nix profile install github:cypl0x/vellumory=, or in a NixOS or
-home-manager configuration), or build it in a checkout with =nix build=, and
-set =vellumory-program= when it is not on =PATH=. =doom doctor= and =M-x
+The worker program renders the pages.  On Linux (x86_64, aarch64) and
+Apple silicon Vellumory offers to download it when you first open a
+document.  Otherwise install the flake's package (for example =nix profile
+install github:cypl0x/vellumory=, or in a NixOS or home-manager
+configuration), or build it in a checkout with =nix build=, and set
+=vellumory-program= when it is not on =PATH=. =doom doctor= and =M-x
 vellumory-doctor= check all of it.
 
 * Keybindings
@@ -31,7 +33,7 @@ vellumory-doctor= check all of it.
 | =C-f C-b SPC=     | screen                                     |
 | =gg G (counts)=   | first/last or numbered page                |
 | =J K gj gk ]] [[= | next/previous page                         |
-| =h l 0 $=         | horizontal scrolling                       |
+| =h l ^ $=         | horizontal scrolling                       |
 | =zi zo z0 zw zp=  | zoom, fit width, fit page                  |
 | =zc=              | fit the content width (no white margins)   |
 | =zs=              | two pages: single, book, pairs             |

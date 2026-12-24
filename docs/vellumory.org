@@ -120,8 +120,10 @@ not surprised later.
   experts, the raw PDF syntax.
 - It needs a graphical Emacs.  Pages are images, so a text terminal cannot
   show them.
-- It is not yet in a package archive such as MELPA.  You build the worker
-  program yourself; Nix makes that one command (see [[*Installation]]).
+- It is not yet in a package archive such as MELPA.  The worker is a
+  separate program: prebuilt for Linux (x86_64, aarch64) and Apple silicon
+  and downloaded when first needed, or built from source (see
+  [[*Installation]]).
 - It never runs JavaScript embedded in documents.  It cannot show dynamic
   XFA forms, because MuPDF does not render them.
 - It verifies digital signatures but cannot sign documents.
@@ -188,7 +190,8 @@ a bug: please report it.
 Vellumory has two parts to install: the Emacs Lisp package and the worker
 program it talks to.  The Nix flake builds both in one step, and it is the
 tested way.  The other recipes in this chapter install the Lisp from the
-source repository; you then build the worker separately.
+source repository; the worker is then downloaded when you first open a
+document, or built separately.
 
 The source repository is https://github.com/cypl0x/vellumory.
 
@@ -209,9 +212,10 @@ You need:
   31.1 and the development snapshot.
 - For exporting Org to accessible, archival PDF: Org 9.7 or newer, which
   is Emacs 30's; on Emacs 29 install Org from GNU ELPA.
-- Linux.  The Nix flake builds for =x86_64-linux= and =aarch64-linux=.  All
-  tests and measurements in this manual were made on x86_64 Linux.  Other
-  systems have not been tried.
+- Linux, or macOS on Apple silicon.  The Nix flake builds for
+  =x86_64-linux=, =aarch64-linux= and =aarch64-darwin=.  All measurements in
+  this manual were made on x86_64 Linux; on macOS the tests run in CI and
+  one reader has run it (2026-12-24).  Windows has not been tried.
 - The worker program ~vellumory~ (see [[*The worker program]]).
 
 Some features use other programs.  Each one is optional; without it, only
@@ -329,7 +333,8 @@ the worker program in the README.
 ** Nix flake
 #+cindex: Nix flake
 
-The flake offers these outputs, for =x86_64-linux= and =aarch64-linux=:
+The flake offers these outputs, for =x86_64-linux=, =aarch64-linux= and
+=aarch64-darwin=:
 
 - ~packages.SYSTEM.default~ (also called ~vellumory~) :: the worker in
   =bin/=, and the Lisp, its generated autoloads and this manual in
@@ -421,8 +426,9 @@ two, not both.
 
 =doom upgrade= updates the Lisp, as for any package.  The module is a
 link into your clone, so =git pull= there updates it.  Neither touches the
-worker: a downloaded one belongs to a release, and Vellumory offers the
-next release's when the Lisp reaches it.
+worker: a downloaded one belongs to a release and keeps being used after
+the Lisp has moved on (a command that needs the newer one says so), until
+=M-x vellumory-download-worker= fetches this version's.
 
 The module's =packages.el= installs the Lisp with Doom's usual package
 manager (straight.el) from GitHub; if the environment variable
@@ -523,8 +529,6 @@ Then, in =dotspacemacs/user-config= (untested):
 (vellumory-install)
 (with-eval-after-load 'evil (require 'vellumory-evil) (vellumory-evil-setup))
 #+end_src
-
-This has not been tested.
 
 ** Guix
 #+cindex: Guix
@@ -1029,7 +1033,7 @@ continuous.
 #+attr_texinfo: :compact t
 - Key: C-x C-+ (vellumory-text-scale-adjust) ::
 - Key: C-x C-- ::
-- Key: C-x C-0 :: In EPUB and FB2 books, make the text larger, smaller or
+- Key: C-x C-0 :: In e-books and office documents read by MuPDF, make the text larger, smaller or
   back to ~vellumory-reflow-text-size~; the book is laid out again and you
   stay at the same point in it.  In other documents these keys zoom in,
   zoom out or fit the width.
@@ -2184,8 +2188,8 @@ Every edit goes the same way:
 4. Only then is your file replaced, in one step (a new file is written
    beside it and renamed over it), keeping its permissions.
 
-Nothing in the store is ever deleted, and identical versions are stored
-once.  Before restoring a snapshot, Vellumory checks it against its hash.
+Nothing in the store is deleted unless you prune it (see [[*Freeing space
+in the store]]), and identical versions are stored once.  Before restoring a snapshot, Vellumory checks it against its hash.
 If the file was changed by another program since Vellumory last saw it,
 that version is recorded first, as "changed outside Vellumory", so it is
 never lost either.  Edits are deterministic: the same edit of the same
@@ -2427,7 +2431,7 @@ Two things are good to know:
 #+findex: vellumory-store-mode
 
 - Key: M-x vellumory-store :: List what the store holds for each document.
-  It is also in the PDF menu, under Setup in ~vellumory-dispatch~ when no
+  It is also in the Document menu, under Setup in ~vellumory-dispatch~ when no
   document is selected (=S=), and in Doom on =SPC m e S=.
 
 Each line is one document's history: its name and directory, the number
@@ -3267,8 +3271,9 @@ same commands as the plain Emacs keys: ~e r~ rotates, ~e u~ undoes, ~a h~
 highlights, ~x x~ extracts pages, ~x s~ splits and ~x t~ exports the text.
 
 In Dired, the localleader prefix ~v~ acts on the marked documents: ~v v~
-validates, ~v e~ edits each, ~v i~ summarizes and ~v m~ merges.  The ~;~ keys of
-plain Emacs work as well.
+validates, ~v e~ edits each, ~v i~ summarizes and ~v m~ merges.  Of the ~;~ keys
+of plain Emacs, =; i=, =; m=, =; o= and =; V= work as well; =; v= and =; e= are
+evil-collection's encryption keys in Dired's normal state.
 
 #+kindex: SPC m (Doom)
 #+kindex: SPC m v (Doom Dired)
@@ -3323,8 +3328,8 @@ A small example:
 - User Option: vellumory-dired-key :: The Dired prefix for batch commands on
   marked documents, or ~nil~ for none.  Default: ~";"~.
 - User Option: vellumory-program :: The worker program.  Default: the worker
-  installed beside the Lisp files, if there is one, otherwise ~"vellumory"~
-  on your =exec-path=.
+  installed beside the Lisp files, if there is one, else the downloaded
+  one, else ~"vellumory"~ on your =exec-path=.
 - User Option: vellumory-state-directory :: Where reading positions are
   kept.  Default: =vellumory= in =$XDG_STATE_HOME=, or =~/.local/state/vellumory=.
 - User Option: vellumory-cache-directory :: Where the reader caches remote
@@ -3364,8 +3369,8 @@ A small example:
 
 ** EPUB and other reflowable books
 
-- User Option: vellumory-reflow-text-size :: Points of text in EPUB and FB2
-  books.  The text-scale keys change it for the book in view.  Default: ~11~.
+- User Option: vellumory-reflow-text-size :: Points of text in e-books and
+  office documents read by MuPDF.  The text-scale keys change it for the book in view.  Default: ~11~.
 - User Option: vellumory-reflow-page-size :: Width and height, in points, of
   the pages books are laid out on.  Default: ~(450 . 600)~.
 - User Option: vellumory-reflow-stylesheet :: A CSS file applied to books, as
@@ -3733,8 +3738,9 @@ worst steps, the stutters you notice.
 - The pgtk build of Emacs running on X11 added about 8 ms to every Emacs
   viewer's step: on the pinned Emacs 32 pgtk, forced onto X11, Vellumory's
   median step was 11.8–13.7 ms and its worst 19.9 ms, and the order of the
-  viewers held.  Under Wayland, pgtk's own display, no screen recording was
-  made.
+  viewers held.  Under Wayland, pgtk's own display, three runs of
+  2026-12-24 on a headless compositor are in the README and in
+  =docs/reader-validation.org=.
 - The numbers are for these documents and these scripts.  Other documents,
   with heavier pages, behave differently.
 - Interpreted Lisp roughly doubles the layout and redisplay work, so the
@@ -3889,11 +3895,11 @@ the raw PDF, the syntax view (~C-c C-c~) lets an expert change objects
 directly.
 
 ** Does it work on macOS or Windows?
-Nobody has tried yet.  Vellumory is developed and tested on Linux.  The Nix
-flake also declares Apple silicon Macs (=aarch64-darwin=), and CI builds it on
-macOS 26 and runs its tests there on every change: the Lean suites, the proof
-audit, the Emacs tests, and the graphical tests in Emacs's Cocoa build (all
-32 pass).  No person has used it on a Mac yet.
+Vellumory is developed and tested on Linux.  The Nix flake also declares
+Apple silicon Macs (=aarch64-darwin=), and CI, started by hand, builds it on
+macOS 26 and runs its tests there: the Lean suites, the proof audit, the
+Emacs tests, and the graphical tests in Emacs's Cocoa build.  One reader
+has run the prebuilt worker on a Mac (2026-12-24); more reports are welcome.
 Intel Macs are out, since nixpkgs 26.11 dropped
 them.  Reports from other systems are welcome.
 

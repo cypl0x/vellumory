@@ -70,9 +70,11 @@
          :desc "Append documents"        "a" #'vellumory-append-documents
          :desc "Interleave with a document" "I" #'vellumory-interleave-documents
          :desc "Compress losslessly"     "c" #'vellumory-compress
+         :desc "Linearize (fast web view)" "L" #'vellumory-linearize
          :desc "Transform (flatten, remove…)" "T" #'vellumory-transform
          :desc "Page labels"             "l" #'vellumory-set-page-labels
          :desc "Attach file"             "A" #'vellumory-attach-file
+         :desc "Remove attachment"       "D" #'vellumory-remove-attachment
          :desc "Recognize text (OCR)"    "o" #'vellumory-ocr
          :desc "Edit metadata"           "i" #'vellumory-edit-metadata
          :desc "Fill in form"            "f" #'vellumory-fill-form
@@ -89,6 +91,7 @@
          :desc "Strike out selection" "s" #'vellumory-strike-out
          :desc "Squiggly underline"   "q" #'vellumory-squiggly
          :desc "Add note"             "n" #'vellumory-add-note
+         :desc "Write text on the page" "t" #'vellumory-add-text
          :desc "List annotations"     "l" #'vellumory-annotations)
         (:prefix ("x" . "export")
          :desc "Extract pages" "x" #'vellumory-extract-pages

@@ -34,21 +34,24 @@ previews, an edit and its history, reading mode./
   place, SyncTeX for LaTeX, org-noter, consult, embark, imenu, bookmarks and
   registers.
 - *Quick and light*: ISO 32000 (756 pages) opens sharp in 136–166 ms, and a
-  jump to page 300 holds up input for under 5 ms; at rest, Vellumory with
-  Emacs holds less memory than Evince (see [[#benchmarks][Benchmarks]]).
+  jump to page 300 holds up input for under 5 ms; on a 14-page paper, at
+  rest and without the preview sidebar, Vellumory with Emacs held less
+  memory than Evince (see [[#benchmarks][Benchmarks]]).
 
 It is young: version 0.1.4, used by its author on Linux, and tested there
 and, by CI, on macOS.  It was written with substantial assistance from an
 AI model ([[#credits][Credits]] says how).  [[#known-limitations][Known limitations]] says what it does
 not do yet, and [[#where-others-are-better][Where others are better]] where the other Emacs readers
-are ahead.  Reports are very welcome, from a Mac most of all: no person
-has used it there yet.
+are ahead.  Reports are very welcome, from a Mac most of all: one reader
+has run it on Apple silicon so far (2026-12-24).
 
 * Try it
 :PROPERTIES:
 :CUSTOM_ID: try-it
 :END:
-In Emacs 30 or newer, with nothing to compile:
+It needs a graphical Emacs 29.1 or newer, on Linux or an Apple-silicon
+Mac.  In Emacs 30 or newer, with nothing to compile (the worker is
+downloaded and unpacked with =tar=):
 
 #+begin_src emacs-lisp
 (use-package vellumory
@@ -166,11 +169,13 @@ state a document has been in.
   values, stamps, encryption, OCR) and, for experts, the raw PDF syntax.
 - Not for text terminals: pages are images, so it needs a graphical Emacs.
 - Not in a package archive yet.  The worker comes prebuilt for x86_64
-  Linux and Apple silicon with each release from 0.1.3, for aarch64 Linux
-  from 0.1.4, or is built from source, which Nix makes one command.
-- Not yet used by a person on a Mac, and untried on Windows: CI builds it
-  on Apple silicon and runs its tests there, the graphical ones in Emacs's
-  Cocoa build.
+  Linux (from 0.1.3), aarch64 Linux (from 0.1.4) and Apple silicon (0.1.3;
+  the archive of 0.1.4 is not built yet, so a Mac gets the worker of
+  0.1.3, without =vellumory-store=, =e T= and =e I=), or is built from
+  source, which Nix makes one command.
+- Hardly used on a Mac yet, and untried on Windows: CI builds it on Apple
+  silicon and runs its tests there, the graphical ones in Emacs's Cocoa
+  build, and one reader has run it on a Mac (2026-12-24).
 
 The full list is under [[#known-limitations][Known limitations]].
 
@@ -633,7 +638,8 @@ From [[file:docs/research.org][docs/research.org]], which records where each cla
 :CUSTOM_ID: benchmarks
 :END:
 Speed claims are worth little without their method, so here are both.
-Every figure, run by run, is in [[file:docs/reader-validation.org][docs/reader-validation.org]].
+Most figures, run by run, are in [[file:docs/reader-validation.org][docs/reader-validation.org]]; the memory
+runs of 2026-10-30, 2026-11-04 and 2026-12-24 are recorded only here.
 
 ** Method
 :PROPERTIES:
@@ -768,7 +774,7 @@ reading rests, less by either measure.  One of Evince's seven samples
 with a document open, Emacs used 0.02–0.03 s of CPU a minute (an empty
 Emacs 0.00) and the worker none: the view is checked five times a
 second while you read, once a second after five quiet seconds.  On a
-long document the order changes: on a 5,019-page book (54 MB), two
+long document it holds less too: on a 5,019-page book (54 MB), two
 runs each, with byte-compiled Lisp:
 
 | Viewer    | Open, first change | Open, settled | Jump, settled | Down, first change | Memory      |
@@ -829,14 +835,14 @@ The method and the reasons, from each reader's source, are in
 :PROPERTIES:
 :CUSTOM_ID: prerequisites
 :END:
-- GNU Emacs 29.1 or newer, on a graphical display (X, Wayland or pgtk)
+- GNU Emacs 29.1 or newer, on a graphical display (X, Wayland or macOS)
   with image support.  The graphical tests run on Emacs 31.1 and the
   development version 32; the Emacs test suite also passes in batch mode on
   29.4 and 30.2, and CI is set up for 29.4, 30.2, 31.1 and the snapshot.
   Exporting Org to accessible PDF needs Org 9.7 (Emacs 30's, or from GNU
   ELPA).
 - Linux, or macOS on Apple silicon.  Tests and measurements were made on
-  x86_64 Linux; on macOS it has run in CI only.  The Nix flake builds for
+  x86_64 Linux; on macOS it has run in CI and on one reader's Mac.  The Nix flake builds for
   =x86_64-linux=, =aarch64-linux= and =aarch64-darwin=.
 - The worker program (next section): prebuilt for Linux (x86_64, aarch64)
   and Apple silicon, or built from source.
@@ -866,8 +872,8 @@ below install the Lisp from GitHub.  On Linux (x86_64, aarch64) and Apple
 silicon, Vellumory then offers to download the prebuilt worker of its
 version the first time you open a document; elsewhere you build the worker
 and point =vellumory-program= at it.  Keep the Lisp and the worker at the
-same revision: =M-x vellumory-doctor= says when their protocol versions
-differ.
+same release: =M-x vellumory-doctor= says when their protocol versions
+differ, and a command that needs a newer worker says so.
 
 The package-vc, use-package, straight.el and Elpaca recipes were tried in
 an empty home directory with Emacs 31.1 on Linux (2026-12-24), the worker
@@ -1039,8 +1045,10 @@ two.
 What updates what: =doom upgrade= (or =doom sync -u=) updates the Lisp, as
 for any package.  The module is a link into your clone, so =git pull= there
 updates it.  The worker is a separate program and neither of them touches
-it: a downloaded one belongs to a release, and Vellumory offers the next
-release's when the Lisp reaches it; one you built you build again.
+it: a downloaded one belongs to a release and keeps being used after the
+Lisp has moved on (a command that needs the newer one says so), until
+=M-x vellumory-download-worker= fetches this version's; one you built you
+build again.
 
 The module is optional.  It adds what is Doom's: the evil keys, the
 =SPC m= keys with their descriptions, popup rules, =ESC=, the modeline
@@ -1324,8 +1332,10 @@ you:
   on (as in Doom), it is left to gcmh.
 - =save-place-mode= is off for documents, which keep their own exact
   place; old save-place entries of documents are dropped.
-- Remapped in documents: =write-file= to =vellumory-write-copy=, =undo=
-  and =undo-redo= to Vellumory's undo and redo, =text-scale-adjust=,
+- Remapped in documents: =write-file= to =vellumory-write-copy=, =undo=,
+  =undo-only= and =undo-redo= to Vellumory's undo and redo, =print-buffer=
+  to =vellumory-print=, =keyboard-quit= to one that also ends a search,
+  =text-scale-adjust=,
   =consult-line= and Doom's =+default/search-buffer=, =imenu= (Doom's
   =SPC s i=), =consult-imenu=, =consult-outline=, =consult-org-heading= and
   =consult-imenu-multi= (=SPC s I=); turning on =follow-mode= in a
@@ -1389,8 +1399,8 @@ can fix it, offers a button.
   when it last ran, before 0.1.4).  That job is started by hand, not on
   every change, since macOS runners are scarce; a release builds a prebuilt
   archive for macOS and starts its worker there once a runner can be had.
-  No person has used it on a Mac yet, so a report from one would help more
-  than anything.  Intel Macs are out: nixpkgs 26.11 dropped them.  Windows
+  One reader has run it on a Mac so far (2026-12-24), so a report from one
+  would help more than anything.  Intel Macs are out: nixpkgs 26.11 dropped them.  Windows
   is untried.
 - *Can I print or sign?*  Print, yes: =M-x vellumory-print= (or the File
   menu's Print Buffer) sends the pages you choose to a CUPS printer.
@@ -1410,14 +1420,15 @@ can fix it, offers a button.
 :CUSTOM_ID: known-limitations
 :END:
 - Needs a graphical Emacs; no text terminal.
-- Tested on Linux x86_64 only, with Emacs 31.1 and 32 (development).  On
-  Emacs 29 and 30 only the batch tests have run (they pass); on macOS
-  (Apple silicon) CI runs the batch and the graphical tests, no person has
-  used it there yet, and Windows is untried.
+- Used daily by a person on x86_64 Linux only, with Emacs 31.1 and 32
+  (development).  On Emacs 29 and 30 only the batch tests have run (they
+  pass); on macOS (Apple silicon) CI runs the batch and the graphical tests
+  when started by hand, and one reader has run it there (2026-12-24);
+  Windows is untried.
 - No package archive yet.  The worker comes prebuilt for Linux (x86_64,
   aarch64) and Apple silicon, or from source, where Nix is the only tested
-  way; no person has used the macOS or the aarch64 Linux archive yet.  The
-  Spacemacs recipe is untested.
+  way; the macOS archive has run on one reader's Mac, the aarch64 Linux
+  one only in CI.  The Spacemacs recipe is untested.
 - No signing.
 - Annotations: highlight, underline, strike-out, squiggly, notes and text
   on the page only; no free-hand drawing or shapes; they can be moved but
@@ -1552,8 +1563,7 @@ PDF.js' test suite and Adobe's published copy of ISO 32000-1.
 
 Vellumory was written with substantial assistance from Claude, an AI model
 made by Anthropic: most of the code, the tests and this documentation.  Its
-author
-set the goals, decided what was built and tried it in Doom Emacs.  Judge
+author set the goals, decided what was built and tried it in Doom Emacs.  Judge
 it by what it does on your documents, and please report what it gets
 wrong.
 

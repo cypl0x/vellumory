@@ -394,8 +394,10 @@ experts@comma{} the raw PDF syntax.
 It needs a graphical Emacs.  Pages are images@comma{} so a text terminal cannot
 show them.
 @item
-It is not yet in a package archive such as MELPA@.  You build the worker
-program yourself; Nix makes that one command (see @ref{Installation}).
+It is not yet in a package archive such as MELPA@.  The worker is a
+separate program: prebuilt for Linux (x86@math{_64}@comma{} aarch64) and Apple silicon
+and downloaded when first needed@comma{} or built from source (see
+@ref{Installation}).
 @item
 It never runs JavaScript embedded in documents.  It cannot show dynamic
 XFA forms@comma{} because MuPDF does not render them.
@@ -481,7 +483,8 @@ a bug: please report it.
 Vellumory has two parts to install: the Emacs Lisp package and the worker
 program it talks to.  The Nix flake builds both in one step@comma{} and it is the
 tested way.  The other recipes in this chapter install the Lisp from the
-source repository; you then build the worker separately.
+source repository; the worker is then downloaded when you first open a
+document@comma{} or built separately.
 
 The source repository is @uref{https://github.com/cypl0x/vellumory}.
 
@@ -524,9 +527,10 @@ the project's continuous integration is set up to run it on 29.4@comma{} 30.2@co
 For exporting Org to accessible@comma{} archival PDF: Org 9.7 or newer@comma{} which
 is Emacs 30's; on Emacs 29 install Org from GNU ELPA@.
 @item
-Linux.  The Nix flake builds for @samp{x86_64-linux} and @samp{aarch64-linux}.  All
-tests and measurements in this manual were made on x86@math{_64} Linux.  Other
-systems have not been tried.
+Linux@comma{} or macOS on Apple silicon.  The Nix flake builds for
+@samp{x86_64-linux}@comma{} @samp{aarch64-linux} and @samp{aarch64-darwin}.  All measurements in
+this manual were made on x86@math{_64} Linux; on macOS the tests run in CI and
+one reader has run it (2026-12-24).  Windows has not been tried.
 @item
 The worker program @code{vellumory} (see @ref{The worker program}).
 @end itemize
@@ -677,7 +681,8 @@ the worker program in the README@.
 
 @cindex Nix flake
 
-The flake offers these outputs@comma{} for @samp{x86_64-linux} and @samp{aarch64-linux}:
+The flake offers these outputs@comma{} for @samp{x86_64-linux}@comma{} @samp{aarch64-linux} and
+@samp{aarch64-darwin}:
 
 @table @asis
 @item @code{packages.SYSTEM.default} (also called @code{vellumory})
@@ -784,8 +789,9 @@ Run @samp{doom sync}@comma{} restart Emacs@comma{} and run @samp{doom doctor}.
 
 @samp{doom upgrade} updates the Lisp@comma{} as for any package.  The module is a
 link into your clone@comma{} so @samp{git pull} there updates it.  Neither touches the
-worker: a downloaded one belongs to a release@comma{} and Vellumory offers the
-next release's when the Lisp reaches it.
+worker: a downloaded one belongs to a release and keeps being used after
+the Lisp has moved on (a command that needs the newer one says so)@comma{} until
+@samp{M-x vellumory-download-worker} fetches this version's.
 
 The module's @samp{packages.el} installs the Lisp with Doom's usual package
 manager (straight.el) from GitHub; if the environment variable
@@ -893,8 +899,6 @@ Then@comma{} in @samp{dotspacemacs/user-config} (untested):
 (vellumory-install)
 (with-eval-after-load 'evil (require 'vellumory-evil) (vellumory-evil-setup))
 @end lisp
-
-This has not been tested.
 
 @node Guix
 @section Guix
@@ -1627,7 +1631,7 @@ continuous.
 @kindex C-x C--
 @kindex C-x C-0
 @findex vellumory-text-scale-adjust
-In EPUB and FB2 books@comma{} make the text larger@comma{} smaller or
+In e-books and office documents read by MuPDF@comma{} make the text larger@comma{} smaller or
   back to @code{vellumory-reflow-text-size}; the book is laid out again and you
   stay at the same point in it.  In other documents these keys zoom in@comma{}
   zoom out or fit the width.
@@ -3424,8 +3428,7 @@ Only then is your file replaced@comma{} in one step (a new file is written
 beside it and renamed over it)@comma{} keeping its permissions.
 @end enumerate
 
-Nothing in the store is ever deleted@comma{} and identical versions are stored
-once.  Before restoring a snapshot@comma{} Vellumory checks it against its hash.
+Nothing in the store is deleted unless you prune it (see @ref{Freeing space in the store})@comma{} and identical versions are stored once.  Before restoring a snapshot@comma{} Vellumory checks it against its hash.
 If the file was changed by another program since Vellumory last saw it@comma{}
 that version is recorded first@comma{} as "changed outside Vellumory"@comma{} so it is
 never lost either.  Edits are deterministic: the same edit of the same
@@ -3785,7 +3788,7 @@ and how to give space back.
 @item @kbd{M-x vellumory-store}
 @findex vellumory-store
 List what the store holds for each document.
-  It is also in the PDF menu@comma{} under Setup in @code{vellumory-dispatch} when no
+  It is also in the Document menu@comma{} under Setup in @code{vellumory-dispatch} when no
   document is selected (@samp{S})@comma{} and in Doom on @samp{SPC m e S}.
 @end table
 
@@ -5002,8 +5005,9 @@ same commands as the plain Emacs keys: @code{e r} rotates@comma{} @code{e u} und
 highlights@comma{} @code{x x} extracts pages@comma{} @code{x s} splits and @code{x t} exports the text.
 
 In Dired@comma{} the localleader prefix @code{v} acts on the marked documents: @code{v v}
-validates@comma{} @code{v e} edits each@comma{} @code{v i} summarizes and @code{v m} merges.  The @code{;} keys of
-plain Emacs work as well.
+validates@comma{} @code{v e} edits each@comma{} @code{v i} summarizes and @code{v m} merges.  Of the @code{;} keys
+of plain Emacs@comma{} @samp{; i}@comma{} @samp{; m}@comma{} @samp{; o} and @samp{; V} work as well; @samp{; v} and @samp{; e} are
+evil-collection's encryption keys in Dired's normal state.
 
 @kindex SPC m (Doom)
 @kindex SPC m v (Doom Dired)
@@ -5096,8 +5100,8 @@ The Dired prefix for batch commands on
 
 @defopt vellumory-program
 The worker program.  Default: the worker
-  installed beside the Lisp files@comma{} if there is one@comma{} otherwise @code{"vellumory"}
-  on your @samp{exec-path}.
+  installed beside the Lisp files@comma{} if there is one@comma{} else the downloaded
+  one@comma{} else @code{"vellumory"} on your @samp{exec-path}.
 @end defopt
 
 @defopt vellumory-state-directory
@@ -5176,8 +5180,8 @@ Seconds an animated
 @section EPUB and other reflowable books
 
 @defopt vellumory-reflow-text-size
-Points of text in EPUB and FB2
-  books.  The text-scale keys change it for the book in view.  Default: @code{11}.
+Points of text in e-books and
+  office documents read by MuPDF@.  The text-scale keys change it for the book in view.  Default: @code{11}.
 @end defopt
 
 @defopt vellumory-reflow-page-size
@@ -5835,8 +5839,9 @@ GTK's scale 2 on a virtual display.
 The pgtk build of Emacs running on X11 added about 8 ms to every Emacs
 viewer's step: on the pinned Emacs 32 pgtk@comma{} forced onto X11@comma{} Vellumory's
 median step was 11.8–13.7 ms and its worst 19.9 ms@comma{} and the order of the
-viewers held.  Under Wayland@comma{} pgtk's own display@comma{} no screen recording was
-made.
+viewers held.  Under Wayland@comma{} pgtk's own display@comma{} three runs of
+2026-12-24 on a headless compositor are in the README and in
+@samp{docs/reader-validation.org}.
 @item
 The numbers are for these documents and these scripts.  Other documents@comma{}
 with heavier pages@comma{} behave differently.
@@ -6077,11 +6082,11 @@ directly.
 @node Does it work on macOS or Windows?
 @section Does it work on macOS or Windows?
 
-Nobody has tried yet.  Vellumory is developed and tested on Linux.  The Nix
-flake also declares Apple silicon Macs (@samp{aarch64-darwin})@comma{} and CI builds it on
-macOS 26 and runs its tests there on every change: the Lean suites@comma{} the proof
-audit@comma{} the Emacs tests@comma{} and the graphical tests in Emacs's Cocoa build (all
-32 pass).  No person has used it on a Mac yet.
+Vellumory is developed and tested on Linux.  The Nix flake also declares
+Apple silicon Macs (@samp{aarch64-darwin})@comma{} and CI@comma{} started by hand@comma{} builds it on
+macOS 26 and runs its tests there: the Lean suites@comma{} the proof audit@comma{} the
+Emacs tests@comma{} and the graphical tests in Emacs's Cocoa build.  One reader
+has run the prebuilt worker on a Mac (2026-12-24); more reports are welcome.
 Intel Macs are out@comma{} since nixpkgs 26.11 dropped
 them.  Reports from other systems are welcome.
 

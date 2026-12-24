@@ -283,8 +283,8 @@ def main (args : List String) : IO UInt32 := do
         (← IO.currentDir)
     | ["manual"] =>
       -- docs/vellumory.org is the manual's source. Org's Texinfo exporter
-      -- writes docs/vellumory.texi (generated and committed, as the autoloads
-      -- are), and makeinfo builds target/vellumory.info from it, which proves
+      -- writes docs/vellumory.texi (generated and committed; the autoloads
+      -- are generated and not committed), and makeinfo builds target/vellumory.info from it, which proves
       -- the Texinfo valid. Warnings from either fail the build.
       let cwd ← IO.currentDir
       clean "emacs" #["--batch", "-Q", "--eval",
