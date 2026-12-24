@@ -761,7 +761,13 @@ The method and the reasons, from each reader's source, are in
 - On the pgtk build of Emacs 32 forced onto X11, every Emacs viewer's
   step grew by about 8 ms (Vellumory: median 11.8–13.7 ms, worst
   19.9 ms); the order held, but EAF, outside Emacs, then had the lowest
-  median.  No screen recording was made under Wayland.
+  median.
+- Under Wayland (headless sway, pgtk Emacs 32, three runs on 2026-12-24)
+  every viewer's median step was the same, 15.9–17.4 ms: the display path's
+  floor there.  Vellumory's worst step was the shortest (22.5–22.8 ms;
+  doc-tools 26–32 ms, the others 79–526 ms).  Opening, emacs-reader was
+  ahead of it in one run of three.  The server was busy with other work
+  (load 5 to 11); docs/reader-validation.org has the table.
 - Other documents, with heavier pages, behave differently.  Very long ones
   pay for their length when the layout is made again, on opening, zooming
   or a change of the window's width: on a 5,019-page book (54 MB), byte

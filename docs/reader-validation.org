@@ -167,16 +167,36 @@ sets it against the wall clock of the script's marks. (Waiting only for frames
 that differ, its default, it gave 6–11 ms between frames and never ended on a
 still screen: it sees its stop signal only when a frame arrives.)
 
-No figures are published from it yet. The runs of 2026-12-24 (pinned Emacs
-32.0.50 pgtk, tracemonkey, every viewer in Emacs, eight runs in three batches)
-were made while the server was busy with other work, at a load average of 9
-to 30 on its 12 threads: the same viewer's median step differed by a factor
-of two between batches (Vellumory 9.0 to 18.9 ms, pdf-tools 8.8 to 20.5 ms),
-more than any two viewers differed within one batch, and the first batches
-ran Vellumory's Lisp without byte-compiling it. What they do show is that the method works:
-every viewer's thirty steps, three jumps and its opening were found in the
-recording in every run. The table is to be made on a quiet machine, with
-the Lisp compiled.
+Pinned Emacs 32.0.50 pgtk, tracemonkey, Vellumory's Lisp byte-compiled as the
+others' is, three runs:
+
+| Viewer            | Open: settled | Jump: settled | Step: median | Step: worst  |
+|-------------------+---------------+---------------+--------------+--------------|
+| Vellumory         | 191–367 ms    | 31–73 ms      | 16.0–16.6 ms | 22.5–22.8 ms |
+| emacs-reader      | 217–301 ms    | 58–115 ms     | 16.8–17.4 ms | 79–92 ms     |
+| pdf-tools         | 531–594 ms    | 79–92 ms      | 16.3–16.5 ms | 128–137 ms   |
+| pdf-tools roll    | 481–577 ms    | 77–97 ms      | 16.3–16.6 ms | 96–129 ms    |
+| pdf-tools, vimura | 869–913 ms    | 281–369 ms    | 16.7–17.0 ms | 385–397 ms   |
+| DocView           | 302–632 ms    | 223–266 ms    | 16.2–16.7 ms | 340–526 ms   |
+| doc-tools         | 1328–1577 ms  | 412–494 ms    | 15.9–16.3 ms | 26–32 ms     |
+
+The median step is the same for every viewer, 15.9–17.4 ms: about three of
+the output's 5 ms frames, whatever the viewer does. That is this display
+path's floor here (pgtk, the compositor, the recorder), not a property of a
+viewer; where in the path the frames go was not measured. The viewers differ
+in their worst steps, as under X: Vellumory's is the shortest (22.5–22.8 ms,
+one frame over the floor), then doc-tools', then the others' at 79–526 ms.
+Vellumory's jumps settle first, and show something first (15–22 ms; the
+others show nothing before they have settled). Opening, Vellumory was first
+in two runs of three (191 and 283 ms) and behind emacs-reader in one (367 ms
+against 241 ms); under X it settled in a third of emacs-reader's time, so
+opening under pgtk is where it has most to gain.
+
+The server was not idle: its load average was 5 at the start and 11 at the
+end, on 12 threads, from other work. Eight earlier runs that day, at a load of
+9 to 30 and the first of them with Vellumory's Lisp not byte-compiled, are not
+used: there the same viewer's median step differed by a factor of two between
+batches. =screenbench= now says so when =lisp/= is not compiled.
 
 Not measured there: EAF (its viewer did not start in that compositor: =eaf:
 *ERROR*: Wrong type argument: number-or-marker-p, nil=), and the desktop
