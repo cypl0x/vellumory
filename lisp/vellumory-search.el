@@ -209,47 +209,59 @@ marked truncated."
 (defun vellumory--search-pump ()
   "Search at most one uncached page at a time on the worker's document thread."
   (when (and (not vellumory--search-busy) vellumory--search-job (process-live-p vellumory--process))
-    (while (and vellumory--search-job (not vellumory--search-busy))
-      (let* ((page (plist-get vellumory--search-job :page))
-             (cached (gethash page vellumory--search-cache)))
-        (cond
-         (cached (vellumory--search-step cached))
-         ;; A regexp is matched here, in the page's characters from the worker.
-         (vellumory--search-regexp
-          ;; Fetching the page's characters waits for the worker, and timers
-          ;; run meanwhile: busy, so none of them pumps this search again.
-          (let ((generation vellumory--search-generation) (job vellumory--search-job) result)
-            (setq vellumory--search-busy t)
-            (unwind-protect
-                (setq result (vellumory--regexp-page-result page vellumory--search-query
-                                                            vellumory--search-case-sensitive))
-              (setq vellumory--search-busy nil))
-            (when (and (= generation vellumory--search-generation) (eq job vellumory--search-job))
-              (vellumory--search-cache-put page result)
-              (vellumory--search-step result)
-              (vellumory--search-redraw))))
-         (t
-          (let ((generation vellumory--search-generation) (hash vellumory--hash)
-                (query vellumory--search-query))
-            (setq vellumory--search-busy t
-                  vellumory--search-status (format "Searching page %s…" (vellumory--page-description page)))
-            (force-mode-line-update)
-            (vellumory--rpc
-             "search" `((page . ,page) (query . ,query) (case_sensitive . ,(if vellumory--search-case-sensitive t :false)))
-             (lambda (reply)
-               (setq vellumory--search-busy nil)
-               (when (and (= generation vellumory--search-generation) (equal hash vellumory--hash))
-                 (let ((result (alist-get 'result reply)))
-                   (if-let* ((error (alist-get 'error reply)))
-                       (progn (setq vellumory--search-job nil vellumory--search-status error)
-                              (message "Vellumory search: %s" error))
-                     (when (and (equal hash (alist-get 'hash result))
-                                (equal query (alist-get 'query result)) (= page (alist-get 'page result)))
-                       (vellumory--search-cache-put page result)
-                       (vellumory--search-step result)
-                       (vellumory--search-redraw)))))
-               (force-mode-line-update)
-               (vellumory--pump))))))))))
+    (let ((yielded nil))
+      (while (and vellumory--search-job (not vellumory--search-busy) (not yielded))
+	(let* ((page (plist-get vellumory--search-job :page))
+               (cached (gethash page vellumory--search-cache)))
+          (cond
+           (cached (vellumory--search-step cached))
+           ;; A regexp is matched here, in the page's characters from the worker.
+           (vellumory--search-regexp
+            ;; Fetching the page's characters waits for the worker, and timers
+            ;; run meanwhile: busy, so none of them pumps this search again.
+            (let ((generation vellumory--search-generation) (job vellumory--search-job) result)
+              (setq vellumory--search-busy t)
+              (unwind-protect
+                  (setq result (vellumory--regexp-page-result page vellumory--search-query
+                                                              vellumory--search-case-sensitive))
+		(setq vellumory--search-busy nil))
+              (when (and (= generation vellumory--search-generation) (eq job vellumory--search-job))
+		(vellumory--search-cache-put page result)
+		(vellumory--search-step result)
+		(vellumory--search-redraw))
+              ;; One page at a time: the next from a timer, so that keys are
+              ;; read in between (a long document without a match would
+              ;; otherwise hold Emacs until its last page).
+              (when vellumory--search-job
+		(setq yielded t
+                      vellumory--search-status (format "Searching page %s…" (vellumory--page-description page)))
+		(force-mode-line-update)
+		(let ((buffer (current-buffer)))
+                  (run-at-time 0 nil (lambda ()
+                                       (when (buffer-live-p buffer)
+					 (with-current-buffer buffer (vellumory--pump)))))))))
+           (t
+            (let ((generation vellumory--search-generation) (hash vellumory--hash)
+                  (query vellumory--search-query))
+              (setq vellumory--search-busy t
+                    vellumory--search-status (format "Searching page %s…" (vellumory--page-description page)))
+              (force-mode-line-update)
+              (vellumory--rpc
+               "search" `((page . ,page) (query . ,query) (case_sensitive . ,(if vellumory--search-case-sensitive t :false)))
+               (lambda (reply)
+		 (setq vellumory--search-busy nil)
+		 (when (and (= generation vellumory--search-generation) (equal hash vellumory--hash))
+                   (let ((result (alist-get 'result reply)))
+                     (if-let* ((error (alist-get 'error reply)))
+			 (progn (setq vellumory--search-job nil vellumory--search-status error)
+				(message "Vellumory search: %s" error))
+                       (when (and (equal hash (alist-get 'hash result))
+                                  (equal query (alist-get 'query result)) (= page (alist-get 'page result)))
+			 (vellumory--search-cache-put page result)
+			 (vellumory--search-step result)
+			 (vellumory--search-redraw)))))
+		 (force-mode-line-update)
+		 (vellumory--pump)))))))))))
 
 (defun vellumory--search-move (direction &optional origin)
   "Look for the next match in DIRECTION, 1 forward or -1 backward.
