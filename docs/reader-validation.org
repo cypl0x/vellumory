@@ -131,8 +131,8 @@ deferred garbage collection, Vellumory's worst step was 6.1–18 ms (one or two
 collections in some runs; see below). The pinned pgtk Emacs 32, forced onto
 X11, added about 8 ms to every Emacs viewer's step (Vellumory 11.8–12.5 ms
 there, EAF's own Emacs 9.7 ms): that is pgtk's GTK path on X11, not the
-viewers. Under Wayland, pgtk's own display, no screen recording was made
-(x11grab sees X only).
+viewers. For Wayland, pgtk's own display, see the section after the next
+table.
 
 The same on the pinned Emacs 32.0.50 pgtk (the author's ThinkPad runs that
 version; here forced onto X11 under Xvfb, since x11grab records X only; EAF
@@ -152,6 +152,49 @@ keeps its own Emacs 31.1), two runs:
 pgtk on X11 adds about 8 ms to every Emacs viewer's median step, and here
 Vellumory's first change on opening comes after 67 ms instead of 7–9 ms;
 EAF's Qt window does not go through it. The order otherwise holds.
+
+** The same under Wayland (2026-12-24)
+pgtk's own display is Wayland, and x11grab sees X only. =Review.lean wayland=
+starts sway on wlroots' headless backend (pixman renderer) with an output of
+1280 × 1024 at 200 Hz, and with =VELLUMORY_REVIEW_DISPLAY= naming its socket
+=Review.lean screenbench= runs the same script there. wf-recorder 0.6.0
+records the same 640 × 480 of the page area as checksums; it copies the
+compositor's frames one after another (every 5–7 ms, measured) and stamps each
+with the compositor's own time for it. It writes these times counted from its
+first frame and does not say when that was, so the flake builds it with one
+line changed to print it; that time is on the monotonic clock, and the harness
+sets it against the wall clock of the script's marks. (Waiting only for frames
+that differ, its default, it gave 6–11 ms between frames and never ended on a
+still screen: it sees its stop signal only when a frame arrives.)
+
+Pinned Emacs 32.0.50 pgtk, tracemonkey, two runs:
+
+| Viewer            | Open: settled | Jump: settled | Step: median | Step: worst |
+|-------------------+---------------+---------------+--------------+-------------|
+| Vellumory         | 178–208 ms    | 34–53 ms      | 13.4–13.9 ms | 17–23 ms    |
+| emacs-reader      | 175–212 ms    | 54–62 ms      | 16.9–17.4 ms | 69–89 ms    |
+| pdf-tools         | 448–493 ms    | 72–82 ms      | 11.5–12.6 ms | 103–109 ms  |
+| pdf-tools roll    | 447–453 ms    | 93 ms         | 14.6–16.7 ms | 100–128 ms  |
+| pdf-tools, vimura | 817–846 ms    | 273–276 ms    | 16.4–16.7 ms | 371–396 ms  |
+| DocView           | 356–607 ms    | 207–262 ms    | 11.7–16.2 ms | 283–320 ms  |
+| doc-tools         | 1373–1381 ms  | 437–440 ms    | 12.2–16.0 ms | 26–28 ms    |
+
+What holds: Vellumory's worst step is the shortest, as under X, and its jumps
+settle first. What does not: opening, it is level with emacs-reader here
+(under X it settled in a third of the time), and its first change on opening
+comes after 105–125 ms, not 7–9 ms. The median steps are level; they cannot
+be told apart at this precision. A client under Wayland draws once per frame
+of its output (5 ms here) and the recorder sees a frame every 5–7 ms, and the
+server these runs were made on was busy with other work throughout (load
+average 9–14 on its 12 threads; later 19–27, when no further runs were made).
+Single runs of Vellumory before and after gave median steps of 9.0, 10.6 and
+15.1–16.6 ms, of pdf-tools 9.5 and 16.9–20.5 ms: the spread between runs is
+wider than the differences between viewers. The figures are therefore upper
+bounds, to be made again on a quiet machine.
+
+Not measured there: EAF (its viewer did not start in that compositor: =eaf:
+*ERROR*: Wrong type argument: number-or-marker-p, nil=), and the desktop
+readers and =--keys=, whose input is X input (xdotool).
 
 Running them took: doc-tools without the loads of its author's paths
 (=/home/dalanicolai/git/…=) and with its 96-pixel step set; the vimura fork with

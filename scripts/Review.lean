@@ -34,6 +34,8 @@ def isWayland (display : String) : Bool := display.startsWith "wayland"
     the pixman renderer, no XWayland) and print its socket for
     VELLUMORY_REVIEW_DISPLAY: the review then runs as on a Wayland desktop. -/
 def startWayland (_ : Parsed) : IO UInt32 := do
+  -- 200 frames a second, as the X recordings of the screen benchmark: a
+  -- client under Wayland draws once per frame of its output.
   let root ← IO.currentDir
   let runtime := System.FilePath.mk ((← IO.getEnv "XDG_RUNTIME_DIR").getD "/tmp")
   let sockets : IO (List String) := do
@@ -42,7 +44,7 @@ def startWayland (_ : Parsed) : IO UInt32 := do
   let before ← sockets
   let config := root / "target/review/sway.conf"
   IO.FS.createDirAll (root / "target/review")
-  IO.FS.writeFile config "xwayland disable\noutput * resolution 1280x1024\ndefault_border none\n"
+  IO.FS.writeFile config "xwayland disable\noutput * mode --custom 1280x1024@200Hz\ndefault_border none\n"
   let _ ← IO.Process.spawn {
     cmd := "sway", args := #["--config", config.toString]
     env := #[("WLR_BACKENDS", some "headless"), ("WLR_RENDERER", some "pixman"),
@@ -762,15 +764,19 @@ structure Frame where
   time : Float
   hash : String
 
-/-- A framemd5 recording: each frame's wall-clock time (START plus its pts in
-    microseconds) and checksum. -/
+/-- A framemd5 recording: each frame's wall-clock time (START plus its pts, in
+    the units its header names: microseconds from ffmpeg's x11grab, 1/90000 s
+    from wf-recorder) and checksum. -/
 def readFrames (path : System.FilePath) (start : Float) : IO (Array Frame) := do
   let mut frames := #[]
+  let mut ticks := 1e6
   for line in (← IO.FS.readFile path).splitOn "\n" do
+    if line.startsWith "#tb 0: 1/" then
+      ticks := ((line.drop 9).trimAscii.toString.toNat?.map (·.toFloat)).getD ticks
     let parts := (line.splitOn ",").map (·.trimAscii.toString)
     if line.startsWith "#" || parts.length < 6 then continue
     let some pts := parts[1]!.toNat? | continue
-    frames := frames.push { time := start + pts.toFloat / 1e6, hash := parts[5]! }
+    frames := frames.push { time := start + pts.toFloat / ticks, hash := parts[5]! }
   return frames
 
 /-- How long after TIME the region first changed, and when it last changed
@@ -805,10 +811,22 @@ def wallClock : IO Float := do
 
 /-- A recording of DISPLAY's page area into MD5 for SECONDS: 640 × 480 in the
     middle of the page area (never a mode line, header or sidebar), at 200
-    frames a second, as timestamped checksums. -/
+    frames a second, as timestamped checksums. Under X ffmpeg asks for the
+    screen 200 times a second; under Wayland wf-recorder copies the
+    compositor's frames one after another, each with the compositor's time
+    for it (the flake's wf-recorder says when the first one was). Not only
+    the frames that differ: waiting for one on a still screen, wf-recorder
+    does not see the signal that ends the recording. -/
 def startRecording (display : String) (md5 : System.FilePath) (seconds : Nat) :
     IO (IO.Process.Child { stdin := .inherit, stdout := .null, stderr := .piped }) :=
-  IO.Process.spawn {
+  if isWayland display then IO.Process.spawn {
+    cmd := "timeout"
+    stdout := .null
+    stderr := .piped
+    env := #[("WAYLAND_DISPLAY", some display)]
+    args := #["-s", "INT", toString seconds, "wf-recorder", "-y", "--no-damage", "-g", "320,260 640x480",
+      "-m", "framemd5", "-c", "rawvideo", "-f", md5.toString] }
+  else IO.Process.spawn {
     cmd := "ffmpeg"
     stdout := .null
     stderr := .piped
@@ -821,9 +839,17 @@ def recordedFrames (viewer : String) (recording : IO.Process.Child { stdin := .i
     (md5 : System.FilePath) : IO (Array Frame) := do
   let errors ← recording.stderr.readToEnd
   let _ ← recording.wait
-  let start ← match (errors.splitOn "start: ")[1]? >>= fun rest => decimal? ((rest.splitOn ",")[0]!) with
-    | some s => pure s
-    | none => throw <| IO.userError s!"{viewer}: no recording start in ffmpeg's output"
+  -- wf-recorder's first frame in microseconds of the compositor's clock, the
+  -- monotonic one, set against the wall clock of the marks.
+  let wall ← wallClock
+  let monotonic := (← IO.monoNanosNow).toFloat / 1e9
+  let first := (errors.splitOn "first frame at ")[1]? >>= fun rest =>
+    ((rest.splitOn "\n")[0]!).trimAscii.toString.toNat?
+  let start ← match first with
+    | some microseconds => pure (microseconds.toFloat / 1e6 + (wall - monotonic))
+    | none => match (errors.splitOn "start: ")[1]? >>= fun rest => decimal? ((rest.splitOn ",")[0]!) with
+      | some s => pure s
+      | none => throw <| IO.userError s!"{viewer}: no recording start in the recorder's output"
   readFrames md5 start
 
 /-- Each action's response: until the next action (or for three seconds). -/
@@ -1125,8 +1151,12 @@ def screenViewer (root : System.FilePath) (emacs display viewer file : String) (
   -- One daemon per display: benchmarks on other displays keep theirs.
   let name := s!"vellumory-screen{display.replace ":" ""}"
   let socket := s!"--socket-name={name}"
-  let env := #[("DISPLAY", some display), ("GDK_BACKEND", some "x11"), ("WAYLAND_DISPLAY", none),
-    ("VELLUMORY_REVIEW_ROOT", some root.toString)]
+  let env := (if isWayland display
+      then #[("DISPLAY", none), ("GDK_BACKEND", some "wayland"), ("WAYLAND_DISPLAY", some display)]
+      else #[("DISPLAY", some display), ("GDK_BACKEND", some "x11"), ("WAYLAND_DISPLAY", none)]) ++
+    #[("VELLUMORY_REVIEW_ROOT", some root.toString)]
+  if input && isWayland display then
+    throw <| IO.userError "input as a user's (--keys) is measured under X only"
   let client (code : String) : IO String := do
     let out ← IO.Process.output { cmd := "emacsclient", args := #[socket, "--eval", code] }
     unless out.exitCode == 0 do throw <| IO.userError s!"{viewer}: {out.stderr.trimAscii}"
