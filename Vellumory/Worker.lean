@@ -406,17 +406,25 @@ def render (shared : Shared) (opened : Opened) (cookie : Native.Cookie) (params 
   if persist then IO.FS.createDirAll (shared.persistent / (key.take 2).toString)
   let started ← IO.monoNanosNow
   let hit ← path.pathExists
-  let (size, timing) ← if hit then pure ((← path.metadata).byteSize.toNat, none) else do
-    let result ← Native.renderTimed opened.doc cookie page.toUInt32 width.toUInt32
-      columns.start.toUInt32 band.start.toUInt32 columns.stop.toUInt32 band.stop.toUInt32 theme overlay
-      (file := some path)
-    pure (result.size, some result)
-  let gone ← if persist then pure [] else shared.store.atomically do
-    let (next, gone) := (← get).touch key size
-    set next
-    return gone
-  for old in gone do
-    try IO.FS.removeFile (shared.runtime / (old ++ ".ppm")) catch _ => pure ()
+  let rasterize : IO Native.RenderResult := Native.renderTimed opened.doc cookie page.toUInt32 width.toUInt32
+    columns.start.toUInt32 band.start.toUInt32 columns.stop.toUInt32 band.stop.toUInt32 theme overlay
+    (file := some path)
+  let touch (size : Nat) : IO Unit := do
+    let gone ← if persist then pure [] else shared.store.atomically do
+      let (next, gone) := (← get).touch key size
+      set next
+      return gone
+    for old in gone do
+      try IO.FS.removeFile (shared.runtime / (old ++ ".ppm")) catch _ => pure ()
+  let kept ← if hit then (try pure (some (← path.metadata).byteSize.toNat) catch _ => pure none) else pure none
+  if let some size := kept then touch size
+  -- Another thread, or for a kept preview another worker, may have evicted the
+  -- file between the look at it and its use here: then it is made again.
+  let hit ← if kept.isSome then path.pathExists else pure false
+  let timing ← if hit then pure none else do
+    let result ← rasterize
+    touch result.size
+    pure (some result)
   let elapsed := ((← IO.monoNanosNow) - started).toFloat / 1e6
   let timed : List (String × Json) := match timing with
     | some t => [("raster_ms", toJson t.rasterMs), ("list_ms", toJson t.listMs), ("built", toJson t.built)]
@@ -650,7 +658,7 @@ def serve : IO UInt32 := do
         unless id.isNull do
           shared.send <| Json.mkObj [("id", id), ("result", Json.mkObj [("dequeued", toJson removed.length)])]
       | _ =>
-        let some doc := opened.get? (← optionalNat params "doc" 0) | throw <| IO.userError "No document is open"
+        let some doc := opened.get? (← optionalNat params "doc" 0) | throw <| IO.userError "The document is not open in the worker: reload it"
         let cookie ← Native.Cookie.new
         let priority ← optionalNat params "priority" 0
         if method == "render" then

@@ -268,14 +268,21 @@ static int read_all(int fd, void *data, size_t length) {
 
 static int write_all(int fd, const void *data, size_t length);
 
+/* Into PENDING (SIZE bytes) the name of a file beside PATH to write first and
+   rename into place, no other process's or thread's: under one name for all,
+   the first to finish takes the file away from the rest. 0 if too long. */
+static int pending_name(char *pending, size_t size, const char *path) {
+    static unsigned counter;
+    int length = snprintf(pending, size, "%s.pending-%ld-%u", path, (long)getpid(),
+                          __atomic_fetch_add(&counter, 1, __ATOMIC_RELAXED));
+    return length >= 0 && (size_t)length < size;
+}
+
 /* Write LENGTH bytes of DATA to PATH by way of a pending file renamed into
    place; 0 on failure, which leaves nothing behind. */
 static int write_atomically(const char *path, const void *data, size_t length) {
-    static unsigned counter;
     char pending[4096];
-    if (snprintf(pending, sizeof(pending), "%s.pending-%ld-%u", path, (long)getpid(),
-                 __atomic_fetch_add(&counter, 1, __ATOMIC_RELAXED)) >= (int)sizeof(pending))
-        return 0;
+    if (!pending_name(pending, sizeof(pending), path)) return 0;
     int fd = open(pending, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
     if (fd < 0) return 0;
     int ok = write_all(fd, data, length);
@@ -3802,23 +3809,10 @@ lean_obj_res vellumory_native_transition_frame(b_lean_obj_arg old_path, b_lean_o
         total = pixels * 4;
     }
     /* Written beside, then renamed: a reader never sees half a frame. */
-    const char *target = lean_string_cstr(out_path);
-    size_t target_length = strlen(target);
-    char *partial = malloc(target_length + 9);
-    if (!partial) { free(out); free(words); return failure("out of memory"); }
-    memcpy(partial, target, target_length);
-    memcpy(partial + target_length, ".partial", 9);
-    FILE *f = fopen(partial, "wb");
-    int ok = f && fwrite(written, 1, total, f) == total;
-    if (f && fclose(f) != 0) ok = 0;
+    int ok = write_atomically(lean_string_cstr(out_path), written, total);
     free(out);
     free(words);
-    if (!ok || rename(partial, target) != 0) {
-        remove(partial);
-        free(partial);
-        return failure("could not write the transition frame");
-    }
-    free(partial);
+    if (!ok) return failure("could not write the transition frame");
     return lean_io_result_mk_ok(lean_box(0));
 }
 
@@ -3969,10 +3963,9 @@ lean_obj_res vellumory_native_compose(b_lean_obj_arg files, b_lean_obj_arg numbe
             }
         }
         const char *target = lean_string_cstr(out_path);
-        size_t length = strlen(target);
-        partial = fz_malloc(ctx, length + 9);
-        memcpy(partial, target, length);
-        memcpy(partial + length, ".partial", 9);
+        size_t size = strlen(target) + 64;
+        partial = fz_malloc(ctx, size);
+        if (!pending_name(partial, size, target)) fz_throw(ctx, FZ_ERROR_SYSTEM, "Cannot write %s", target);
         pdf_write_options options = pdf_default_write_options;
         options.do_garbage = 3;
         options.do_compress = 1;

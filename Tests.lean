@@ -1821,6 +1821,13 @@ def testCompose : IO Unit := do
     ensure (((← Native.pageText doc 0).splitOn "Vellumory / 2").length > 1 &&
       ((← Native.pageText doc 2).splitOn "Vellumory / 4").length > 1) "pages in the order given"
     let fails := fun (act : IO UInt32) => do try let _ ← act; pure false catch _ => pure true
+    -- Several at once under one name, as Emacs sessions opening one list do: none takes another's file.
+    let same := dir / "same.pdf"
+    let racing ← (List.range 8).mapM fun _ => IO.asTask (prio := .dedicated)
+      (Native.compose #[reader.toString, long.toString] ⟨#[1, 3, -1, 0, 0, 0, 1, 1, -1, 0, 0, 0]⟩ same.toString)
+    for task in racing do
+      ensure ((← IO.ofExcept (← IO.wait task)) == 4) "composing the same document at once"
+    ensure (!(← dir.readDir).any fun entry => (entry.fileName.splitOn ".pending-").length > 1) "no pending file stays"
     ensure (← fails (Native.compose #[reader.toString] ⟨#[2, 9, -1, 0, 0, 0]⟩ (dir / "x.pdf").toString))
       "pages beyond the document are refused"
     -- The command line: cached by the parts and the sources' content.
@@ -2050,7 +2057,8 @@ def testWorkerDocuments : IO Unit := do
     request 5 "close" [("doc", toJson (1 : Nat))]
     request 6 "text" [("page", toJson (0 : Nat)), ("doc", toJson (1 : Nat))]
     let closed ← replies
-    ensure (((byId closed 6).bind fun r => (r.getObjValAs? String "error").toOption) == some "No document is open")
+    ensure (((byId closed 6).bind fun r => (r.getObjValAs? String "error").toOption) ==
+      some "The document is not open in the worker: reload it")
       "a closed document is gone"
     request 7 "text" [("page", toJson (0 : Nat)), ("doc", toJson (2 : Nat))]
     let _ ← child.stdout.getLine

@@ -2040,7 +2040,7 @@ odd pages on the left of two columns are pairs, on the right a book's spreads."
          (format "No such file: %s" (abbreviate-file-name buffer-file-name)))
         ((and vellumory--file (eql 0 (file-attribute-size (file-attributes vellumory--file))))
          "The document is empty")
-        (t error)))
+        (t (vellumory-edit--explain error))))
 
 (defcustom vellumory-reflow-text-size 11
   "Points of text in reflowable documents (EPUB, FB2), as laid out on pages.

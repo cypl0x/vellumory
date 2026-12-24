@@ -32,6 +32,10 @@ where the prebuilt archives are.
 - Text recognition, validation and other long work is shown in the mode line
   with its time, and ~C-c C-k~ stops it; the document stays as it was.
   Quitting Emacs during a long edit asks first.
+- Errors are said plainly: a missing program is named as one, a full disk,
+  missing permission or a file that is no PDF as that.
+- The same virtual document opened in several Emacs sessions at once failed
+  in all but one ("Cannot write…").
 - A document opened from an archive can be copied (~C-x C-w~); editing it says
   that it is only read.
 - Finding text: ~RET~ stays at the match shown.  Pressed after the match had

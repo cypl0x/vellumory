@@ -4023,6 +4023,16 @@ still held shows it, though no reply comes for it."
   (should (string-match-p "older than the Lisp.*vellumory-download-worker"
                           (vellumory-edit--explain "unknown operation transform")))
   (should (equal (vellumory-edit--explain "qpdf failed") "qpdf failed"))
+  ;; The system's errors: a bare name is a program, a path a file.
+  (pcase-dolist (`(,said . ,plain)
+                 '(("no such file or directory (error code: 2)\n  file: ocrmypdf" . "The program ocrmypdf is not installed")
+                   ("no such file or directory (error code: 2)\n  file: /x/none.pdf" . "No such file: /x/none\\.pdf\\'")
+                   ("permission denied (error code: 13)\n  file: /x/store" . "No permission for /x/store\\'")
+                   ("resource exhausted (error code: 28, no space left on device)\n  file: /x/paper.pdf.vellumory-12-34"
+                    . "The disk is full: /x/paper\\.pdf was not written")
+                   ("device busy (error code: 16)\n  file: /x/a.pdf" . "device busy: /x/a\\.pdf")
+                   ("no objects found" . "not a PDF")))
+    (should (string-match-p plain (vellumory-edit--explain said))))
   (should-not (vellumory-edit--explain nil)))
 
 (ert-deftest vellumory-download-worker-checks-unpacks-and-uses-it ()

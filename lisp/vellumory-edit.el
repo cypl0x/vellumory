@@ -284,12 +284,28 @@ options for every job, such as printing on both sides."
                            (format "Vellumory: %s failed: %s" vellumory-print-program said)))))))))
 
 (defun vellumory-edit--explain (failure)
-  "FAILURE, a worker's error text, with what to do when the worker is too old.
+  "FAILURE, a worker's error text, in plain words when its cause is known.
 A worker older than the Lisp does not know the newer operations, as
-after `vellumory-download-worker' fell back to an earlier release."
-  (if (and (stringp failure) (string-match-p "\\`unknown operation " failure))
-      (concat failure ": this worker program is older than the Lisp.  M-x vellumory-download-worker gets this version's when its release has one for this system; the README says how to build it")
-    failure))
+after `vellumory-download-worker' fell back to an earlier release.  An
+error of the system names a file: a program when it is a bare name."
+  (cond
+   ((not (stringp failure)) failure)
+   ((string-match-p "\\`unknown operation " failure)
+    (concat failure ": this worker program is older than the Lisp.  M-x vellumory-download-worker gets this version's when its release has one for this system; the README says how to build it"))
+   ((equal failure "no objects found") "This is not a PDF, or it is damaged beyond repair")
+   ((string-match "\\`\\([^\n]*?\\) (error code: \\([0-9]+\\)[^\n]*)\n  file: \\(.+\\)\\'" failure)
+    (let* ((what (match-string 1 failure)) (code (string-to-number (match-string 2 failure)))
+           (name (match-string 3 failure))
+           ;; Written beside the document first, under a name of its own.
+           (file (abbreviate-file-name (replace-regexp-in-string "\\.\\(?:vellumory\\|pending\\)-[0-9-]+\\'" "" name))))
+      (cond ((and (= code 2) (not (string-search "/" name)))
+             (format "The program %s is not installed, or not in Emacs's PATH; M-x vellumory-doctor says more" name))
+            ((= code 2) (format "No such file: %s" file))
+            ((memq code '(1 13)) (format "No permission for %s" file))
+            ((= code 28) (format "The disk is full: %s was not written" file))
+            ((= code 30) (format "The file system is read-only: %s was not written" file))
+            (t (format "%s: %s" what file)))))
+   (t failure)))
 
 ;;;; Long runs: shown in the mode line, and stopped on request
 
