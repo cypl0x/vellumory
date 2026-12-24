@@ -23,6 +23,7 @@
 (?i)combinators
 (?i)comparepdf
 (?i)dalanicolai
+Alberti's
 (?i)ddjvu
 (?i)djvused
 (?i)debounced

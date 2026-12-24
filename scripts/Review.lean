@@ -1226,6 +1226,8 @@ def screenBench (p : Parsed) : IO UInt32 := do
     ("vellumory", emacs, s!"(progn (add-to-list 'load-path {repr (root / "lisp").toString}) (require 'vellumory) (setq vellumory-program {repr (root / ".lake/build/bin/vellumory").toString} vellumory-state-directory {repr state.toString} vellumory-show-thumbnails nil vellumory-follow-document-display nil))"),
     ("pdf-tools", emacs, pdfTools),
     ("pdf-tools-roll", emacs, pdfTools),
+    -- Andrea Alberti's branch: continuous scrolling is its pdf-view-mode.
+    ("pdf-tools-alberti", emacs, s!"(progn (load {repr (root / "tests/bench.el").toString} nil t) (vellumory-bench--pdf-tools-load {repr (← requiredEnv "VELLUMORY_PDF_TOOLS_ALBERTI")} {repr (← requiredEnv "VELLUMORY_TABLIST_LISP")}))"),
     -- Its server writes logs into ~: a home of its own.
     ("pdf-tools-vimura", emacs, s!"(screen-bench-load-vimura {repr (← requiredEnv "VELLUMORY_VIMURA")} {repr (← requiredEnv "VELLUMORY_TABLIST_LISP")} {repr (root / "target/review/screen/vimura-home").toString})"),
     ("doc-view", emacs, "(require 'doc-view)"),

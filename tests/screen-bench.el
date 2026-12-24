@@ -80,7 +80,7 @@ writes vimura.log and vimura_err.log into ~, so HOME becomes HOME."
        (list :open (lambda (file) (switch-to-buffer (vellumory-open file t)))
              :jump (lambda (page) (vellumory-goto-page page))
              :step (lambda () (vellumory-scroll 96))))
-      ((or 'pdf-tools 'pdf-tools-roll 'pdf-tools-vimura)
+      ((or 'pdf-tools 'pdf-tools-roll 'pdf-tools-vimura 'pdf-tools-alberti)
        (list :open (lambda (file)
                      (switch-to-buffer
                       (let ((auto-mode-alist (cons '("\\.pdf\\'" . pdf-view-mode) auto-mode-alist))
@@ -89,7 +89,8 @@ writes vimura.log and vimura_err.log into ~, so HOME becomes HOME."
                      (when (eq viewer 'pdf-tools-roll) (pdf-view-roll-minor-mode 1))
                      (pdf-view-fit-width-to-window))
              :jump (lambda (page) (pdf-view-goto-page page))
-             :step (if (eq viewer 'pdf-tools-roll)
+             ;; The fork's pdf-view-mode is the roll: the same command, in pixels.
+             :step (if (memq viewer '(pdf-tools-roll pdf-tools-alberti))
                        (lambda () (pdf-roll-scroll-forward 96 nil t))
                      (lambda () (pdf-view-next-line-or-next-page (funcall lines 96))))))
       ('doc-view
@@ -131,6 +132,8 @@ writes vimura.log and vimura_err.log into ~, so HOME becomes HOME."
 (defun screen-bench--start ()
   "Begin a reading: one window on an empty buffer, then a second's rest."
   (setq screen-bench--marks nil)
+  ;; No question about a file above 10 MB: a reading waits for nobody.
+  (setq large-file-warning-threshold nil)
   (delete-other-windows)
   (switch-to-buffer (get-buffer-create "*screen-bench*"))
   (redisplay t)

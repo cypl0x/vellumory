@@ -502,6 +502,23 @@
                 VELLUMORY_PICTURE_FONT = "${pkgs.maple-mono.NF}/share/fonts/truetype/MapleMono-NF-Regular.ttf";
                 VELLUMORY_PDF_TOOLS_LISP = "${pkgs.emacsPackages.pdf-tools}/share/emacs/site-lisp/elpa/pdf-tools-${pkgs.emacsPackages.pdf-tools.version}";
                 VELLUMORY_TABLIST_LISP = "${pkgs.emacsPackages.tablist}/share/emacs/site-lisp/elpa/tablist-${pkgs.emacsPackages.tablist.version}";
+                # pdf-tools as Andrea Alberti carries it on (branch merged, 2.3.2 of
+                # 2026-12-24: continuous scrolling by default, pages rendered
+                # without waiting), for the screen benchmark; its epdfinfo is built
+                # as the package's is.
+                VELLUMORY_PDF_TOOLS_ALBERTI =
+                  let
+                    fork = pkgs.emacsPackages.pdf-tools.overrideAttrs (_: {
+                      version = "2.3.2";
+                      src = pkgs.fetchFromGitHub {
+                        owner = "alberti42";
+                        repo = "pdf-tools";
+                        rev = "1f821d39bf101e724cfd24ef2f47996ace85a5f4";
+                        hash = "sha256-u5vykYJnsQHLxPh6Ry0ZkVT157KeNOSK5ljmB1zwjaE=";
+                      };
+                    });
+                  in
+                  "${fork}/share/emacs/site-lisp/elpa/pdf-tools-${fork.version}";
                 VELLUMORY_READER_LISP = "${emacsReaderFor pkgs}";
                 VELLUMORY_EMACS_MASTER = "${
                   emacs-master.packages.${pkgs.stdenv.hostPlatform.system}.emacs-git-pgtk
