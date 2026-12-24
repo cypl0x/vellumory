@@ -1395,7 +1395,9 @@ can fix it, offers a button.
   load the autoloads (add =(require 'vellumory-autoloads)=).
 - *"Vellumory needs a graphical Emacs with image support"*: start Emacs on
   a graphical display; =emacs -nw= cannot show pages.
-- *The header line says "Worker stopped"*: the worker's messages are in
+- *The header line says "Worker stopped"*: a worker that ends is replaced by
+  itself and the documents are opened again; this stays only after three
+  ends within a minute.  The worker's messages are in
   the buffer =" *Vellumory worker diagnostics*"= (the name starts with a space).
   =r= reloads and starts a new worker.  In a shell, =vellumory --help=
   should list the subcommands; if not, check =vellumory-program=.

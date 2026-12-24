@@ -167,6 +167,50 @@
             (should (string-prefix-p "warning number " (buffer-string))))
         (delete-process pipe)))))
 
+(defun vellumory-test--opened-again ()
+  "Non-nil once the document of this buffer was opened by a worker again."
+  (not (string-match-p "\\`\\(Worker stopped\\|Opening\\)" (or vellumory--status ""))))
+
+(ert-deftest vellumory-worker-that-ends-is-started-again-up-to-a-limit ()
+  "A worker that ends with a document open is replaced and the document
+opened again; the third end within a minute is left alone and said so,
+and a reload still starts one.  A worker asked to stop is not replaced."
+  (let* ((program (getenv "VELLUMORY_TEST_PROGRAM")) (pdf (getenv "VELLUMORY_TEST_PDF"))
+         (vellumory-program program)
+         (vellumory-state-directory (make-temp-file "vellumory-restart-state-" t))
+         (vellumory--worker-ends nil))
+    (skip-unless (and program pdf))
+    (let ((reader (vellumory-open pdf t)))
+      (unwind-protect
+          (with-current-buffer reader
+            (should (vellumory-test--wait (lambda () vellumory--pages)))
+            (let ((pages (length vellumory--pages)))
+              (dotimes (_ 2)
+                (let ((old vellumory--process))
+                  (signal-process old 'SIGKILL)
+                  (should (vellumory-test--wait
+                           (lambda () (and (not (eq vellumory--process old))
+                                           (process-live-p vellumory--process)
+                                           (vellumory-test--opened-again)))))
+                  (should (= (length vellumory--pages) pages))))
+              (let ((old vellumory--process))
+                (signal-process old 'SIGKILL)
+                (should (vellumory-test--wait
+                         (lambda () (string-match-p "not started again" (or vellumory--status "")))))
+                (should (eq vellumory--process old))
+                (should-not (process-live-p vellumory--worker)))
+              (vellumory-reload)
+              (should (vellumory-test--wait (lambda () (vellumory-test--opened-again))))
+              ;; Asked to stop: no other is started.
+              (let ((old vellumory--process) (ends (length vellumory--worker-ends)))
+                (vellumory--stop-worker old)
+                (should (vellumory-test--wait (lambda () (not (process-live-p old)))))
+                (sit-for 0.2)
+                (should (eq vellumory--process old))
+                (should (= (length vellumory--worker-ends) ends)))))
+        (kill-buffer reader)
+        (delete-directory vellumory-state-directory t)))))
+
 (ert-deftest vellumory-recenter-is-advised-when-emacs-rests ()
   "The advice around the primitive `recenter' waits for a timer where
 there is idle time (advising it loads the native compiler), and is put on

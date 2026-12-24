@@ -6,6 +6,10 @@ where the prebuilt archives are.
 
 * Not yet released (on main)
 
+- A worker that ends while documents are open is replaced by itself and
+  the documents are opened again where they were; after three ends within
+  a minute it is left stopped and the header line says so (~r~ tries once
+  more).
 - The first document of a session opens sooner where Emacs compiles
   natively: the advice around ~recenter~ is put on a second later, when
   Emacs rests, instead of loading the native compiler while the document

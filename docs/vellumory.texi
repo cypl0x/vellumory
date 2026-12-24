@@ -5979,8 +5979,14 @@ text terminals cannot show them.
 @cindex worker stopped
 @cindex diagnostics
 
-The header line reads "Worker stopped:" followed by the reason: the worker
-program has ended.  Its messages are in the hidden buffer
+A worker that ends while documents are open is replaced at once and the
+documents are opened again where they were; the echo area says so.  Edits
+are not lost by it: each was written to the file when it was made.  Only
+when the worker has ended three times within a minute is no other started@comma{}
+since a document that breaks it would break the next one too.
+
+The header line then reads "Worker stopped:" followed by the reason.  The
+worker's messages are in the hidden buffer
 @samp{" *Vellumory worker diagnostics*"} (the name starts with a space; type it
 with @code{C-x b} and a leading space); it keeps the last 200@comma{}000 characters.
 Press @code{r} to reload: that starts a new

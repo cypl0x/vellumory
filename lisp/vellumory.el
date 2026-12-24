@@ -373,6 +373,7 @@ EVENT."
     (dolist (buffer (buffer-list))
       (with-current-buffer buffer
         (when (eq process vellumory--process)
+          (push buffer (process-get process 'vellumory-left))
           (when vellumory--inflight (clrhash vellumory--inflight))
           ;; What was asked and will never be answered is asked again by
           ;; the next worker: a search in flight, and the pages whose text,
@@ -386,7 +387,49 @@ EVENT."
           (when (eq (cdr-safe (bound-and-true-p vellumory--form-fields)) 'pending)
             (setq vellumory--form-fields nil))
           (setq vellumory--status (concat "Worker stopped: " (string-trim event)))
-          (force-mode-line-update))))))
+          (force-mode-line-update))))
+    ;; It ended with documents open and nobody asked it to: start another.
+    (when-let* ((buffers (process-get process 'vellumory-left))
+                ((not (process-get process 'vellumory-asked-to-stop))))
+      (vellumory--worker-ended-unasked buffers))))
+
+(defvar vellumory--worker-ends nil
+  "When, as `float-time', the worker last ended without being asked to.")
+
+(defconst vellumory--worker-ends-limit 3
+  "So many unasked ends within a minute, and no new worker is started.")
+
+(defun vellumory--worker-ended-unasked (buffers)
+  "Start a worker again for BUFFERS, whose worker ended with them open.
+Not when it has ended `vellumory--worker-ends-limit' times within a
+minute: a document that breaks it would break it again and again.  The
+status of the documents then says so; \\[vellumory-reload] tries once more."
+  (let ((now (float-time)))
+    (setq vellumory--worker-ends
+          (cons now (seq-filter (lambda (at) (< (- now at) 60)) vellumory--worker-ends)))
+    (if (>= (length vellumory--worker-ends) vellumory--worker-ends-limit)
+        (dolist (buffer buffers)
+          (when (buffer-live-p buffer)
+            (with-current-buffer buffer
+              (setq vellumory--status
+                    (format "%s (%d times within a minute; not started again, r tries once more)"
+                            vellumory--status (length vellumory--worker-ends)))
+              (force-mode-line-update))))
+      ;; From a timer: a sentinel is no place to start processes and wait.
+      (run-at-time 0 nil #'vellumory--reopen-after-worker-end buffers))))
+
+(defun vellumory--reopen-after-worker-end (buffers)
+  "Open the documents of BUFFERS again with a new worker, where they were."
+  (dolist (buffer buffers)
+    (when (buffer-live-p buffer)
+      (with-current-buffer buffer
+        (when (and (derived-mode-p 'vellumory-mode) (not (process-live-p vellumory--process)))
+          (let ((why vellumory--status))
+            (condition-case err
+                (progn (vellumory-reload)
+                       (message "Vellumory: %s; a new worker was started" why))
+              (error (setq vellumory--status (format "%s; no new worker: %s" why (error-message-string err)))
+                     (force-mode-line-update)))))))))
 
 (defvar vellumory--diagnostics-limit 200000
   "Characters of the worker's diagnostics kept; older ones are dropped.")
@@ -453,6 +496,7 @@ running two seconds later."
   (when-let* ((process (or process vellumory--worker)) ((process-live-p process)))
     ;; A worker on its way out takes no new documents: the next one starts afresh.
     (when (eq process vellumory--worker) (setq vellumory--worker nil))
+    (process-put process 'vellumory-asked-to-stop t)
     (process-send-eof process)
     (run-at-time 2 nil (lambda () (when (process-live-p process) (delete-process process))))))
 
