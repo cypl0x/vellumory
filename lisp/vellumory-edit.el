@@ -320,10 +320,11 @@ it led to."
                               (substitute-command-keys "\\[vellumory-undo]"))
                     "Already in that state"))))
 
-(defun vellumory--edit (operation)
+(defun vellumory--edit (operation &optional failure)
   "Apply OPERATION (an alist) to the visited document.
 Operations carrying passwords go through standard input, never the command
-line, which other users can read."
+line, which other users can read.  FAILURE, when given, is called with the
+error's text in the document's buffer should the edit fail."
   (let ((file (vellumory--edit-file))
         (json (json-serialize operation)))
     ;; Every edit rewrites the file, which invalidates digital signatures.
@@ -334,8 +335,8 @@ line, which other users can read."
                              (if (= vellumory--signed 1) "its signature" (format "its %d signatures" vellumory--signed))))))
       (user-error "Not edited"))
     (if (seq-some (lambda (key) (assq key operation)) '(user owner password))
-        (vellumory--cli (list "edit" file "-") #'vellumory--after-edit nil json)
-      (vellumory--cli (list "edit" file json) #'vellumory--after-edit))))
+        (vellumory--cli (list "edit" file "-") #'vellumory--after-edit nil json failure)
+      (vellumory--cli (list "edit" file json) #'vellumory--after-edit nil nil failure))))
 
 ;;;###autoload
 (defun vellumory-stamp (file pages &optional under)
@@ -359,14 +360,18 @@ Neither password is recorded in the history."
                      (completing-read "Changes allowed: " '("all" "annotate" "form" "assembly" "none")
                                       nil t nil nil "all")
                      (y-or-n-p "Allow copying text and images? ")))
-  ;; The reader reopens the result with the password.  Should the edit be
-  ;; refused or fail, the document keeps the one it had.
-  (let ((before vellumory--password) (buffer (current-buffer)) done)
-    (setq vellumory--password (and (not (string-empty-p user)) user))
+  ;; The reader reopens the result with the password, which it has before
+  ;; the edit ends: the changed file may be noticed first.  Should the edit
+  ;; be refused or fail, the document keeps the one it had.
+  (let* ((before vellumory--password) (buffer (current-buffer)) done
+         (new (and (not (string-empty-p user)) user)))
+    (setq vellumory--password new)
     (unwind-protect
         (progn
           (vellumory--edit `((op . "encrypt") (user . ,user) (owner . ,owner) (print . ,print)
-                             (modify . ,modify) (extract . ,(if extract t :false))))
+                             (modify . ,modify) (extract . ,(if extract t :false)))
+                           (lambda (_said)
+                             (when (equal vellumory--password new) (setq vellumory--password before))))
           (setq done t))
       (unless done
         (when (buffer-live-p buffer)
@@ -605,18 +610,30 @@ earlier OCR layer; force rasterizes every page first.  Recorded and undoable."
 (defvar-local vellumory--history nil)
 
 (defun vellumory--history-tree (nodes)
-  "Lines (INDEX . PREFIX) of NODES in depth-first order, children oldest first."
-  (let ((children (make-hash-table :test #'eql)) lines)
+  "Lines (INDEX . PREFIX) of NODES in depth-first order, children oldest first.
+A state with one successor continues straight below it; only where the
+history branches are the successors drawn as branches and indented, so a
+long run of edits stays at the margin.  Walked with a list of its own:
+a history may be longer than Lisp may recurse."
+  (let ((children (make-hash-table :test #'eql)) lines
+        ;; Entries (INDEX PREFIX BELOW): the line's prefix, and that of the
+        ;; lines under it.
+        (todo (list (list 0 "" ""))))
     (cl-loop for node across nodes for i from 0
              when (alist-get 'parent node)
              do (push i (gethash (alist-get 'parent node) children)))
-    (cl-labels ((walk (i prefix last root)
-                  (push (cons i (if root "" (concat prefix (if last "└─ " "├─ ")))) lines)
-                  (let ((kids (reverse (gethash i children))))
-                    (cl-loop for (kid . rest) on kids
-                             do (walk kid (if root "" (concat prefix (if last "   " "│  ")))
-                                      (null rest) nil)))))
-      (walk 0 "" t t))
+    (while todo
+      (pcase-let* ((`(,i ,prefix ,below) (pop todo))
+                   ;; Newest first, as collected: pushed in that order, the
+                   ;; oldest is taken next.
+                   (kids (gethash i children)))
+        (push (cons i prefix) lines)
+        (if (null (cdr kids))
+            (when kids (push (list (car kids) below below) todo))
+          (cl-loop for kid in kids for last = t then nil
+                   do (push (list kid (concat below (if last "└─ " "├─ "))
+                                  (concat below (if last "   " "│  ")))
+                            todo)))))
     (nreverse lines)))
 
 (defun vellumory--history-render ()

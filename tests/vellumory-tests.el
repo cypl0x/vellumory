@@ -786,7 +786,11 @@
           ;; The tree renderer itself, on a deeper branching shape.
           (should (equal (mapcar #'cdr (vellumory--history-tree
                                         [((parent)) ((parent . 0)) ((parent . 1)) ((parent . 0))]))
-                         '("" "├─ " "│  └─ " "└─ ")))
+                         '("" "├─ " "│  " "└─ ")))
+          ;; A long run of edits stays at the margin, however long.
+          (let ((chain (vconcat (cons '((parent)) (cl-loop for i below 5000 collect `((parent . ,i)))))))
+            (should (equal (delete-dups (mapcar #'cdr (vellumory--history-tree chain))) '("")))
+            (should (equal (mapcar #'car (vellumory--history-tree chain)) (number-sequence 0 5000))))
           (kill-buffer history)
           (kill-buffer buffer))
       (delete-directory directory t))))
@@ -1528,7 +1532,7 @@ its position names: the layout counts positions, inserting the text once."
 (ert-deftest vellumory-encryption-passwords-stay-off-the-command-line ()
   ;; Operations with passwords go through standard input.
   (let (calls)
-    (cl-letf (((symbol-function 'vellumory--cli) (lambda (args _callback &optional _buffer input)
+    (cl-letf (((symbol-function 'vellumory--cli) (lambda (args _callback &optional _buffer input _failure)
                                                    (push (list args input) calls)))
               ((symbol-function 'vellumory--edit-file) (lambda () "/doc.pdf")))
       (vellumory--edit '((op . "encrypt") (user . "u-secret") (owner . "o-secret") (print . "full")
@@ -1540,6 +1544,19 @@ its position names: the layout counts positions, inserting the text once."
       (should-not (cl-some (lambda (arg) (string-match-p "secret" arg)) encrypt))
       (should (equal (nth 2 rotate) (json-serialize '((op . "rotate") (pages . [1]) (degrees . 90)))))
       (should-not rotate-input)))
+  ;; The reader has the new password while the edit runs, and the one it
+  ;; had again when the edit fails.
+  (with-temp-buffer
+    (setq-local vellumory--password "old" vellumory--signed 0)
+    (let (failed during)
+      (cl-letf (((symbol-function 'vellumory--cli)
+                 (lambda (_args _callback &optional _buffer _input failure) (setq failed failure)))
+                ((symbol-function 'vellumory--edit-file) (lambda () "/doc.pdf")))
+        (vellumory-encrypt "new" "owner" "full" "all" t)
+        (setq during vellumory--password)
+        (funcall failed "qpdf: the disk is full"))
+      (should (equal during "new"))
+      (should (equal vellumory--password "old"))))
   ;; Opening an encrypted document asks for its password, again when wrong.
   (let* ((program (getenv "VELLUMORY_TEST_PROGRAM")) (source (getenv "VELLUMORY_TEST_PDF"))
          (directory (make-temp-file "vellumory-encrypted-" t))

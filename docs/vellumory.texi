@@ -3710,6 +3710,8 @@ c make current  v view without changing the file  d compare with now  g refresh 
 
 The filled circle is the current state.  Each line shows when the state
 was recorded@comma{} what the edit was@comma{} and the beginning of the snapshot's hash.
+A state with one successor continues straight below it; only where the
+history branches are the successors indented.
 
 @table @asis
 @item @kbd{@key{RET}} (@code{vellumory-history-checkout})
