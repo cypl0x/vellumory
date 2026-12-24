@@ -112,6 +112,13 @@ Tools, Journable, Folio and others).
   a temp file (=epdfinfo.c:751-866=); HiDPI renders 2× and displays with
   =:width=. Roll mode renders whole pages synchronously inside
   =pre-redisplay-functions= (=pdf-roll.el:194-238=); issues #344/#345/#373.
+- Checked again on 2026-12-24: emacs-reader is now EMuReader
+  ([[https://codeberg.org/MonadicSheep/emureader][codeberg]]), on GNU ELPA as =emureader= (0.4.0 on 2026-11-04 with the new
+  name and per-window pages, 0.4.1 on 2026-12-16 with OpenBSD and a
+  non-blocking build command).  Submitted on emacs-devel on 2026-10-14
+  ([[https://lists.gnu.org/archive/html/emacs-devel/2026-10/msg00251.html][message]]), with the question whether it could be in Emacs beside or
+  instead of DocView; no decision found.  Its README: no LLM-generated
+  content is accepted.  What follows is of the revision read in October.
 - emacs-reader ([[https://codeberg.org/MonadicSheep/emacs-reader][codeberg]], 4fca3aa): dynamic module, 8 threads with cloned
   contexts, whole-page PPM via =create-image … 'pbm t=, ±5 page cache, one
   overlay per page; a canvas port branch exists. No document lock around

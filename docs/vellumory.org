@@ -3938,7 +3938,7 @@ Mozilla's pdf.js test suite, and Adobe's published copy of ISO 32000-1.
 Vellumory learned from the Emacs document readers before it, and is
 grateful to their authors: DocView, which comes with Emacs; pdf-tools,
 whose features and file formats set the bar, and whose users' wishes
-shaped this work; emacs-reader, which showed what a MuPDF module can do;
+shaped this work; EMuReader (emacs-reader), which showed what a MuPDF module can do;
 EAF's PDF viewer; doc-tools; and org-noter, whose notes Vellumory is glad
 to serve.  Its evil keys follow evil-collection's for pdf-tools, and its
 presentation and caret browsing follow Evince, Okular and Firefox, and
