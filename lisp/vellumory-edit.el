@@ -249,6 +249,14 @@ options for every job, such as printing on both sides."
                                      said)
                            (format "Vellumory: %s failed: %s" vellumory-print-program said)))))))))
 
+(defun vellumory-edit--explain (failure)
+  "FAILURE, a worker's error text, with what to do when the worker is too old.
+A worker older than the Lisp does not know the newer operations, as
+after `vellumory-download-worker' fell back to an earlier release."
+  (if (and (stringp failure) (string-match-p "\\`unknown operation " failure))
+      (concat failure ": this worker program is older than the Lisp.  M-x vellumory-download-worker gets this version's when its release has one for this system; the README says how to build it")
+    failure))
+
 (defun vellumory--cli (args callback &optional buffer input)
   "Run the worker executable with ARGS; call CALLBACK with its parsed JSON.
 Errors are reported as messages.  BUFFER receives the reload afterwards.
@@ -265,6 +273,11 @@ INPUT, when given, is written to the process's standard input."
              :sentinel
              (lambda (process _event)
                (unless (process-live-p process)
+                 ;; Standard error is a pipe of its own and can end after
+                 ;; the program: wait for the rest of what it said.
+                 (let ((pipe (get-buffer-process errors-buffer)) (deadline (+ (float-time) 2)))
+                   (while (and pipe (process-live-p pipe) (< (float-time) deadline))
+                     (accept-process-output pipe 0.05)))
                  (let* ((ok (zerop (process-exit-status process)))
                         (text (with-current-buffer output (string-trim (buffer-string))))
                         (errors (with-current-buffer errors-buffer (string-trim (buffer-string))))
@@ -278,7 +291,11 @@ INPUT, when given, is written to the process's standard input."
                    (if ok
                        (when (buffer-live-p source)
                          (with-current-buffer source (funcall callback json)))
-                     (message "Vellumory: %s" (or (alist-get 'error json) errors text))))))))))
+                     (message "Vellumory: %s"
+                              (vellumory-edit--explain (or (alist-get 'error json) errors text)))))))))))
+    ;; Its default sentinel would write "Process … finished" after the
+    ;; program's last line, which is the JSON read above.
+    (when-let* ((pipe (get-buffer-process errors-buffer))) (set-process-sentinel pipe #'ignore))
     (when input
       (process-send-string process input)
       (process-send-eof process))

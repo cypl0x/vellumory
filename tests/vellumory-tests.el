@@ -3264,6 +3264,13 @@ rendered once into the content-addressed cache, then found there."
           (should (file-exists-p (car paths))))
       (delete-directory cache t))))
 
+(ert-deftest vellumory-edit-explains-an-old-worker ()
+  "An operation the worker does not know is said as a too old worker."
+  (should (string-match-p "older than the Lisp.*vellumory-download-worker"
+                          (vellumory-edit--explain "unknown operation transform")))
+  (should (equal (vellumory-edit--explain "qpdf failed") "qpdf failed"))
+  (should-not (vellumory-edit--explain nil)))
+
 (ert-deftest vellumory-download-worker-checks-unpacks-and-uses-it ()
   "This version's archive for this system is fetched with its sum, checked,
 unpacked under the data directory and used; one that does not match its
