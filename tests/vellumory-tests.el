@@ -227,6 +227,58 @@ runs is whole; those that arrive complete meanwhile are handled in order."
         (should (= (vellumory--body-width) 800))
         (should (string-match-p "text terminal" (vellumory--header-line)))))))
 
+(ert-deftest vellumory-documents-emacs-unpacks-leave-nothing-behind ()
+  "A document Emacs uncompresses or decrypts is read from a private copy.
+That copy goes with the buffer, and no preview of it is kept on disk."
+  (require 'jka-compr)
+  (let* ((program (getenv "VELLUMORY_TEST_PROGRAM")) (pdf (getenv "VELLUMORY_TEST_PDF"))
+         (bzip2 (executable-find "bzip2")) (vellumory-program program)
+         (directory (make-temp-file "vellumory-unpacked-" t))
+         (vellumory-state-directory (expand-file-name "state" directory))
+         (process-environment (cons (concat "XDG_RUNTIME_DIR=" directory) process-environment))
+         buffer private)
+    (skip-unless (and program pdf bzip2))
+    (let ((packed (expand-file-name "paper.pdf.bz2" directory)) (sent nil))
+      (unwind-protect
+          (progn
+            (with-temp-buffer
+              (set-buffer-multibyte nil)
+              (should (zerop (call-process bzip2 pdf '(t nil) nil "-c")))
+              (let ((coding-system-for-write 'no-conversion)
+                    (file-name-handler-alist nil))
+                (write-region nil nil packed nil 'silent)))
+            (should (vellumory--unpacked-by-emacs-p packed))
+            (should-not (vellumory--unpacked-by-emacs-p (concat pdf ".gz")))
+            (should-not (vellumory--unpacked-by-emacs-p pdf))
+            (cl-letf* ((rpc (symbol-function 'vellumory--rpc))
+                       ((symbol-function 'vellumory--rpc)
+                        (lambda (method params &rest rest)
+                          (when (equal method "render") (push params sent))
+                          (apply rpc method params rest))))
+              (setq buffer (find-file-noselect packed))
+              (with-current-buffer buffer
+                (unless (derived-mode-p 'vellumory-mode) (vellumory-mode))
+                (should (vellumory-test--wait (lambda () vellumory--pages)))
+                (setq private vellumory--private-directory)
+                (should (= (file-modes private) #o700))
+                (should (= (file-modes vellumory--file) #o600))
+                (should (equal (file-name-nondirectory vellumory--file) "paper.pdf"))
+                (should (zerop (call-process "cmp" nil nil nil pdf vellumory--file)))
+                (should (equal (vellumory--document-file) packed))
+                (should (equal (vellumory--state-keys) '(nil)))
+                (should-error (vellumory--edit-file) :type 'user-error)
+                (vellumory--request-preview 0 0)
+                (should sent)
+                (should-not (assq 'persist (car sent)))
+                ;; Nor of one that needs a password; of others, yes.
+                (let ((vellumory--private-directory nil))
+                  (should-not (vellumory--confidential-p))
+                  (let ((vellumory--password "secret")) (should (vellumory--confidential-p))))))
+            (kill-buffer buffer)
+            (should-not (file-exists-p private)))
+        (when (buffer-live-p buffer) (kill-buffer buffer))
+        (delete-directory directory t)))))
+
 (ert-deftest vellumory-gzip-compressed-documents-are-edited-packed ()
   "An edit of a gzip-compressed document leaves it compressed, and the copy
 written of one is the PDF itself."

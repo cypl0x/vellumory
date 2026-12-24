@@ -62,6 +62,10 @@ documents not visited from a local file."
   (when (bound-and-true-p vellumory--original-file)
     (user-error "%s is shown converted to PDF; its edits would not reach it"
                 (file-name-nondirectory vellumory--original-file)))
+  (when (bound-and-true-p vellumory--private-directory)
+    (user-error "%s is decrypted or uncompressed by Emacs and only read: write a copy (%s) and edit that"
+                (file-name-nondirectory buffer-file-name)
+                (substitute-command-keys "\\<vellumory-mode-map>\\[vellumory-write-copy]")))
   (let ((file (or vellumory--source-file
                   (user-error "Only documents visited from a local file can be edited"))))
     ;; An edit replaces the file by a new one written beside it.
@@ -79,8 +83,9 @@ is the PDF itself, uncompressed."
   (interactive
    (list (read-file-name "Write a copy to: " nil nil nil
                          ;; Named after the document, not after a copy of it in the cache.
-                         ;; Of paper.pdf.gz that is paper-copy.pdf.
-                         (concat (file-name-base (string-remove-suffix ".gz" (vellumory--document-file)))
+                         ;; Of paper.pdf.gz or paper.pdf.gpg that is paper-copy.pdf.
+                         (concat (file-name-base (string-remove-suffix
+                                                  ".pdf" (file-name-base (vellumory--document-file))))
                                  "-copy.pdf"))))
   (let ((source (or vellumory--source-file vellumory--file)))
     (when (file-directory-p file)
@@ -295,7 +300,12 @@ is written to the process's standard input."
          (errors-buffer (generate-new-buffer " *vellumory-cli-errors*"))
          (source (or buffer (current-buffer)))
          (process
-          (let ((default-directory (vellumory--existing-directory)))
+          (let ((default-directory (vellumory--existing-directory))
+                ;; What is written of a document Emacs decrypted goes with it.
+                (process-environment
+                 (if (bound-and-true-p vellumory--private-directory)
+                     (cons (concat "XDG_CACHE_HOME=" vellumory--private-directory) process-environment)
+                   process-environment)))
             (make-process
              :name "vellumory-cli" :buffer output :command (cons vellumory-program args)
              :connection-type 'pipe :noquery t :stderr errors-buffer

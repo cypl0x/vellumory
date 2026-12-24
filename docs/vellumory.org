@@ -2560,6 +2560,8 @@ Some documents are not edited, and Vellumory tells you why:
 - A converted document (DVI, PostScript, DjVu, office): the edit would not
   reach the original.
 - A virtual document: edit its sources.
+- A document Emacs decrypts or unpacks when it reads it
+  (=paper.pdf.gpg=, =.xz=, =.bz2=, =.zst=): see below.
 - A document that is not a local file (remote, or in a buffer of its own).
 - A snapshot opened from the history tree with ~v~.
 
@@ -2568,6 +2570,18 @@ A gzip-compressed PDF (=paper.pdf.gz=) is edited like any other and stays
 compressed; undo gives back its very bytes.  Exporting and validating work
 on it too.  A copy written of it (see below) is the PDF itself,
 uncompressed.
+
+#+cindex: encrypted documents (GnuPG)
+#+cindex: decrypted copy, where it is kept
+A PDF encrypted with GnuPG (=paper.pdf.gpg=) is decrypted by Emacs, which
+asks for the passphrase, and read from a copy in a directory only you can
+enter, under =XDG_RUNTIME_DIR= (in memory on most Linux systems) or else
+the temporary directory.  That copy is deleted when you close the document,
+leave the mode or quit Emacs; if Emacs is killed or crashes, it stays there
+until you log out or delete =vellumory-private-*=.  Page previews of such a
+document, and of a PDF that needs a password, are not kept in the disk
+cache; the sizes of its pages are, under a hash of its contents.  An
+attachment you open is written to the cache as with any other document.
 
 #+cindex: copy of a document
 

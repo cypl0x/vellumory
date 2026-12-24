@@ -849,7 +849,11 @@ See `vellumory-deep-rest-delay'."
 
 (defun vellumory--preview-image (page)
   "A preview image of PAGE scaled to the layout width, or nil."
-  (when-let* ((preview (and vellumory--previews (gethash page vellumory--previews))))
+  (when-let* ((preview (and vellumory--previews (gethash page vellumory--previews)))
+              ;; One not kept on disk goes when the worker needs the space: ask again.
+              ((or (not (vellumory--confidential-p))
+                   (file-exists-p (plist-get preview :path))
+                   (progn (remhash page vellumory--previews) nil))))
     (let* ((key (cons vellumory--width vellumory--generation))
            (images (plist-get preview :images)))
       (or (cdr (assoc key images))
@@ -1104,8 +1108,9 @@ it arrives, the visible and near tiles of PAGE show it."
          (theme (vellumory--theme-params))
          id)
     (setq id (vellumory--rpc
-              ;; Small and wanted on every visit: kept across sessions.
-              "render" `((page . ,page) (width . ,width) (top . 0) (persist . t)
+              ;; Small and wanted on every visit: kept across sessions, on disk.
+              "render" `((page . ,page) (width . ,width) (top . 0)
+                         ,@(unless (vellumory--confidential-p) '((persist . t)))
                          (bottom . ,(vellumory--page-height page width)) (priority . ,rank)
                          ,@(and theme `((theme . ,theme))))
               (lambda (reply)
@@ -1640,14 +1645,18 @@ buffer's window."
   "Return the file in `vellumory-state-directory' holding a position for KEY.
 It is named by the SHA-256 hash of KEY, by default the visited file or
 else the file the worker reads."
-  (expand-file-name (concat (secure-hash 'sha256 (or key vellumory--source-file vellumory--file)) ".json")
+  (expand-file-name (concat (secure-hash 'sha256 (or key vellumory--source-file
+                                                     (and vellumory--private-directory buffer-file-name)
+                                                     vellumory--file))
+                            ".json")
                     vellumory-state-directory))
 
 (defun vellumory--state-keys ()
   "The keys a position is kept under, for `vellumory--state-file'.
 First nil, the file's name: a document changed by an edit or by LaTeX keeps
-its place.  Then the content's hash, once known: so does a renamed copy."
-  (if vellumory--hash (list nil vellumory--hash) (list nil)))
+its place.  Then the content's hash, once known: so does a renamed copy.
+Not of a document Emacs decrypted: the hash would tell which it is."
+  (if (and vellumory--hash (not vellumory--private-directory)) (list nil vellumory--hash) (list nil)))
 
 (defun vellumory--theme-state ()
   "The page colours chosen for this one document, as an alist to save.
@@ -1671,7 +1680,7 @@ Each state file is written whole and renamed into place."
       (make-directory vellumory-state-directory t)
       (set-file-modes vellumory-state-directory #o700)
       (let ((json (json-serialize (append position (vellumory--theme-state)
-                                          `((hash . ,(or vellumory--hash "")))))))
+                                          `((hash . ,(or (cadr (vellumory--state-keys)) "")))))))
         (dolist (key (vellumory--state-keys))
           (let ((temporary (make-temp-file (expand-file-name ".position-" vellumory-state-directory))))
             (unwind-protect
@@ -2087,6 +2096,10 @@ They stand in as previews do, so the sharp render replaces each."
   (interactive)
   (setq vellumory--pending-position (or (vellumory--reading-position) vellumory--pending-position))
   (unless (process-live-p vellumory--process) (vellumory--start))
+  ;; Decrypted again only when the file changed: that may ask for a passphrase.
+  (when (and vellumory--private-directory (not (verify-visited-file-modtime)))
+    (setq vellumory--file (vellumory--unpack-privately))
+    (set-visited-file-modtime))
   ;; Taken before the worker reads the file: a change after this differs from it.
   (setq vellumory--read-stamp (and vellumory--source-file (vellumory--file-stamp vellumory--source-file)))
   (setq vellumory--status "Opening…")
@@ -2200,7 +2213,8 @@ That is its timers, file watch, sidebar buffers and place in the worker."
   (when vellumory--watch (file-notify-rm-watch vellumory--watch) (setq vellumory--watch nil))
   (when (buffer-live-p vellumory--outline-buffer) (kill-buffer vellumory--outline-buffer))
   (when (buffer-live-p vellumory--thumbnail-buffer) (kill-buffer vellumory--thumbnail-buffer))
-  (vellumory--leave-worker))
+  (vellumory--leave-worker)
+  (vellumory--forget-private-copy))
 
 (defvar-local vellumory--original-file nil
   "The file this buffer visits when the document read is a conversion of it.
@@ -2209,23 +2223,27 @@ Such are PostScript, DVI, DjVu and office documents: see
 
 (defun vellumory--document-file ()
   "The file this document is known by, for bookmarks, links and names.
-For a conversion that is the original, and for a remote file that file:
-what the worker reads is then a copy in the cache, which is renewed or
-trimmed and means nothing to its reader."
+For a conversion that is the original, and for a remote file, or one
+Emacs decrypts, that file: what the worker reads is then a copy, which is
+renewed or removed and means nothing to its reader."
   (or vellumory--original-file
-      (and buffer-file-name (file-remote-p buffer-file-name) buffer-file-name)
+      (and buffer-file-name (or vellumory--private-directory (file-remote-p buffer-file-name))
+           buffer-file-name)
       vellumory--source-file vellumory--file))
 
 (defun vellumory--restore-source ()
   "Leaving `vellumory-mode': put the document's bytes back into the buffer.
 For a conversion, the original's."
-  (vellumory--cleanup)
-  (when-let* ((file (or vellumory--original-file vellumory--source-file))
-              ((file-readable-p file)))
-    (let ((inhibit-read-only t))
-      (setq-local line-prefix nil)
-      (insert-file-contents-literally file nil nil nil t)
-      (set-buffer-modified-p nil))))
+  (let ((private vellumory--private-directory))
+    (vellumory--cleanup)
+    (when-let* ((file (or vellumory--original-file vellumory--source-file (and private buffer-file-name)))
+                ((file-readable-p file)))
+      (let ((inhibit-read-only t))
+        (setq-local line-prefix nil)
+        ;; Decrypted again by Emacs, or the file's own bytes.
+        (if private (insert-file-contents file nil nil nil t)
+          (insert-file-contents-literally file nil nil nil t))
+        (set-buffer-modified-p nil)))))
 
 (defun vellumory--write-contents ()
   "The buffer shows a layout, not the document: never write it to the file."
@@ -2238,10 +2256,72 @@ For a conversion, the original's."
   "When bound, the document a buffer shows instead of its own bytes.
 That is a virtual document's composition (see `vellumory-virtual-mode').")
 
+(defvar-local vellumory--private-directory nil
+  "Directory of this document's decrypted or uncompressed copy, or nil.
+It is this document's alone and goes with it.")
+(put 'vellumory--private-directory 'permanent-local t)
+
+(defun vellumory--unpacked-by-emacs-p (&optional file)
+  "Non-nil if Emacs decrypts or uncompresses FILE, by default the visited one.
+The worker reads files itself and would get the encrypted or compressed
+bytes.  Gzip is the exception: the worker reads that, and edits it."
+  (when-let* ((file (or file buffer-file-name))
+              ((not (file-remote-p file)))
+              (handler (find-file-name-handler file 'insert-file-contents)))
+    (or (eq handler 'epa-file-handler)
+        (and (eq handler 'jka-compr-handler) (not (string-suffix-p ".gz" file))))))
+
+(defun vellumory--confidential-p ()
+  "Non-nil if nothing readable of this document may stay in the disk cache.
+That is one Emacs decrypted, and one that needs a password."
+  (or vellumory--private-directory
+      (not (member vellumory--password '(nil "")))))
+
+(defun vellumory--unpack-privately ()
+  "Write what Emacs reads from the visited file to a file only its owner reads.
+Return that file.  It is in the user's runtime directory, which is in
+memory on Linux, or else in the temporary one, and is deleted with the
+buffer, on leaving the mode and when Emacs ends."
+  (unless vellumory--private-directory
+    (let* ((runtime (getenv "XDG_RUNTIME_DIR"))
+           (temporary-file-directory
+            (if (and runtime (file-directory-p runtime) (file-writable-p runtime))
+                (file-name-as-directory runtime)
+              temporary-file-directory)))
+      ;; `make-temp-file' makes it accessible to its owner alone.
+      (setq vellumory--private-directory (make-temp-file "vellumory-private-" t))))
+  (let* ((source buffer-file-name)
+         (name (file-name-sans-extension (file-name-nondirectory source)))
+         (file (expand-file-name (if (file-name-extension name) name (concat name ".pdf"))
+                                 vellumory--private-directory)))
+    (with-temp-buffer
+      (set-buffer-multibyte nil)
+      ;; Not the visiting buffer's text, which was decoded as text may be.
+      (let ((coding-system-for-read 'no-conversion)) (insert-file-contents source))
+      (let ((coding-system-for-write 'no-conversion))
+        (with-file-modes #o600 (write-region nil nil file nil 'silent))))
+    file))
+
+(defun vellumory--forget-private-copy ()
+  "Delete this document's decrypted or uncompressed copy, if it has one."
+  (when vellumory--private-directory
+    (ignore-errors (delete-directory vellumory--private-directory t))
+    (setq vellumory--private-directory nil)))
+
+(defun vellumory--forget-private-copies ()
+  "Delete the private copies of all documents: Emacs is ending."
+  (dolist (buffer (buffer-list))
+    (with-current-buffer buffer (vellumory--forget-private-copy))))
+
+(add-hook 'kill-emacs-hook #'vellumory--forget-private-copies)
+
 (defun vellumory--materialize ()
   "Return a local file with this buffer's document bytes."
-  (if (and buffer-file-name (not (file-remote-p buffer-file-name)) (file-readable-p buffer-file-name))
-      (file-name-unquote (file-truename buffer-file-name))
+  (cond
+   ((vellumory--unpacked-by-emacs-p) (vellumory--unpack-privately))
+   ((and buffer-file-name (not (file-remote-p buffer-file-name)) (file-readable-p buffer-file-name))
+    (file-name-unquote (file-truename buffer-file-name)))
+   (t
     (let* ((hash (secure-hash 'sha256 (current-buffer)))
            (extension (or (and buffer-file-name (file-name-extension buffer-file-name)) "pdf"))
            (file (expand-file-name (format "sources/%s/%s.%s" (substring hash 0 2) hash extension)
@@ -2250,7 +2330,7 @@ That is a virtual document's composition (see `vellumory-virtual-mode').")
         (make-directory (file-name-directory file) t)
         (let ((coding-system-for-write 'no-conversion))
           (write-region nil nil file nil 'silent)))
-      file)))
+      file))))
 
 ;;;; Mode
 
@@ -2460,6 +2540,7 @@ old entry is dropped when it is next closed."
   (let ((file (or vellumory--materialized (vellumory--materialize))))
     (setq vellumory--source-file (or vellumory--materialized
                                      (and buffer-file-name (not (file-remote-p buffer-file-name))
+                                          (not vellumory--private-directory)
                                           (file-name-unquote (file-truename buffer-file-name))))
           vellumory--file file))
   (let ((inhibit-read-only t)) (erase-buffer))

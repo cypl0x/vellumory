@@ -43,6 +43,7 @@
 (defvar vellumory--rendered-pixels)
 (declare-function vellumory--rpc "vellumory" (method params callback &optional id))
 (declare-function vellumory--theme-params "vellumory" ())
+(declare-function vellumory--confidential-p "vellumory" ())
 (declare-function vellumory-sidebar-switch "vellumory-navigation" (&optional event))
 (declare-function vellumory--pump "vellumory" ())
 (declare-function vellumory-mark-page "vellumory-edit" (&optional page))
@@ -292,7 +293,8 @@ Visibility is recomputed only when the sidebar's geometry or the page changes."
       (setq id
             (vellumory--rpc
              "render" `((page . ,(vellumory--thumbnail-page item)) (width . ,width)
-                        (top . 0) (bottom . ,height) (priority . 1000) (persist . t)
+                        (top . 0) (bottom . ,height) (priority . 1000)
+                        ,@(unless (vellumory--confidential-p) '((persist . t)))
                         ,@(and theme `((theme . ,theme))))
              (lambda (reply)
                (remhash id vellumory--thumbnail-inflight)

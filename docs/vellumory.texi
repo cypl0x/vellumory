@@ -3951,6 +3951,9 @@ reach the original.
 @item
 A virtual document: edit its sources.
 @item
+A document Emacs decrypts or unpacks when it reads it
+(@samp{paper.pdf.gpg}@comma{} @samp{.xz}@comma{} @samp{.bz2}@comma{} @samp{.zst}): see below.
+@item
 A document that is not a local file (remote@comma{} or in a buffer of its own).
 @item
 A snapshot opened from the history tree with @code{v}.
@@ -3961,6 +3964,18 @@ A gzip-compressed PDF (@samp{paper.pdf.gz}) is edited like any other and stays
 compressed; undo gives back its very bytes.  Exporting and validating work
 on it too.  A copy written of it (see below) is the PDF itself@comma{}
 uncompressed.
+
+@cindex encrypted documents (GnuPG)
+@cindex decrypted copy, where it is kept
+A PDF encrypted with GnuPG (@samp{paper.pdf.gpg}) is decrypted by Emacs@comma{} which
+asks for the passphrase@comma{} and read from a copy in a directory only you can
+enter@comma{} under @samp{XDG_RUNTIME_DIR} (in memory on most Linux systems) or else
+the temporary directory.  That copy is deleted when you close the document@comma{}
+leave the mode or quit Emacs; if Emacs is killed or crashes@comma{} it stays there
+until you log out or delete @samp{vellumory-private-*}.  Page previews of such a
+document@comma{} and of a PDF that needs a password@comma{} are not kept in the disk
+cache; the sizes of its pages are@comma{} under a hash of its contents.  An
+attachment you open is written to the cache as with any other document.
 
 @cindex copy of a document
 
