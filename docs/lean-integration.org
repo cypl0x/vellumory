@@ -1,6 +1,12 @@
 #+title: Lean, PDF, and Emacs integration research
 #+date: 2026-10-27
 
+This is the research of the date above, kept as it was written.  Since then
+the scheduler moved from Lisp into Lean, with proofs about its queue
+(=Vellumory/Scheduler.lean=), and =Tests.lean= tests cancellation and
+rendering through the C code.  Where this text calls those future work, the
+code is what counts.  (Note of 2026-12-24.)
+
 * Decisions
 The application tooling, build driver, tests, process orchestration and
 PDF worker are Lean 4. No Python, Perl, shell scripts, sed or awk implement

@@ -81,6 +81,17 @@ unpack it and give =emacs -Q= its =share/emacs/site-lisp/vellumory=
 ([[#the-worker-program][The worker program]]).  For Doom Emacs, straight.el, Elpaca, Spacemacs and
 Emacs 29, see [[#installation][Installation]].
 
+Both of these carry the Lisp as source, since byte code is tied to the
+Emacs that made it, and interpreted it scrolls less smoothly.  To keep
+using an unpacked archive, compile it once with your Emacs, in its
+directory (a package manager does this for you; for Nix there is
+=packages.SYSTEM.lisp=, with =vellumory-program= set to the worker):
+
+#+begin_src sh
+emacs -Q --batch -L share/emacs/site-lisp/vellumory \
+      -f batch-byte-compile share/emacs/site-lisp/vellumory/*.el
+#+end_src
+
 * Contents :TOC_2_gh:
 - [[#try-it][Try it]]
 - [[#description][Description]]
@@ -639,8 +650,8 @@ From [[file:docs/research.org][docs/research.org]], which records where each cla
 :CUSTOM_ID: benchmarks
 :END:
 Speed claims are worth little without their method, so here are both.
-Most figures, run by run, are in [[file:docs/reader-validation.org][docs/reader-validation.org]]; the memory
-runs of 2026-10-30, 2026-11-04 and 2026-12-24 are recorded only here.
+The figures run by run, and what was changed because of them, are in
+[[file:docs/reader-validation.org][docs/reader-validation.org]].
 
 ** Method
 :PROPERTIES:
@@ -731,19 +742,9 @@ runs, the others measured again beside it:
 His branch jumps three to four times as fast as the pdf-tools of MELPA and
 halves its worst step or better; it takes longer to open, more so on the
 long document.  An ordinary step is as quick in all four.  Vellumory's own
-opening came out slower in this table than in October (143–209 ms against
-64–72 ms on the paper).  Two causes were found the same day.  One was
-Vellumory's: the first document of a session loaded Emacs's native
-compiler, for a trampoline around =recenter=; that advice now waits until
-Emacs rests.  The other was the measurement's: Vellumory ran as byte code
-while Emacs compiled it natively in the background, the others came
-natively compiled from their packages; the benchmark now compiles it
-first.  Measured again alone, five runs: the first change after 7–11 ms
-and settled after 89–131 ms on the paper (four of the five within
-89–97 ms), 9–12 ms and 121–162 ms on the standard, on a machine busy with
-other work (load 5).  The first page still arrives in four strips over some
-50 ms; with all four at hand Emacs shows them in one redisplay of
-17–20 ms, so there is time left to gain.
+opening was slower here than in October, for two reasons found the same day
+([[file:docs/reader-validation.org][docs/reader-validation.org]]); measured again alone, five runs, it settled
+after 89–131 ms on the paper and 121–162 ms on the standard.
 
 The same paper against desktop readers, measured 2026-10-30 with the same
 input for all (five runs; Vellumory in the X11 Emacs 31.1):
@@ -759,79 +760,22 @@ Steps and jumps are level with Evince.  Papers and Okular animate a step
 (for 200 and 100 ms) by design, and Papers drew on the CPU, as the server
 has no GPU.
 
-Memory is what all of a viewer's processes hold after the steps (their
-resident sets); for Vellumory that includes Emacs itself, 73 MiB before it
-opens anything.  In those runs Vellumory held the most, 211–218 MiB, plus
-38 MiB of strips in a temporary file system.  Three causes were found and
-changed.  Emacs kept the pixels of strips scrolled away; it now frees them
-once reading rests.  The C library kept freed memory instead of giving it
-back, in Emacs and in the worker; both now give it back at rest (after 40
-pages of ISO 32000, Emacs held 528 MiB before, 158 MiB after).  And each
-strip passed through a second buffer in the worker; the renderer now writes
-it to its file directly.  The temporary strips are also capped at 128 MiB
-(512 before).  Measured again on 2026-10-30, twice three runs with
-byte-compiled Lisp, with a second sample three seconds after the last step.
-Resident sets (RSS) count the libraries Emacs and the worker both map twice;
-proportional sets (PSS, second runs) divide shared pages among processes:
+Memory, all of a viewer's processes after the steps (resident sets), for
+Vellumory with Emacs itself, on the same paper:
 
-| Viewer    | RSS, after the steps | RSS, 3 s later | PSS, after the steps | PSS, 3 s later |
-|-----------+----------------------+----------------+----------------------+----------------|
-| Vellumory | 150–172 MiB          | 149–166 MiB    | 135–145 MiB          | 128–139 MiB    |
-| Evince    | 142–145 MiB          | 142–145 MiB    | 123–124 MiB          | 123–124 MiB    |
-| Papers    | 166 MiB              | 166 MiB        | 147 MiB              | 147 MiB        |
-| Okular    | 190–192 MiB          | 190–192 MiB    | 176–178 MiB          | 176–177 MiB    |
+| Viewer       | Memory          | Measured                                       |
+|--------------+-----------------+------------------------------------------------|
+| Vellumory    | 139.3–146.5 MiB | 2026-11-04, seven runs; 131.0–136.6 at rest    |
+| Evince       | 142.1–144.2 MiB | the same, one stray sample left out            |
+| Papers       | 166 MiB         | 2026-10-30, three runs (Vellumory: 150–172)    |
+| Okular       | 190–192 MiB     | the same                                       |
+| DocView      | 147 MiB         | 2026-12-24, two runs (Vellumory: 164–171)      |
+| emacs-reader | 303–308 MiB     | the same                                       |
+| pdf-tools    | 692–726 MiB     | the same; decoded pages, given back later      |
 
-Vellumory then held less than Papers and Okular by either measure, and
-more than Evince: 5–30 MiB by RSS, 4–16 MiB by PSS at rest.  After 30
-seconds without reading (=vellumory-deep-rest-delay=) the worker also
-drops what it keeps to render quickly, display lists and decoded
-images: a scanned document of 10 pages went from 142 MB to 58 MB, and
-its next page then rendered in 15 ms, as the first ones did.
-
-The worker still kept memory it had freed, in two places.  The C library
-gave each render thread an arena of its own, and gives back the free end of
-none but the first (glibc's =malloc_trim=); Lean's allocator (mimalloc)
-collects what a thread freed only on that thread.  Every thread now shares
-the first arena, and each collects its own memory when reading rests:
-after 112 strips on six threads the worker's own memory at rest was 5–6 MiB
-instead of 42–58.  Rendering three strips at a time, as reading asks, took
-as long as before; a burst of 112 strips right after a rest took about 7%
-longer.  Measured on 2026-11-04, seven runs, memory sampled again 45
-seconds after the steps (=--rest 45=), past the deep rest:
-
-| Viewer    | RSS, after the steps | RSS, 45 s later | PSS, after the steps | PSS, 45 s later |
-|-----------+----------------------+-----------------+----------------------+-----------------|
-| Vellumory | 139.3–146.5 MiB      | 131.0–136.6 MiB | 120.1–127.4 MiB      | 114.7–118.9 MiB |
-| Evince    | 142.1–144.2 MiB      | 142.1–144.1 MiB | 125.5–127.5 MiB      | 128.9–131.0 MiB |
-
-Just after reading, Vellumory with Emacs holds as much as Evince; once
-reading rests, less by either measure.  One of Evince's seven samples
-(89.7 MiB) is left out, unexplained: the other six were all as above.  Idle
-with a document open, Emacs used 0.02–0.03 s of CPU a minute (an empty
-Emacs 0.00) and the worker none: the view is checked five times a
-second while you read, once a second after five quiet seconds.  On a
-long document it holds less too: on a 5,019-page book (54 MB), two
-runs each, with byte-compiled Lisp:
-
-| Viewer    | Open, first change | Open, settled | Jump, settled | Down, first change | Memory      |
-|-----------+--------------------+---------------+---------------+--------------------+-------------|
-| Vellumory | 116–180 ms         | 900–1210 ms   | 25–41 ms      | 4.8–5.1 ms         | 301–318 MiB |
-| Evince    | 211–244 ms         | 1074–1091 ms  | 38–44 ms      | 3.4–4.7 ms         | 324–325 MiB |
-
-Against the other Emacs viewers memory was measured once (2026-12-24, two
-runs, Emacs 31 on X, the same 14-page paper, all of a viewer's processes
-after the steps), so take it as a first figure: Vellumory 164–171 MiB,
-DocView 147 MiB, emacs-reader 303–308 MiB, pdf-tools 692–726 MiB (730 MiB
-with its roll mode).  Where pdf-tools holds that was then looked at in a
-separate run: its server, =epdfinfo=, held 40 MiB; the rest is in Emacs,
-whose image cache had grown to 391 MiB after every page was shown (675 MiB
-in roll mode) and fell to 7 MiB on =clear-image-cache=, Emacs with it from
-654 to 270 MiB.  pdf-tools hands Emacs each page as a whole image, here at
-twice the window's width (=pdf-view-use-scaling=), and Emacs keeps a decoded
-image for up to =image-cache-eviction-delay= (300 seconds) after it was
-last shown, sooner when the cache holds many images.  So what it holds
-grows with the pages seen in those minutes, and is given back later.  A
-long document was not measured.
+On a 5,019-page book (54 MB) Vellumory held 301–318 MiB and Evince
+324–325; opening it settled after 900–1210 and 1074–1091 ms, a jump after
+25–41 and 38–44 ms (two runs each).
 
 The method and the reasons, from each reader's source, are in
 [[file:docs/reader-validation.org][docs/reader-validation.org]].
@@ -1703,6 +1647,8 @@ made in a script can be undone in Emacs and the other way round.
 | page sizes of documents opened (in the same budget)    | =~/.cache/vellumory/rasters/sizes=             |
 | QDF files, virtual documents, attachments, conversions | =~/.cache/vellumory=                           |
 | the session's rendered strips                          | under =$XDG_RUNTIME_DIR=, removed on exit      |
+| copies of PDFs Emacs decrypts (=.pdf.gpg=) or unpacks  | the same, only yours to read, removed on closing |
 
-Caches can be deleted at any time; the store under =~/.local/share= holds
+Of a PDF that needs a password, or that Emacs decrypts, nothing goes to the
+caches (after 0.1.7; before, its previews did).  Caches can be deleted at any time; the store under =~/.local/share= holds
 your edit histories.

@@ -265,6 +265,10 @@ def bundle (package output : FilePath) (label : String) : IO Unit := do
     "Try it, in this directory:\n\n" ++
     "  emacs -Q -L share/emacs/site-lisp/vellumory -l vellumory-autoloads \\\n" ++
     "        --eval '(vellumory-install)' some.pdf\n\n" ++
+    "To keep using it, compile the Lisp once with your Emacs; it scrolls\n" ++
+    "more smoothly then:\n\n" ++
+    "  emacs -Q --batch -L share/emacs/site-lisp/vellumory \\\n" ++
+    "        -f batch-byte-compile share/emacs/site-lisp/vellumory/*.el\n\n" ++
     "The Lisp finds the worker beside it.  With the Lisp installed another way\n" ++
     "(Doom, straight.el, package-vc), set vellumory-program to bin/vellumory here.\n" ++
     "Edits need qpdf, validation veraPDF, OCR ocrmypdf, found on PATH;\n" ++

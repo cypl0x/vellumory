@@ -370,6 +370,18 @@ The simplest way to use a build is to add its Lisp directory to your
 (vellumory-install)
 #+end_src
 
+#+cindex: byte-compiling the Lisp
+The Lisp in that directory, as in the prebuilt archives, is source: byte
+code is tied to the Emacs that made it.  Interpreted, layout and redisplay
+take about twice as long.  For daily use take ~packages.SYSTEM.lisp~ and
+set ~vellumory-program~ to the worker, or compile an unpacked archive once
+with your own Emacs, in the archive's directory:
+
+#+begin_example
+emacs -Q --batch -L share/emacs/site-lisp/vellumory \
+      -f batch-byte-compile share/emacs/site-lisp/vellumory/*.el
+#+end_example
+
 Because the worker sits beside that Lisp directory, Vellumory finds it
 without further settings, and ~vellumory-info~ finds the manual there too.
 
@@ -3117,8 +3129,12 @@ qpdf receives passwords through private files, never on its command line.
   each with =file=, =first=, =last= (0 for the last page) and an optional
   =region= of four fractions (left, top, right, bottom), and prints the path
   of the cached result.
+- ~vellumory text-layer SOURCE FILE~ :: Give FILE, a PDF converted from the
+  DjVu file SOURCE, that file's text, invisibly, so that it can be searched
+  and selected.  The reader runs it after converting a DjVu file.
 
-These leave their inputs unchanged.
+These leave their inputs unchanged, except ~text-layer~, which changes FILE
+in place.
 
 ** SyncTeX from the command line
 

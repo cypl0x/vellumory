@@ -725,6 +725,18 @@ The simplest way to use a build is to add its Lisp directory to your
 (vellumory-install)
 @end lisp
 
+@cindex byte-compiling the Lisp
+The Lisp in that directory@comma{} as in the prebuilt archives@comma{} is source: byte
+code is tied to the Emacs that made it.  Interpreted@comma{} layout and redisplay
+take about twice as long.  For daily use take @code{packages.SYSTEM.lisp} and
+set @code{vellumory-program} to the worker@comma{} or compile an unpacked archive once
+with your own Emacs@comma{} in the archive's directory:
+
+@example
+emacs -Q --batch -L share/emacs/site-lisp/vellumory \
+      -f batch-byte-compile share/emacs/site-lisp/vellumory/*.el
+@end example
+
 Because the worker sits beside that Lisp directory@comma{} Vellumory finds it
 without further settings@comma{} and @code{vellumory-info} finds the manual there too.
 
@@ -4723,9 +4735,14 @@ virtual documents do.  It reads a JSON list of parts from standard input@comma{}
 each with @samp{file}@comma{} @samp{first}@comma{} @samp{last} (0 for the last page) and an optional
 @samp{region} of four fractions (left@comma{} top@comma{} right@comma{} bottom)@comma{} and prints the path
 of the cached result.
+@item @code{vellumory text-layer SOURCE FILE}
+Give FILE@comma{} a PDF converted from the
+DjVu file SOURCE@comma{} that file's text@comma{} invisibly@comma{} so that it can be searched
+and selected.  The reader runs it after converting a DjVu file.
 @end table
 
-These leave their inputs unchanged.
+These leave their inputs unchanged@comma{} except @code{text-layer}@comma{} which changes FILE
+in place.
 
 @node Sync@TeX{} from the command line
 @section Sync@TeX{} from the command line
