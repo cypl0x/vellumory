@@ -246,8 +246,9 @@ page previews on the left, page label and zoom in the mode line./
 - *Virtual documents*: pdf-tools' =.vpdf= files (pages and page regions of
   other documents, in your order) open unchanged and behave like one PDF.
 - *Your place is kept*: page, position on it and zoom, per file and per
-  content, so a renamed copy opens where you were.  Bookmarks store exact
-  places.  A file rewritten by LaTeX reloads by itself.
+  content, so a renamed copy opens where you were.  Page colours chosen
+  for one document are kept with it.  Bookmarks store exact places.  A
+  file rewritten by LaTeX reloads by itself.
 - *Nothing is read into the buffer and nothing is written*: the worker
   reads the file, so a document of hundreds of megabytes opens without
   Emacs holding it, and =C-x C-s= never touches it.

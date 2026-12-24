@@ -1094,6 +1094,12 @@ Pages can be shown in four colourings:
   pages take ~vellumory-theme~ again.  It is ~N~ in the command menu and ~zd~
   with evil.
 
+Colours chosen for one document are kept with its place (see [[*Leaving
+and coming back]]): it opens in them again, in a later session too.  A document
+shown in the colours ~vellumory-theme~ names keeps nothing and follows the
+option when you change it; choosing those colours again for a document
+returns it to following.
+
 #+findex: vellumory-dispatch-colours
 In the command menu, ~C~ opens a small menu of page colours
 (~vellumory-dispatch-colours~): ~c~ cycles, ~o~, ~t~, ~i~ and ~a~ choose original,

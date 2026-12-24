@@ -45,6 +45,63 @@
           (should-not (vellumory--load-position)))
       (delete-directory vellumory-state-directory t))))
 
+(ert-deftest vellumory-place-is-kept-by-name-and-by-content ()
+  (let ((vellumory-state-directory (make-temp-file "vellumory-state-" t)))
+    (unwind-protect
+        (cl-flet ((page-of (file hash)
+                    (with-temp-buffer
+                      (setq vellumory--file file vellumory--hash hash)
+                      (alist-get 'page (vellumory--load-position)))))
+          (with-temp-buffer
+            (setq vellumory--file "/test/document.pdf" vellumory--hash "content-hash"
+                  vellumory--pages [((width . 612.0) (height . 792.0))]
+                  vellumory--last-position '((page . 4) (y . 10.0) (zoom . 1.0)))
+            (vellumory--save-position)
+            (should (file-exists-p (vellumory--state-file)))
+            (should (file-exists-p (vellumory--state-file "content-hash"))))
+          ;; The same file with other contents (edited, compiled again).
+          (should (eql (page-of "/test/document.pdf" "other-hash") 4))
+          ;; The same contents under another name.
+          (should (eql (page-of "/test/copy.pdf" "content-hash") 4))
+          (should-not (page-of "/test/copy.pdf" "other-hash")))
+      (delete-directory vellumory-state-directory t))))
+
+(ert-deftest vellumory-page-colours-of-one-document-are-kept ()
+  (let ((vellumory-state-directory (make-temp-file "vellumory-state-" t))
+        (vellumory-theme nil))
+    (unwind-protect
+        (cl-flet ((saved-by (set)
+                    (with-temp-buffer
+                      (setq vellumory--file "/test/document.pdf" vellumory--hash "content-hash"
+                            vellumory--pages [((width . 612.0) (height . 792.0))]
+                            vellumory--last-position '((page . 2) (y . 10.0) (zoom . 1.0)))
+                      (funcall set)
+                      (vellumory--save-position))
+                    (with-temp-buffer
+                      (setq vellumory--file "/test/document.pdf" vellumory--hash "content-hash")
+                      (let ((position (vellumory--load-position)))
+                        (vellumory--adopt-saved-theme position)
+                        (list (alist-get 'page position) (local-variable-p 'vellumory-theme)
+                              vellumory-theme)))))
+          ;; Following the default: nothing kept, so a changed default applies.
+          (should (equal (saved-by #'ignore) '(2 nil nil)))
+          (should (equal (saved-by (lambda () (setq-local vellumory-theme 'tint))) '(2 t tint)))
+          ;; The original colours, chosen against another default, are a choice too.
+          (let ((vellumory-theme 'invert))
+            (should (equal (saved-by (lambda () (setq-local vellumory-theme nil))) '(2 t nil))))
+          ;; Chosen by command; the default's own colours follow the default again.
+          (cl-letf (((symbol-function 'vellumory--recolour) #'ignore))
+            (should (equal (saved-by (lambda () (setq major-mode 'vellumory-mode) (vellumory-set-theme 'invert)))
+                           '(2 t invert)))
+            (should (equal (saved-by (lambda () (setq major-mode 'vellumory-mode)
+                                       (vellumory-set-theme 'invert) (vellumory-set-theme nil)))
+                           '(2 nil nil))))
+          ;; A name this version does not know changes nothing.
+          (with-temp-buffer
+            (vellumory--adopt-saved-theme '((theme . "sepia")))
+            (should-not (local-variable-p 'vellumory-theme))))
+      (delete-directory vellumory-state-directory t))))
+
 (ert-deftest vellumory-watch-survives-atomic-replacement ()
   (skip-unless vellumory-test--batch-watch-ok)
   (let ((directory (make-temp-file "vellumory-watch-" t)) (reloads 0))

@@ -1720,6 +1720,11 @@ Turn night mode on or off for this
   with evil.
 @end table
 
+Colours chosen for one document are kept with its place (see @ref{Leaving and coming back}): it opens in them again@comma{} in a later session too.  A document
+shown in the colours @code{vellumory-theme} names keeps nothing and follows the
+option when you change it; choosing those colours again for a document
+returns it to following.
+
 @findex vellumory-dispatch-colours
 In the command menu@comma{} @code{C} opens a small menu of page colours
 (@code{vellumory-dispatch-colours}): @code{c} cycles@comma{} @code{o}@comma{} @code{t}@comma{} @code{i} and @code{a} choose original@comma{}

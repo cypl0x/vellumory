@@ -1483,15 +1483,36 @@ else the file the worker reads."
   (expand-file-name (concat (secure-hash 'sha256 (or key vellumory--source-file vellumory--file)) ".json")
                     vellumory-state-directory))
 
+(defun vellumory--state-keys ()
+  "The keys a position is kept under, for `vellumory--state-file'.
+First nil, the file's name: a document changed by an edit or by LaTeX keeps
+its place.  Then the content's hash, once known: so does a renamed copy."
+  (if vellumory--hash (list nil vellumory--hash) (list nil)))
+
+(defun vellumory--theme-state ()
+  "The page colours chosen for this one document, as an alist to save.
+Nil while the document follows `vellumory-theme'."
+  (and (local-variable-p 'vellumory-theme)
+       `((theme . ,(symbol-name (or vellumory-theme 'original))))))
+
+(defun vellumory--adopt-saved-theme (position)
+  "Take the page colours saved with POSITION for this document, if any.
+Without them the document follows `vellumory-theme'."
+  (pcase (alist-get 'theme position)
+    ("original" (setq-local vellumory-theme nil))
+    ((and name (or "tint" "invert" "auto")) (setq-local vellumory-theme (intern name)))))
+
 (defun vellumory--save-position ()
   "Save the reading position for this file and for its content hash.
+With it the page colours, when they were chosen for this document alone.
 Each state file is written whole and renamed into place."
   (when (and vellumory--file vellumory--pages)
     (when-let* ((position (or (vellumory--reading-position) vellumory--last-position)))
       (make-directory vellumory-state-directory t)
       (set-file-modes vellumory-state-directory #o700)
-      (let ((json (json-serialize (append position `((hash . ,(or vellumory--hash "")))))))
-        (dolist (key (delq nil (list nil vellumory--hash)))
+      (let ((json (json-serialize (append position (vellumory--theme-state)
+                                          `((hash . ,(or vellumory--hash "")))))))
+        (dolist (key (vellumory--state-keys))
           (let ((temporary (make-temp-file (expand-file-name ".position-" vellumory-state-directory))))
             (unwind-protect
                 (progn (with-temp-file temporary (insert json))
@@ -1511,11 +1532,12 @@ run since the last movement."
 
 (defun vellumory--load-position ()
   "Position saved for this file, or for identical content saved elsewhere."
-  (cl-loop for key in (delq nil (list nil vellumory--hash))
+  (cl-loop for key in (vellumory--state-keys)
            thereis
            (condition-case nil
-               (let* ((position (with-temp-buffer
-                                  (insert-file-contents (vellumory--state-file key))
+               (let* ((file (vellumory--state-file key)) ; named after this buffer's file
+                      (position (with-temp-buffer
+                                  (insert-file-contents file)
                                   (json-parse-buffer :object-type 'alist)))
                       (page (alist-get 'page position))
                       (y (alist-get 'y position))
@@ -1724,7 +1746,10 @@ the Emacs theme is dark).  Interactively, choose one."
                       vellumory--themes))))
   (with-current-buffer (vellumory--this-document)
     (when vellumory-night-mode (setq vellumory-night-mode nil))
-    (setq-local vellumory-theme theme)
+    ;; The default's own colours are no choice for this document: it follows
+    ;; the default again, and nothing is kept for it (cycling comes back here).
+    (if (eq theme (default-value 'vellumory-theme)) (kill-local-variable 'vellumory-theme)
+      (setq-local vellumory-theme theme))
     (vellumory--recolour)
     (message "Page colours: %s" (alist-get theme vellumory--themes))))
 
@@ -1887,8 +1912,12 @@ the last key chooses INCREMENT: + or = is 1, - is -1, anything else 0."
                               vellumory--previews (make-hash-table :test #'eql)
                               vellumory--links (make-hash-table :test #'eql)
                               vellumory--listed-pages (make-hash-table :test #'eql))
-                        (when (and first (null vellumory--pending-position))
-                          (setq vellumory--pending-position (vellumory--load-position)))
+                        (when first
+                          (let ((saved (vellumory--load-position)))
+                            ;; The colours also when a bookmark names the place.
+                            (vellumory--adopt-saved-theme saved)
+                            (unless vellumory--pending-position
+                              (setq vellumory--pending-position saved))))
                         ;; Laid out anew: the same share of the document, as page numbers changed.
                         (when vellumory--reflow-fraction
                           (setq vellumory--pending-position
