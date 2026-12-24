@@ -271,9 +271,161 @@ stay PDF/A."
                (y1 (min height (- (round (/ (aref rect 3) k)) top))))
           (when (and (< x0 x1) (< y0 y1))
             (push `((rect . ((,x0 . ,y0) . (,x1 . ,y1))) vellumory-annotation
-                    (help-echo ,(vellumory--annotation-help annotation)))
+                    (help-echo ,(vellumory--annotation-echo annotation)))
                   areas))))
       areas)))
+
+;;;; Reading: a note's text in a frame of its own
+
+(defcustom vellumory-note-preview t
+  "Non-nil shows the text of an annotation the mouse rests on in a small frame.
+There it keeps its lines and is shown as `vellumory-note-major-mode'
+shows it.  Otherwise, and on a text terminal, it is a tooltip or a line
+in the echo area."
+  :type 'boolean)
+
+(defcustom vellumory-note-preview-delay 0.3
+  "Seconds the mouse rests on an annotation before its text is shown."
+  :type 'number)
+
+(defcustom vellumory-note-preview-size '(60 . 16)
+  "The most columns and lines of the frame that shows an annotation's text.
+Longer lines are wrapped; of more lines the first are shown."
+  :type '(cons (natnum :tag "Columns") (natnum :tag "Lines")))
+
+(defvar vellumory--note-preview nil
+  "The annotation shown or waited on.
+A plist: :annotation, :window, :timer, :watch.")
+(defvar vellumory--note-preview-frame nil "The child frame showing an annotation's text.")
+
+(defun vellumory--annotation-echo (annotation)
+  "Help echo for ANNOTATION: its type, author and text.
+For one with text it is a function that also starts the preview, which
+then shows the text instead (see `vellumory-note-preview')."
+  (let ((help (vellumory--annotation-help annotation)))
+    (if (string-empty-p (or (alist-get 'contents annotation) ""))
+        help
+      (lambda (window _object _position)
+        (vellumory--note-preview-hover window annotation)
+        (unless (and vellumory-note-preview (display-graphic-p (window-frame window))) help)))))
+
+(defun vellumory--note-preview-hover (window annotation)
+  "The mouse is on ANNOTATION in WINDOW: show its text once it rests there."
+  (when (and vellumory-note-preview (window-live-p window) (display-graphic-p (window-frame window))
+             (not (eq annotation (plist-get vellumory--note-preview :annotation))))
+    (vellumory-note-preview-hide)
+    (setq vellumory--note-preview
+          (list :annotation annotation :window window
+                :timer (run-with-timer vellumory-note-preview-delay nil
+                                       #'vellumory--note-preview-show window annotation)
+                :watch (run-with-timer 0.1 0.1 #'vellumory--note-preview-watch)))
+    (add-hook 'pre-command-hook #'vellumory--note-preview-command)))
+
+(defun vellumory--note-preview-command ()
+  "Close the preview before any command but the wheel in it."
+  (unless (and (frame-live-p vellumory--note-preview-frame)
+               (eq (window-frame (selected-window)) vellumory--note-preview-frame))
+    (unless (memq this-command '(ignore handle-switch-frame mwheel-scroll))
+      (vellumory-note-preview-hide))))
+
+(defun vellumory--note-preview-under-mouse ()
+  "The annotation under the mouse in the previewed window, or nil."
+  (pcase-let ((`(,frame ,x . ,y) (mouse-pixel-position)))
+    (when (and (frame-live-p frame) x y)
+      (let* ((posn (posn-at-x-y x y frame))
+             (window (posn-window posn)))
+        (when (and (windowp window) (eq window (plist-get vellumory--note-preview :window)))
+          (with-current-buffer (window-buffer window)
+            (pcase (vellumory--event-location posn)
+              (`(,page ,px ,py) (cdr (vellumory--annotation-at page px py))))))))))
+
+(defun vellumory--note-preview-watch ()
+  "Close the preview once the mouse is neither on its annotation nor on it.
+It must be away for two looks, a fifth of a second: on the way to the
+preview the mouse crosses the page between them."
+  (let ((frame (car (mouse-pixel-position))))
+    (if (or (and (frame-live-p vellumory--note-preview-frame) (eq frame vellumory--note-preview-frame))
+            (eq (vellumory--note-preview-under-mouse) (plist-get vellumory--note-preview :annotation)))
+        (setq vellumory--note-preview (plist-put vellumory--note-preview :away 0))
+      (if (>= (or (plist-get vellumory--note-preview :away) 0) 1)
+          (vellumory-note-preview-hide)
+        (setq vellumory--note-preview (plist-put vellumory--note-preview :away 1))))))
+
+(defun vellumory-note-preview-hide ()
+  "Close the frame showing an annotation's text."
+  (interactive)
+  (when-let* ((timer (plist-get vellumory--note-preview :timer))) (cancel-timer timer))
+  (when-let* ((timer (plist-get vellumory--note-preview :watch))) (cancel-timer timer))
+  (setq vellumory--note-preview nil)
+  (remove-hook 'pre-command-hook #'vellumory--note-preview-command)
+  (when (and (frame-live-p vellumory--note-preview-frame) (frame-visible-p vellumory--note-preview-frame))
+    (make-frame-invisible vellumory--note-preview-frame)))
+
+(defun vellumory--note-preview-fill (annotation)
+  "Return the preview buffer holding ANNOTATION's text, under a line naming it.
+The text is shown as `vellumory-note-major-mode' shows it."
+  (with-current-buffer (get-buffer-create " *vellumory-note-preview*")
+    (let ((inhibit-read-only t) (author (alist-get 'author annotation)))
+      (erase-buffer)
+      (delay-mode-hooks (funcall vellumory-note-major-mode))
+      (insert (string-trim-right (or (alist-get 'contents annotation) "")))
+      (font-lock-ensure)
+      (goto-char (point-min))
+      (setq-local mode-line-format nil tab-line-format nil cursor-type nil
+                  cursor-in-non-selected-windows nil truncate-lines nil word-wrap t
+                  left-margin-width 1 right-margin-width 1 buffer-read-only t
+                  header-line-format
+                  (list " " (propertize (alist-get 'type annotation) 'face 'bold)
+                        (if (string-empty-p (or author "")) ""
+                          (propertize (concat " · " author) 'face 'shadow)))))
+    (current-buffer)))
+
+(defun vellumory--note-preview-frame (parent)
+  "The frame for an annotation's text, a child of PARENT."
+  (unless (and (frame-live-p vellumory--note-preview-frame)
+               (eq (frame-parent vellumory--note-preview-frame) parent))
+    (when (frame-live-p vellumory--note-preview-frame) (delete-frame vellumory--note-preview-frame))
+    (setq vellumory--note-preview-frame
+          (make-frame `((parent-frame . ,parent) (minibuffer . nil) (visibility . nil)
+                        (no-accept-focus . t) (no-focus-on-map . t) (no-other-frame . t)
+                        (undecorated . t) (unsplittable . t) (desktop-dont-save . t)
+                        (internal-border-width . 4) (child-frame-border-width . 2)
+                        (left-fringe . 0) (right-fringe . 0) (vertical-scroll-bars . nil)
+                        (horizontal-scroll-bars . nil) (menu-bar-lines . 0) (tool-bar-lines . 0)
+                        (tab-bar-lines . 0) (cursor-type . nil)
+                        (background-color . ,(face-background 'default parent t))))))
+  vellumory--note-preview-frame)
+
+(defun vellumory--note-preview-show (window annotation)
+  "Show ANNOTATION's text by the mouse, over the frame of WINDOW."
+  (when (and (window-live-p window) (eq annotation (plist-get vellumory--note-preview :annotation)))
+    (let* ((parent (window-frame window))
+           (buffer (vellumory--note-preview-fill annotation))
+           (frame (vellumory--note-preview-frame parent))
+           (shown (frame-root-window frame))
+           (char-width (frame-char-width parent)) (char-height (frame-char-height parent))
+           (longest (with-current-buffer buffer
+                      (apply #'max (string-width (format-mode-line header-line-format))
+                             (mapcar #'string-width (split-string (buffer-string) "\n")))))
+           (width (* char-width (+ 3 (max 16 (min (car vellumory-note-preview-size) longest)))))
+           (mouse (mouse-pixel-position))
+           (x (or (cadr mouse) 0)) (y (or (cddr mouse) 0)))
+      (set-window-dedicated-p shown nil)
+      (set-window-buffer shown buffer)
+      (set-window-dedicated-p shown t)
+      (set-face-background 'child-frame-border (face-foreground 'shadow parent t) frame)
+      ;; As wide as its longest line may be, then as high as its lines are.
+      (set-frame-size frame width (* 2 char-height) t)
+      (let* ((text (cdr (window-text-pixel-size shown nil nil width
+                                                (* char-height (cdr vellumory-note-preview-size)))))
+             (height (+ (max char-height text) char-height 6)))
+        (set-frame-size frame width height t)
+        ;; Below the mouse when there is room, else above it.
+        (set-frame-position frame
+                            (max 0 (min (- (frame-pixel-width parent) width 12) (+ x 12)))
+                            (if (< (+ y 20 height) (frame-pixel-height parent)) (+ y 20) (max 0 (- y height 20)))))
+      (set-window-start shown (point-min))
+      (make-frame-visible frame))))
 
 ;;;; Changing: text, colour, opacity, place
 

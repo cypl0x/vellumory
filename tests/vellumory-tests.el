@@ -193,6 +193,34 @@ up; the minibuffer serves when that is asked for."
         (cl-letf (((symbol-function 'read-string) (lambda (prompt &optional initial &rest _) (list prompt initial))))
           (should (equal (vellumory--read-note "Comment" "x") '("Comment: " "x"))))))))
 
+(ert-deftest vellumory-note-preview-holds-the-text-and-names-its-author ()
+  "The buffer of the preview holds an annotation's text with its lines,
+in the major mode asked for, under a line with type and author; hovering
+an annotation with text is a function that still gives the plain help
+where no frame can be shown, one without text a string."
+  (require 'vellumory-annotate)
+  (let* ((vellumory-note-major-mode #'text-mode)
+         (note '((type . "Text") (author . "A. Reader") (contents . "first\n\nthird line\n\n")))
+         (bare '((type . "Highlight") (author . "") (contents . "")))
+         (buffer (vellumory--note-preview-fill note)))
+    (unwind-protect
+        (with-current-buffer buffer
+          (should (equal (buffer-string) "first\n\nthird line"))
+          (should (eq major-mode 'text-mode))
+          (should buffer-read-only)
+          (should (equal (substring-no-properties (apply #'concat header-line-format)) " Text · A. Reader"))
+          (should (equal (substring-no-properties
+                          (apply #'concat (buffer-local-value 'header-line-format
+                                                              (vellumory--note-preview-fill bare))))
+                         " Highlight")))
+      (kill-buffer buffer))
+    (should (equal (vellumory--annotation-echo bare) "Highlight"))
+    (let ((echo (vellumory--annotation-echo note)))
+      (should (functionp echo))
+      ;; In batch there is no graphical frame: the help text it is.
+      (should (equal (funcall echo (selected-window) nil nil) "Text · A. Reader: first\n\nthird line\n\n"))
+      (should-not vellumory--note-preview))))
+
 (defun vellumory-test--opened-again ()
   "Non-nil once the document of this buffer was opened by a worker again."
   (not (string-match-p "\\`\\(Worker stopped\\|Opening\\)" (or vellumory--status ""))))
@@ -1924,8 +1952,13 @@ waited for, and the notes name the DjVu file."
                                     when (= (vellumory--row-page row) 0)
                                     append (cl-loop for tile across (vellumory--row-tiles row)
                                                     append (vellumory--annotation-areas tile)))))
-                (should (cl-some (lambda (area) (string-match-p "\\`Highlight · Reader: Line 1"
-                                                                (plist-get (nth 2 area) 'help-echo)))
+                ;; With text, the help is a function that would also start the
+                ;; preview; without a graphical frame it gives the text.
+                (should (cl-some (lambda (area)
+                                   (let ((help (plist-get (nth 2 area) 'help-echo)))
+                                     (string-match-p "\\`Highlight · Reader: Line 1"
+                                                     (if (functionp help) (funcall help (selected-window) nil nil)
+                                                       help))))
                                  areas)))
               ;; A note where one clicks.
               (setq hash vellumory--hash)

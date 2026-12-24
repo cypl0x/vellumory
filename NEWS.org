@@ -6,6 +6,9 @@ where the prebuilt archives are.
 
 * Not yet released (on main)
 
+- The text of an annotation the mouse rests on is shown in a small frame
+  beside it, with its lines and under its type and author, instead of a
+  tooltip (~vellumory-note-preview~).
 - The text of a note, a comment or text on the page is typed in a window
   below the document, on as many lines as it takes (~C-c C-c~ takes it,
   ~C-c C-k~ gives up), in ~text-mode~ or the mode

@@ -1919,6 +1919,16 @@ another, such as ~org-mode~ (the text goes into the document as typed:
 PDF notes are plain text).  With ~vellumory-note-input~ set to ~minibuffer~
 the text is asked for on one line in the minibuffer instead.
 
+#+cindex: reading a note
+Rest the mouse on an annotation that has text and the text appears in a
+small frame beside it, under its type and author: with its own lines, long
+ones wrapped, shown as ~vellumory-note-major-mode~ shows them.  It closes
+when the mouse leaves or a key is pressed.
+~vellumory-note-preview-delay~ is how long the mouse rests first (0.3 s),
+~vellumory-note-preview-size~ the most columns and lines of the frame;
+with ~vellumory-note-preview~ set to ~nil~, and on a text terminal, the
+text is shown as Emacs shows help for what the mouse is on.
+
 ** Listing, editing and deleting
 #+cindex: annotation list
 #+findex: vellumory-annotation-list-mode
@@ -3553,6 +3563,12 @@ reason.
   ~minibuffer~.  Default: ~buffer~.
 - User Option: vellumory-note-major-mode :: The major mode of the buffer a
   note is typed in.  Default: ~text-mode~.
+- User Option: vellumory-note-preview :: Whether the text of an annotation
+  the mouse rests on is shown in a small frame.  Default: ~t~.
+- User Option: vellumory-note-preview-delay :: Seconds the mouse rests on
+  an annotation before that.  Default: ~0.3~.
+- User Option: vellumory-note-preview-size :: The most columns and lines
+  of that frame.  Default: ~(60 . 16)~.
 - User Option: vellumory-annotation-movable-types :: The types of
   annotation that dragging on the page moves.  Default: ~("Text" "FreeText"
   "FileAttachment" "Stamp" "Caret" "Sound")~.
