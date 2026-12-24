@@ -51,7 +51,14 @@
         system:
         import nixpkgs {
           inherit system;
-          overlays = [ (_: _: { inherit (nixpkgs-lean.legacyPackages.${system}) lean4; }) ];
+          overlays = [
+            (_: _: {
+              inherit (nixpkgs-lean.legacyPackages.${system}) lean4;
+              # The compiler Lean was built with: its runtime library needs
+              # that compiler's libstdc++ (GCC 16) at link time.
+              leanCc = nixpkgs-lean.legacyPackages.${system}.stdenv.cc;
+            })
+          ];
         };
       each = f: nixpkgs.lib.genAttrs systems (system: f (pkgsFor system));
       # The Emacs Lisp package, byte-compiled by Emacs' own package builder.
@@ -192,7 +199,7 @@
             # texinfo: the manual is built into the package (makeinfo).
             PATH = pkgs.lib.makeBinPath [
               pkgs.lean4
-              pkgs.stdenv.cc
+              pkgs.leanCc
               pkgs.binutils
               pkgs.coreutils
               pkgs.qpdf
@@ -203,7 +210,7 @@
               pkgs.djvulibre
               pkgs.texinfo
             ];
-            LEAN_CC = "${pkgs.stdenv.cc}/bin/cc";
+            LEAN_CC = "${pkgs.leanCc}/bin/cc";
           }
         ) { };
       # TeX Live for Org export to tagged PDF 2.0 (PDF/UA-2, PDF/A-4f): LaTeX

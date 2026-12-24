@@ -288,10 +288,14 @@ causes, from the sources:
   defines =LEAN_MIMALLOC=, not =LEAN_SMALL_ALLOCATOR=), whose =mi_collect=
   collects the calling thread's heap only (=heap.c=). The worker called it on
   its reading thread: the render threads' 17 MiB stayed.
-  Lean 4.37.1 (since 2026-12-24) brings mimalloc 3.4.5 and is built the same
-  way; the worker rests as before (after 28 renders of tracemonkey 1600
-  pixels wide: 35 MiB resident at rest and 29 MiB after a deep rest, 9.7–9.9
-  MiB of it anonymous, with either Lean; three runs each).
+  Lean 4.37.1 (since 2026-12-24) brings mimalloc 3.4.5, which commits an
+  arena's memory when it reserves it: after 28 renders of tracemonkey 1600
+  pixels wide the worker kept 40.2–40.4 MiB resident at rest and 34.5–34.7
+  MiB after a deep rest (13.8–14.0 MiB of it anonymous), against 35.0–35.2,
+  29.4–29.5 and 9.7–9.9 MiB with Lean 4.30 (three runs each). The worker
+  now sets mimalloc's =arena_eager_commit= to 0 in a constructor: 36.2–36.7,
+  30.7–30.8 and 9.9–10.1 MiB. The megabyte that remains is the larger
+  program (8.2 MB against 5.9 MB before stripping).
 The worker now sets =M_ARENA_MAX= to 1 in a constructor, before =main= (the
 limit only applies to arenas made after it: =arena.c=, =arena_get2=; set at
 the start of =serve=, the worker still rested at 15–24 MiB), and every lane
