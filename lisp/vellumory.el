@@ -2268,9 +2268,9 @@ That is a virtual document's composition (see `vellumory-virtual-mode').")
 (defun vellumory--unpacked-by-emacs-p (&optional file)
   "Non-nil if Emacs decrypts or uncompresses FILE, by default the visited one.
 The worker reads files itself and would get the encrypted or compressed
-bytes.  Gzip is the exception: the worker reads that, and edits it."
+bytes.  Gzip is the exception: the worker reads that, and edits it.
+FILE may be remote."
   (when-let* ((file (or file buffer-file-name))
-              ((not (file-remote-p file)))
               (handler (find-file-name-handler file 'insert-file-contents)))
     (or (eq handler 'epa-file-handler)
         (and (eq handler 'jka-compr-handler) (not (string-suffix-p ".gz" file))))))

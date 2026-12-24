@@ -250,6 +250,9 @@ That copy goes with the buffer, and no preview of it is kept on disk."
             (should (vellumory--unpacked-by-emacs-p packed))
             (should-not (vellumory--unpacked-by-emacs-p (concat pdf ".gz")))
             (should-not (vellumory--unpacked-by-emacs-p pdf))
+            ;; Asked of the name alone: nothing connects.
+            (should (vellumory--unpacked-by-emacs-p "/ssh:nowhere.invalid:/paper.pdf.bz2"))
+            (should-not (vellumory--unpacked-by-emacs-p "/ssh:nowhere.invalid:/paper.pdf"))
             (cl-letf* ((rpc (symbol-function 'vellumory--rpc))
                        ((symbol-function 'vellumory--rpc)
                         (lambda (method params &rest rest)
