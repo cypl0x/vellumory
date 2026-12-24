@@ -3264,6 +3264,26 @@ rendered once into the content-addressed cache, then found there."
           (should (file-exists-p (car paths))))
       (delete-directory cache t))))
 
+(ert-deftest vellumory-metadata-form-writes-only-what-was-changed ()
+  "A value of several lines, or with spaces around it, is not rewritten cut."
+  (let ((source (generate-new-buffer " *vellumory-test-source*")))
+    (unwind-protect
+        (with-temp-buffer
+          (with-current-buffer source (setq-local vellumory--source-file "/tmp/doc.pdf"))
+          (setq-local vellumory-metadata--source source)
+          (vellumory-metadata--render '((title . "line one\nline two") (producer . " padded ") (author . "A")))
+          (should (equal (alist-get "title" (vellumory-metadata--values) nil nil #'equal) "line one\nline two"))
+          (should (equal (alist-get "producer" (vellumory-metadata--values) nil nil #'equal) " padded "))
+          (goto-char (point-min))
+          (search-forward "Author:")
+          (end-of-line)
+          (insert "B")
+          (let ((operation (vellumory-metadata--operation (vellumory-metadata--values)
+                                                          vellumory-metadata--original "D")))
+            (should (equal (alist-get 'set operation) '((author . "AB"))))
+            (should (equal (alist-get 'remove operation) []))))
+      (kill-buffer source))))
+
 (ert-deftest vellumory-edit-explains-an-old-worker ()
   "An operation the worker does not know is said as a too old worker."
   (should (string-match-p "older than the Lisp.*vellumory-download-worker"

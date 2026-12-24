@@ -93,19 +93,29 @@ Read-only fields are shown but cannot be changed."
 
 (defun vellumory-form--values ()
   "Field name → value as the form now reads."
-  (save-excursion
-    (goto-char (point-min))
-    (let (values)
-      (while (not (eobp))
-        (when-let* ((name (get-text-property (point) 'vellumory-form-field))
-                    (end (next-single-property-change (point) 'vellumory-form-field nil (line-end-position))))
-          (push (cons name (string-trim (buffer-substring-no-properties end (line-end-position)))) values))
-        (forward-line 1))
-      (nreverse values))))
+  (nreverse (vellumory-form--read-values 'vellumory-form-field)))
+
+(defun vellumory-form--read-values (property)
+  "The values of a form whose labels carry PROPERTY, newest first.
+Each is a pair of the label's PROPERTY and the text from the label to
+the next one, as it stands: a value of several lines is all of them,
+and one nobody touched is what was shown, spaces included."
+  (let ((position (point-min)) values)
+    (while (setq position (text-property-not-all position (point-max) property nil))
+      (let* ((name (get-text-property position property))
+             (begin (or (next-single-property-change position property) (point-max)))
+             (next (or (text-property-not-all begin (point-max) property nil) (point-max))))
+        (push (cons name (string-remove-suffix "\n" (buffer-substring-no-properties begin next))) values)
+        (setq position next)))
+    values))
 
 (defun vellumory-form--value (field shown)
   "The PDF value for FIELD from what the form SHOWN reads, or a user error."
-  (let ((name (alist-get 'name field)))
+  (let ((name (alist-get 'name field))
+        ;; Only a text field's value is taken to the letter.
+        (shown (if (member (alist-get 'type field) '("checkbox" "combobox" "listbox" "radio"))
+                   (string-trim shown)
+                 shown)))
     (pcase (alist-get 'type field)
       ("checkbox"
        (cond ((member (downcase shown) '("yes" "y" "on" "true" "x" "t"))
@@ -137,8 +147,11 @@ Read-only fields are shown but cannot be changed."
   (let ((source vellumory-form--source)
         (operation (vellumory-form--operation vellumory-form--fields (vellumory-form--values))))
     (unless (buffer-live-p source) (user-error "The document has been closed"))
-    (quit-window t)
-    (with-current-buffer source (vellumory--edit operation))))
+    ;; The edit first: when it is refused (a read-only file, a signed
+    ;; document left alone), what was filled in stays to be seen.
+    (let ((form (current-buffer)))
+      (with-current-buffer source (vellumory--edit operation))
+      (if-let* ((window (get-buffer-window form))) (quit-window t window) (kill-buffer form)))))
 
 (defun vellumory-form-cancel () "Discard the form." (interactive) (quit-window t))
 

@@ -248,7 +248,14 @@ def Operation.validate (count : Nat) : Operation → Except String Unit
     unless pages.all (fun p => 1 ≤ p && p ≤ count) do throw s!"pages must be within 1–{count}"
     unless degrees % 90 == 0 && degrees != 0 do throw "rotation must be a nonzero multiple of 90°"
   | .append files => if files.isEmpty then throw "no documents to append" else pure ()
-  | .setLabels specs => if specs.isEmpty then throw "no page-label specification" else pure ()
+  | .setLabels specs => do
+    if specs.isEmpty then throw "no page-label specification"
+    -- qpdf's form, first-page:[type][/start[/prefix]]; anything else, an
+    -- option such as "--" among them, would be read by qpdf as its own.
+    unless specs.all (fun spec => match spec.splitOn ":" with
+        | page :: _ :: _ => !page.isEmpty && page.toList.all (fun c => c.isDigit || c == 'z' || c == 'r')
+        | _ => false) do
+      throw "a page-label specification is first-page:[type][/start[/prefix]], such as 1:r or 5:D/1"
   | .interleave files group _ => do
     if files.isEmpty then throw "no documents to interleave with"
     if group == 0 then throw "pages are taken at least one at a time"
@@ -274,6 +281,7 @@ def Operation.validate (count : Nat) : Operation → Except String Unit
       throw "pages are a qpdf page range such as 1-z, 1,3,5 or 2-r1"
   | .annotate page kind quads rect color contents _ _ size => do
     unless 1 ≤ page && page ≤ count do throw s!"page must be within 1–{count}"
+    unless (quads ++ rect ++ color).all Float.isFinite && size.isFinite do throw "numbers must be finite"
     unless ["Highlight", "Underline", "StrikeOut", "Squiggly", "Text", "FreeText"].contains kind do
       throw "annotations are Highlight, Underline, StrikeOut, Squiggly, Text or FreeText"
     if kind == "Text" then
@@ -533,11 +541,17 @@ def atomicWrite (path : FilePath) (bytes : ByteArray) : IO Unit := do
   finally
     if ← temporary.pathExists then IO.FS.removeFile temporary
 
-/-- Store bytes under their hash. Existing objects are never rewritten. -/
+/-- Store bytes under their hash. An existing object is kept when it still
+    is those bytes; a damaged one (cut short by a crash, or changed on disk) is
+    written again, since the next edit reads its input from here. -/
 def Store.put (s : Store) (bytes : ByteArray) : IO String := do
   let hash ← Native.sha256 bytes
   let path := s.object hash
-  unless ← path.pathExists do
+  let intact ← do
+    if ← path.pathExists then
+      try pure ((← Native.sha256 (← IO.FS.readBinFile path)) == hash) catch _ => pure false
+    else pure false
+  unless intact do
     privateDirectory (path.parent.getD s.root)
     atomicWrite path bytes
   return hash
@@ -592,13 +606,17 @@ def pageCount (bytes : ByteArray) (password : String := "") : IO Nat := do
 
 /-- The history of `path`, with the file's current bytes as head. A file
     changed behind the history's back gets a node of its own. -/
-def synchronize (s : Store) (path : FilePath) : IO (History.History × ByteArray) := do
+def synchronize (s : Store) (path : FilePath) (password : String := "") :
+    IO (History.History × ByteArray) := do
   let bytes ← IO.FS.readBinFile path
   let hash ← s.put bytes
   let time ← nowMs
   match ← loadHistory s path with
   | none =>
-    let h := History.start path.toString hash time (← pageCount bytes)
+    -- A document that needs a password still gets its history: the first
+    -- state is recorded without its page count unless `password` opens it.
+    let h ← try pure (History.start path.toString hash time (← pageCount bytes password))
+      catch _ => pure (History.startLabelled path.toString hash time "opened (needs a password)")
     saveHistory s h
     return (h, bytes)
   | some h =>
@@ -652,10 +670,11 @@ def runQpdf (args : Array String) : IO Unit := discard <| runTool Tools.qpdf arg
 def apply (s : Store) (path : FilePath) (op : Operation) : IO Json := do
   let path ← IO.FS.realPath path
   withLock s path do
-    let (h, bytes) ← synchronize s path
-    let some head := h.current | throw <| IO.userError "history has no head"
     -- Decryption is the one edit that can read a document needing a password.
-    IO.ofExcept (op.validate (← pageCount bytes (match op with | .decrypt password => password | _ => "")))
+    let password := match op with | .decrypt password => password | _ => ""
+    let (h, bytes) ← synchronize s path password
+    let some head := h.current | throw <| IO.userError "history has no head"
+    IO.ofExcept (op.validate (← pageCount bytes password))
     privateDirectory (s.root / "tmp")
     let output := s.root / "tmp" / s!"edit-{← nonce}.pdf"
     let skipped ← IO.mkRef (#[] : Array Nat)
@@ -685,6 +704,10 @@ def apply (s : Store) (path : FilePath) (op : Operation) : IO Json := do
           s!"{op.label} ({History.pagesText pages}; {if skipped.size == 1 then "page" else "pages"} \
             {", ".intercalate (skipped.toList.map toString)} timed out, recognize again to retry)"
         | _ => s!"{op.label} ({History.pagesText pages})"
+      -- A tool can run for minutes (OCR): what was written to the file in the
+      -- meantime, by LaTeX say, must not be replaced by an edit of the old bytes.
+      unless (← Native.sha256 (← IO.FS.readBinFile path)) == head.hash do
+        throw <| IO.userError "The file changed while the edit ran: it was left as it is now, run the edit again"
       let h := h.commit hash op.toJson (← nowMs) label
       saveHistory s h
       atomicWrite path result

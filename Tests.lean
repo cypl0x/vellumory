@@ -508,6 +508,35 @@ def testStampAndEncryption : IO Unit := do
     let _ ← Edit.undo store doc
     let _ ← Edit.undo store doc
     ensure ((← IO.FS.readFile doc) == Fixtures.reader) "undo returns to the original bytes"
+    -- A document that needs a password and has no history yet: the history
+    -- starts without a page count, and decryption with the password works.
+    let _ ← Edit.apply store doc (.encrypt user owner "low" "none" false)
+    let fresh : Edit.Store := { root := dir / "store-fresh" }
+    let enc := dir / "enc.pdf"
+    IO.FS.writeBinFile enc (← IO.FS.readBinFile doc)
+    let _ ← Edit.undo store doc
+    let listed ← Edit.history fresh enc
+    ensure ((listed.compress.splitOn "needs a password").length > 1) "history of a locked document"
+    let _ ← Edit.apply fresh enc (.decrypt user)
+    let opened ← (Native.openDocument (← IO.FS.readBinFile enc) "").toBaseIO
+    ensure (match opened with | .ok _ => true | .error _ => false) "decrypted without an earlier history"
+    -- A snapshot damaged on disk is not the input of the next edit: it is
+    -- written again from the file, which stays whole and can be undone.
+    let sound := dir / "sound.pdf"
+    IO.FS.writeFile sound Fixtures.reader
+    let _ ← Edit.apply fresh sound (.rotate #[1] 90)
+    let head ← Native.sha256 (← IO.FS.readBinFile sound)
+    IO.FS.writeFile (fresh.object head) "not a document"
+    let _ ← Edit.apply fresh sound (.rotate #[2] 90)
+    ensure ((← Native.pageSizes (← Native.openDocument (← IO.FS.readBinFile sound) "")).size == 3)
+      "an edit after a damaged snapshot keeps the document"
+    let _ ← Edit.undo fresh sound
+    let _ ← Edit.undo fresh sound
+    ensure ((← IO.FS.readFile sound) == Fixtures.reader) "and its history still leads back"
+    ensure (rejected (.setLabels #["1:r", "--", "--linearize"]) && rejected (.setLabels #["--linearize"]) &&
+      !rejected (.setLabels #["1:r/1", "5:D/1/A-"])) "page-label specifications are not qpdf options"
+    ensure (rejected (.annotate 1 "Text" #[] #[0, 0, (1.0 : Float) / 0, 10] #[] "x" "" 0))
+      "annotation numbers are finite"
   IO.println "PASS stamps and underlays; AES-256 encryption without recorded or exposed passwords; decryption"
 
 def testAnnotations : IO Unit := do

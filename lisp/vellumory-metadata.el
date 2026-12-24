@@ -100,16 +100,17 @@ Remember the values shown, to find what changed."
 
 (defun vellumory-metadata--values ()
   "Field → value as the form now reads."
-  (save-excursion
-    (goto-char (point-min))
-    (let (values)
-      (while (not (eobp))
-        (when-let* ((field (get-text-property (point) 'vellumory-metadata-field))
-                    (end (next-single-property-change (point) 'vellumory-metadata-field nil
-                                                      (line-end-position))))
-          (push (cons field (string-trim (buffer-substring-no-properties end (line-end-position)))) values))
-        (forward-line 1))
-      values)))
+  ;; A value is the text from its label to the next label, as it stands:
+  ;; one of several lines is all of them, and one nobody touched is what was
+  ;; shown, spaces included, so only what was changed is written.
+  (let ((position (point-min)) values)
+    (while (setq position (text-property-not-all position (point-max) 'vellumory-metadata-field nil))
+      (let* ((field (get-text-property position 'vellumory-metadata-field))
+             (begin (or (next-single-property-change position 'vellumory-metadata-field) (point-max)))
+             (next (or (text-property-not-all begin (point-max) 'vellumory-metadata-field nil) (point-max))))
+        (push (cons field (string-remove-suffix "\n" (buffer-substring-no-properties begin next))) values)
+        (setq position next)))
+    values))
 
 (defun vellumory-metadata--operation (values original date)
   "The edit operation that turns ORIGINAL into VALUES, stamped with DATE."
@@ -117,11 +118,11 @@ Remember the values shown, to find what changed."
     (pcase-dolist (`(,field . ,value) values)
       (let ((old (alist-get field original nil nil #'equal)))
         (unless (equal value old)
-          (cond ((string-empty-p value) (push field remove))
+          (cond ((string-blank-p value) (push field remove))
                 ((equal field "display-title")
                  (push (cons (intern field)
-                             (cond ((member (downcase value) '("yes" "true" "t" "on")) "true")
-                                   ((member (downcase value) '("no" "false" "nil" "off")) "false")
+                             (cond ((member (downcase (string-trim value)) '("yes" "true" "t" "on")) "true")
+                                   ((member (downcase (string-trim value)) '("no" "false" "nil" "off")) "false")
                                    (t (user-error "Show title is yes or no"))))
                        set))
                 (t (push (cons (intern field) value) set))))))
@@ -136,8 +137,10 @@ Remember the values shown, to find what changed."
         (operation (vellumory-metadata--operation (vellumory-metadata--values) vellumory-metadata--original
                                                   (format-time-string "%FT%T%:z"))))
     (unless (buffer-live-p source) (user-error "The document has been closed"))
-    (quit-window t)
-    (with-current-buffer source (vellumory--edit operation))))
+    ;; The edit first: when it is refused, what was typed stays to be seen.
+    (let ((form (current-buffer)))
+      (with-current-buffer source (vellumory--edit operation))
+      (if-let* ((window (get-buffer-window form))) (quit-window t window) (kill-buffer form)))))
 
 (defun vellumory-metadata-cancel ()
   "Discard the form."

@@ -42,10 +42,13 @@ def WellFormed (h : History) : Prop :=
 def pagesText (pages : Nat) : String :=
   if pages == 1 then "1 page" else s!"{pages} pages"
 
-def start (path hash : String) (time : Nat) (pages : Nat) : History :=
+/-- A history of one state, the document as it was first seen, under `label`. -/
+def startLabelled (path hash : String) (time : Nat) (label : String) : History :=
   { path, head := 0,
-    nodes := #[{ hash, parent := none, time, label := s!"opened ({pagesText pages})",
-                 operation := .mkObj [("op", .str "open")] }] }
+    nodes := #[{ hash, parent := none, time, label, operation := .mkObj [("op", .str "open")] }] }
+
+def start (path hash : String) (time : Nat) (pages : Nat) : History :=
+  startLabelled path hash time s!"opened ({pagesText pages})"
 
 def History.current (h : History) : Option Node := h.nodes[h.head]?
 
@@ -69,12 +72,12 @@ def History.checkout (h : History) (i : Nat) : Option History :=
 
 theorem start_wellFormed (path hash : String) (time pages : Nat) :
     WellFormed (start path hash time pages) := by
-  refine ⟨by simp [start], by simp [start], ?_⟩
+  refine ⟨by simp [start, startLabelled], by simp [start, startLabelled], ?_⟩
   intro i hi
-  simp only [start, List.size_toArray, List.length_cons, List.length_nil] at hi
+  simp only [start, startLabelled, List.size_toArray, List.length_cons, List.length_nil] at hi
   have : i = 0 := by omega
   subst this
-  simp [start, Node.parentBefore]
+  simp [start, startLabelled, Node.parentBefore]
 
 theorem commit_wellFormed (h : History) (wf : WellFormed h) (hash : String) (op : Json)
     (time : Nat) (label : String) : WellFormed (h.commit hash op time label) := by
