@@ -2366,6 +2366,30 @@ buffer, on leaving the mode and when Emacs ends."
 
 ;;;; Mode
 
+(defconst vellumory--gap-worth-releasing (* 1024 1024)
+  "A buffer gap of more bytes than this is given back to the system.")
+
+(defun vellumory--release-gap ()
+  "Give back the memory an emptied buffer still holds.
+A buffer that held a document's bytes keeps their room as its gap after
+`erase-buffer', as large as the file, for as long as it lives: Emacs
+does not shrink it (measured in Emacs 32: 73 MB for a 73 MB PDF, also
+after a garbage collection).  The bytes get there when the file was
+visited with them (`vellumory-visit-without-reading' off, a remote
+file, `find-file-literally') or when the mode is turned on again in its
+buffer, which first puts them back (`vellumory--restore-source').
+
+The empty text is exchanged for that of a new buffer, and the new
+buffer, now holding the room, is killed.  Call this in an empty buffer."
+  (when (and (zerop (buffer-size)) (> (gap-size) vellumory--gap-worth-releasing)
+             ;; An indirect buffer shares its base's text and cannot exchange it.
+             (not (buffer-base-buffer)))
+    (let ((fresh (generate-new-buffer " *vellumory-gap*" t))
+          (modified (buffer-modified-p)))
+      (unwind-protect (buffer-swap-text fresh)
+        (kill-buffer fresh))
+      (restore-buffer-modified-p modified))))
+
 (defvar vellumory-edit-map
   (let ((map (make-sparse-keymap)))
     (dolist (binding '(("r" . vellumory-rotate-pages) ("R" . vellumory-rotate-pages-counterclockwise)
@@ -2586,6 +2610,7 @@ old entry is dropped when it is next closed."
                                           (file-name-unquote (file-truename buffer-file-name))))
           vellumory--file file))
   (let ((inhibit-read-only t)) (erase-buffer))
+  (vellumory--release-gap)
   (set-buffer-multibyte t)
   ;; The buffer holds only images and spaces; reordering them is most of a
   ;; scroll step's redisplay (measured 1.27 ms with it, 0.52 ms without).

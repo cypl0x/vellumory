@@ -1147,6 +1147,40 @@ sections under them stay folded."
             (should (alist-get 'result (vellumory-test--request "text" '((page . 2))))))
         (when (process-live-p vellumory--process) (delete-process vellumory--process))))))
 
+(ert-deftest vellumory-an-emptied-buffer-gives-its-room-back ()
+  "The room of a document's bytes does not stay as the buffer's gap."
+  (let* ((directory (make-temp-file "vellumory-gap-" t))
+         (file (expand-file-name "big.pdf" directory)))
+    (unwind-protect
+        (with-current-buffer (generate-new-buffer "big.pdf")
+          (unwind-protect
+              (progn
+                (set-buffer-multibyte nil)
+                (insert "%PDF-1.7 " (make-string (* 3 1024 1024) ?x))
+                (setq buffer-file-name file default-directory directory)
+                (set-buffer-modified-p nil)
+                (erase-buffer)
+                (set-buffer-modified-p nil)
+                ;; What this guards against: the room is still there.
+                (should (> (gap-size) (* 3 1024 1024)))
+                (vellumory--release-gap)
+                (should (< (gap-size) 65536))
+                (should (zerop (buffer-size)))
+                (should (equal buffer-file-name file))
+                (should (equal default-directory directory))
+                (should-not (buffer-modified-p))
+                (should-not (get-buffer " *vellumory-gap*"))
+                ;; The buffer is an ordinary one afterwards.
+                (insert "page")
+                (should (equal (buffer-string) "page"))
+                ;; A small gap is left alone, and so is a buffer with text.
+                (let ((gap (gap-size)))
+                  (vellumory--release-gap)
+                  (should (= (gap-size) gap))))
+            (set-buffer-modified-p nil)
+            (kill-buffer)))
+      (delete-directory directory t))))
+
 (ert-deftest vellumory-visit-skips-reading-document-bytes ()
   (let* ((directory (make-temp-file "vellumory-handler-" t))
          (file (expand-file-name "big.pdf" directory))
