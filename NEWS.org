@@ -26,6 +26,11 @@ where the prebuilt archives are.
 - PDFs encrypted with GnuPG (=paper.pdf.gpg=) and compressed with xz, bzip2
   or zstd open, read only.  The decrypted copy is in a directory only its
   owner can enter, and goes when the document is closed.
+- A remote document, or one in a zip or tar archive, whose buffer was
+  switched to another mode kept the page layout's blank text; saving it then
+  replaced the document by that.  The document's own bytes are put back now.
+- A document opened from an archive can be copied (~C-x C-w~); editing it says
+  that it is only read.
 - Finding text: ~RET~ stays at the match shown.  Pressed after the match had
   come up, it went back to where the search began.
 - ~B~ (~C-o~ with evil) also returns from going to a page, to the first or

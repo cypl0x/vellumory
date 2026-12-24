@@ -67,7 +67,9 @@ documents not visited from a local file."
                 (file-name-nondirectory buffer-file-name)
                 (substitute-command-keys "\\<vellumory-mode-map>\\[vellumory-write-copy]")))
   (let ((file (or vellumory--source-file
-                  (user-error "Only documents visited from a local file can be edited"))))
+                  (user-error "%s is remote or in an archive and only read: write a copy (%s) and edit that"
+                              (file-name-nondirectory (or buffer-file-name (buffer-name)))
+                              (substitute-command-keys "\\<vellumory-mode-map>\\[vellumory-write-copy]")))))
     ;; An edit replaces the file by a new one written beside it.
     (unless (and (file-writable-p file) (file-writable-p (file-name-directory file)))
       (user-error "%s or its folder is read-only: write a copy (%s) and edit that"

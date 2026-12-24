@@ -168,11 +168,13 @@ and one nobody touched is what was shown, spaces included."
               (substitute-command-keys
                "\\<vellumory-form-mode-map>\\[vellumory-form-commit] record  \\[vellumory-form-cancel] cancel")))
 
+(declare-function vellumory--edit-file "vellumory-edit" ())
+
 ;;;###autoload
 (defun vellumory-fill-form ()
   "Fill in this document's form fields."
   (interactive)
-  (unless vellumory--source-file (user-error "Only documents visited from a local file can be edited"))
+  (vellumory--edit-file)                ; Refuse now, not after the form is filled in.
   (let ((source (current-buffer))
         (name (format "*Form: %s*" (file-name-nondirectory vellumory--source-file))))
     (vellumory--rpc "form-fields" nil

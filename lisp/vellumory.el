@@ -1653,8 +1653,7 @@ buffer's window."
   "Return the file in `vellumory-state-directory' holding a position for KEY.
 It is named by the SHA-256 hash of KEY, by default the visited file or
 else the file the worker reads."
-  (expand-file-name (concat (secure-hash 'sha256 (or key vellumory--source-file
-                                                     (and vellumory--private-directory buffer-file-name)
+  (expand-file-name (concat (secure-hash 'sha256 (or key vellumory--source-file buffer-file-name
                                                      vellumory--file))
                             ".json")
                     vellumory-state-directory))
@@ -2243,27 +2242,33 @@ Such are PostScript, DVI, DjVu and office documents: see
 
 (defun vellumory--document-file ()
   "The file this document is known by, for bookmarks, links and names.
-For a conversion that is the original, and for a remote file, or one
-Emacs decrypts, that file: what the worker reads is then a copy, which is
-renewed or removed and means nothing to its reader."
-  (or vellumory--original-file
-      (and buffer-file-name (or vellumory--private-directory (file-remote-p buffer-file-name))
-           buffer-file-name)
-      vellumory--source-file vellumory--file))
+For a conversion that is the original, and for a remote file, one in an
+archive or one Emacs decrypts, that file: what the worker reads is then a
+copy, which is renewed or removed and means nothing to its reader."
+  (or vellumory--original-file vellumory--source-file buffer-file-name vellumory--file))
 
 (defun vellumory--restore-source ()
   "Leaving `vellumory-mode': put the document's bytes back into the buffer.
 For a conversion, the original's."
   (let ((private vellumory--private-directory))
     (vellumory--cleanup)
-    (when-let* ((file (or vellumory--original-file vellumory--source-file (and private buffer-file-name)))
-                ((file-readable-p file)))
-      (let ((inhibit-read-only t))
-        (setq-local line-prefix nil)
-        ;; Decrypted again by Emacs, or the file's own bytes.
-        (if private (insert-file-contents file nil nil nil t)
-          (insert-file-contents-literally file nil nil nil t))
-        (set-buffer-modified-p nil)))))
+    ;; The layout must not stay: saved, it would replace the document.
+    (if-let* ((file (seq-find (lambda (file) (and file (file-readable-p file)))
+                              (list vellumory--original-file vellumory--source-file
+                                    (and private buffer-file-name)
+                                    ;; Remote or in an archive: the copy read here.
+                                    (and (not private) vellumory--file)
+                                    buffer-file-name))))
+        (let ((inhibit-read-only t))
+          (setq-local line-prefix nil)
+          ;; Decrypted again by Emacs, or the file's own bytes.
+          (if private (insert-file-contents file nil nil nil t)
+            (insert-file-contents-literally file nil nil nil t))
+          (set-buffer-modified-p nil))
+      (let ((inhibit-read-only t)) (erase-buffer))
+      (setq buffer-file-name nil)
+      (set-buffer-modified-p nil)
+      (message "The document cannot be read any more; this buffer no longer visits it"))))
 
 (defun vellumory--write-contents ()
   "The buffer shows a layout, not the document: never write it to the file."
@@ -2563,6 +2568,8 @@ old entry is dropped when it is next closed."
     (setq vellumory--source-file (or vellumory--materialized
                                      (and buffer-file-name (not (file-remote-p buffer-file-name))
                                           (not vellumory--private-directory)
+                                          ;; In an archive it has a name but no file.
+                                          (file-exists-p buffer-file-name)
                                           (file-name-unquote (file-truename buffer-file-name))))
           vellumory--file file))
   (let ((inhibit-read-only t)) (erase-buffer))

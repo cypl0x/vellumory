@@ -2567,7 +2567,8 @@ Some documents are not edited, and Vellumory tells you why:
 - A virtual document: edit its sources.
 - A document Emacs decrypts or unpacks when it reads it
   (=paper.pdf.gpg=, =.xz=, =.bz2=, =.zst=): see below.
-- A document that is not a local file (remote, or in a buffer of its own).
+- A document that is not a local file: remote, opened from a zip or tar
+  listing, or in a buffer of its own.
 - A snapshot opened from the history tree with ~v~.
 
 #+cindex: gzip-compressed documents
@@ -3949,8 +3950,10 @@ directory.  ~C-x C-w~ (~vellumory-write-copy~) writes a writable copy and
 opens it; edit that (see [[*Documents that cannot be edited]]).
 
 ** Other edit refusals
-- "Only documents visited from a local file can be edited": a remote file
-  or a buffer without a file.  ~C-x C-w~ writes a local copy.
+- "…is remote or in an archive and only read": a remote file, one opened
+  from a zip or tar listing, or a buffer without a file.  ~C-x C-w~ writes
+  a local copy.
+- "…is decrypted or uncompressed by Emacs and only read": likewise.
 - "…is shown converted to PDF": converted documents cannot be edited.
 - "A virtual document is composed from others": edit the sources.
 - "A document needs at least one page": you tried to delete every page.

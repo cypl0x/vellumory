@@ -3959,7 +3959,8 @@ A virtual document: edit its sources.
 A document Emacs decrypts or unpacks when it reads it
 (@samp{paper.pdf.gpg}@comma{} @samp{.xz}@comma{} @samp{.bz2}@comma{} @samp{.zst}): see below.
 @item
-A document that is not a local file (remote@comma{} or in a buffer of its own).
+A document that is not a local file: remote@comma{} opened from a zip or tar
+listing@comma{} or in a buffer of its own.
 @item
 A snapshot opened from the history tree with @code{v}.
 @end itemize
@@ -6120,8 +6121,11 @@ opens it; edit that (see @ref{Documents that cannot be edited}).
 
 @itemize
 @item
-"Only documents visited from a local file can be edited": a remote file
-or a buffer without a file.  @code{C-x C-w} writes a local copy.
+"…is remote or in an archive and only read": a remote file@comma{} one opened
+from a zip or tar listing@comma{} or a buffer without a file.  @code{C-x C-w} writes
+a local copy.
+@item
+"…is decrypted or uncompressed by Emacs and only read": likewise.
 @item
 "…is shown converted to PDF": converted documents cannot be edited.
 @item

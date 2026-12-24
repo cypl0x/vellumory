@@ -227,6 +227,54 @@ runs is whole; those that arrive complete meanwhile are handled in order."
         (should (= (vellumory--body-width) 800))
         (should (string-match-p "text terminal" (vellumory--header-line)))))))
 
+(ert-deftest vellumory-documents-in-archives-survive-leaving-the-mode ()
+  "A document in an archive is read, copied, and never replaced by its layout.
+It has a name but no file: leaving the mode and saving once put the layout's
+blank text into the archive, or into a remote file."
+  (require 'tar-mode)
+  (let* ((program (getenv "VELLUMORY_TEST_PROGRAM")) (pdf (getenv "VELLUMORY_TEST_PDF"))
+         (vellumory-program program) (directory (make-temp-file "vellumory-archive-" t))
+         (vellumory-state-directory (expand-file-name "state" directory))
+         (vellumory-cache-directory (expand-file-name "cache" directory))
+         (member (expand-file-name "paper.pdf" directory)) (archive (expand-file-name "a.tar" directory))
+         (copy (expand-file-name "copy.pdf" directory)) (make-backup-files nil) listing buffer)
+    (skip-unless (and program pdf (executable-find "tar")))
+    (cl-flet ((bytes (file) (with-temp-buffer (set-buffer-multibyte nil)
+                                              (insert-file-contents-literally file) (buffer-string))))
+      (unwind-protect
+          (save-window-excursion
+            (copy-file pdf member)
+            (let ((default-directory directory))
+              (should (zerop (call-process "tar" nil nil nil "cf" "a.tar" "paper.pdf"))))
+            (delete-file member)
+            (setq listing (find-file-noselect archive))
+            (with-current-buffer listing
+              (goto-char (point-min)) (search-forward "paper.pdf")
+              (tar-extract)
+              (setq buffer (seq-find (lambda (b) (eq (buffer-local-value 'tar-superior-buffer b) listing))
+                                     (buffer-list))))
+            (with-current-buffer buffer
+              (unless (derived-mode-p 'vellumory-mode) (vellumory-mode))
+              (should (vellumory-test--wait (lambda () vellumory--pages)))
+              (should-not vellumory--source-file)
+              (should (equal (vellumory--document-file) buffer-file-name))
+              (should (string-match-p "in an archive" (cadr (should-error (vellumory--edit-file) :type 'user-error))))
+              (let ((reader (save-window-excursion (vellumory-write-copy copy) (find-buffer-visiting copy))))
+                (when reader (kill-buffer reader)))
+              (should (equal (bytes copy) (bytes pdf)))
+              (fundamental-mode)
+              (should (equal (encode-coding-string (buffer-string) 'no-conversion) (bytes pdf)))
+              ;; Its copy trimmed from the cache, nothing is left to save.
+              (vellumory-mode)
+              (should (vellumory-test--wait (lambda () vellumory--pages)))
+              (delete-file vellumory--file)
+              (fundamental-mode)
+              (should-not buffer-file-name)
+              (should (zerop (buffer-size)))))
+        (dolist (b (list buffer listing))
+          (when (buffer-live-p b) (with-current-buffer b (set-buffer-modified-p nil)) (kill-buffer b)))
+        (delete-directory directory t)))))
+
 (ert-deftest vellumory-documents-emacs-unpacks-leave-nothing-behind ()
   "A document Emacs uncompresses or decrypts is read from a private copy.
 That copy goes with the buffer, and no preview of it is kept on disk."

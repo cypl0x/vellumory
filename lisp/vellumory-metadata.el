@@ -159,11 +159,13 @@ Remember the values shown, to find what changed."
   (setq-local header-line-format
               (substitute-command-keys "\\<vellumory-metadata-mode-map>\\[vellumory-metadata-commit] record  \\[vellumory-metadata-cancel] cancel")))
 
+(declare-function vellumory--edit-file "vellumory-edit" ())
+
 ;;;###autoload
 (defun vellumory-edit-metadata ()
   "Edit this document's title, author, language and other metadata."
   (interactive)
-  (unless vellumory--source-file (user-error "Only documents visited from a local file can be edited"))
+  (vellumory--edit-file)                ; Refuse now, not after typing.
   (let ((source (current-buffer))
         (buffer (get-buffer-create (format "*Metadata: %s*" (file-name-nondirectory vellumory--source-file)))))
     (vellumory--rpc "info" nil
