@@ -36,7 +36,7 @@
 (defvar vellumory-program)
 (defvar url-http-response-status)
 
-(defconst vellumory-version "0.1.5"
+(defconst vellumory-version "0.1.6"
   "This package's version, which names the worker archive it downloads.")
 
 (defcustom vellumory-worker-auto-download 'ask
@@ -70,7 +70,7 @@ Only HTTPS is accepted."
            "aarch64-linux")
           ((and (eq system-type 'darwin) (member machine '("aarch64" "arm64"))) "aarch64-darwin"))))
 
-(defconst vellumory--earlier-releases '("0.1.4" "0.1.3")
+(defconst vellumory--earlier-releases '("0.1.5" "0.1.4" "0.1.3")
   "Earlier releases, newest first, whose worker this Lisp can still use.
 Their workers speak the same protocol; what they lack, the commands
 that need it say.  Used when this version's release has no archive for
