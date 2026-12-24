@@ -3359,3 +3359,21 @@ only, and a batch Emacs never downloads one."
                 (should (vellumory-test--wait (lambda () (alist-get 'forgotten (row "other.pdf")))))))))
       (when (get-buffer "*Vellumory store*") (kill-buffer "*Vellumory store*"))
       (delete-directory directory t))))
+
+(ert-deftest vellumory-store-says-when-the-worker-is-older ()
+  "A worker without the store commands is named as the reason, not run."
+  (require 'vellumory-store)
+  (let* ((directory (make-temp-file "vellumory-old-worker-" t))
+         (old (expand-file-name "vellumory" directory))
+         (vellumory-store--worker nil)
+         (vellumory-program old))
+    (unwind-protect
+        (progn
+          ;; As the worker of 0.1.3 answers a command it does not know.
+          (with-temp-file old (insert "#!/bin/sh\nexit 1\n"))
+          (set-file-modes old #o755)
+          (with-temp-buffer
+            (let ((err (should-error (vellumory-store-refresh) :type 'user-error)))
+              (should (string-match-p "older than the Lisp" (cadr err)))))
+          (should (equal vellumory-store--worker (cons old nil))))
+      (delete-directory directory t))))

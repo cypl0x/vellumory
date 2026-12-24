@@ -213,3 +213,4 @@
 (?i)zs
 (?i)zw
 (?i)zz
+Anthropic

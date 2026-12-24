@@ -1353,7 +1353,8 @@ can fix it, offers a button.
   not resized.
 - No JavaScript (by design) and no dynamic XFA forms (MuPDF does not render
   them).
-- The edit store only grows (no pruning command yet), and a document's
+- The edit store grows until you prune it (=M-x vellumory-store=, which
+  needs a worker newer than the prebuilt one of 0.1.3), and a document's
   history belongs to its path: after moving a file, its next edit starts a
   new history.
 - Converted documents (DVI, PostScript, DjVu, office), virtual documents,
@@ -1478,6 +1479,11 @@ Doom module builds on [[https://github.com/doomemacs][Doom Emacs]] and nix-doom-
 
 The test documents include =tracemonkey.pdf= and =alphatrans.pdf= from
 PDF.js' test suite and Adobe's published copy of ISO 32000-1.
+
+Vellumory was written with substantial assistance from Claude, an AI model made by
+Anthropic: most of the code, the tests and this documentation.  Its author
+set the goals, decided what was built and tried it in Doom Emacs.  Judge it
+by what it does on your documents, and please report what it gets wrong.
 
 * Licensing
 :PROPERTIES:
