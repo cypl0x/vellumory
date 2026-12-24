@@ -2067,6 +2067,12 @@ For each one it tells you:
 - whether the signature covers the whole file, or the document was changed
   after signing.
 
+A signature covers the whole file only when it signs everything from the
+file's first byte to its last except the signature itself.  When bytes
+follow what was signed, the start is left out, or the unsigned gap holds
+more than the signature (room for content the signer never saw), the report
+says "part of the file" and which of these it is.
+
 Because every edit rewrites the file, an edit invalidates signatures.
 Before editing a signed document, Vellumory asks.  The signed version stays
 in the history, and undo restores it byte for byte, signatures intact.

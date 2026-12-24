@@ -341,7 +341,8 @@ opaque signedCount (doc : @& Document) : IO UInt32
 
 /-- Every signature field, verified: field, page, signed, signer, time, reason,
     subfilter, intact (signed bytes match), trusted (chain to the system store),
-    covers_whole_file, changed_after_signing, error, trust_error. -/
+    covers_whole_file, coverage (why not, else empty), changed_after_signing,
+    error, trust_error. -/
 @[extern "vellumory_native_signatures"]
 opaque signatures (doc : @& Document) : IO String
 

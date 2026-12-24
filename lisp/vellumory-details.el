@@ -160,6 +160,8 @@ whether the signer is trusted, and what the signature covers."
                                 (cond ((eq (alist-get 'covers_whole_file s) t) "the whole file")
                                       ((eq (alist-get 'changed_after_signing s) t)
                                        "the file as signed; it was changed afterwards")
+                                      ((not (string-empty-p (or (alist-get 'coverage s) "")))
+                                       (format "part of the file: %s" (alist-get 'coverage s)))
                                       (t "part of the file")))
           (vellumory--info-line "  Signed" (vellumory--pdf-date (alist-get 'time s)))
           (dolist (key '((reason . "  Reason") (location . "  Location")))

@@ -763,6 +763,14 @@ def testSignatures : IO Unit := do
     s!"signature report: {sig.compress}"
   ensure ((sig.getObjValAs? String "trust_error").toOption == some "self-signed certificate") "why it is not trusted"
   ensure ((((sig.getObjValAs? String "signer").toOption.getD "").splitOn "Vellumory Test Signer").length == 2) "signer"
+  ensure ((sig.getObjValAs? String "coverage").toOption == some "") s!"nothing said against its coverage: {sig.compress}"
+  -- Bytes after what was signed: the signature still matches its ranges, but
+  -- it no longer vouches for the file.
+  let (_, appended) ← reportOf (signedBytes ++ "\n% added after signing\n".toUTF8)
+  ensure (appended.size == 1 && field appended[0]! "intact" == some true
+    && field appended[0]! "covers_whole_file" == some false
+    && (appended[0]!.getObjValAs? String "coverage").toOption == some "bytes follow what was signed")
+    s!"bytes appended to a signed file: {(Json.arr appended).compress}"
   let (count, report) ← reportOf (← IO.FS.readBinFile s!"{fixture}/unsigned.pdf")
   ensure (count == 0 && report.size == 1 && field report[0]! "signed" == some false) "an empty signature field"
   -- Trusting the test certificate (OpenSSL's default store honours SSL_CERT_FILE).

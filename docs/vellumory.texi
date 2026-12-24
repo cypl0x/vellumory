@@ -3226,6 +3226,12 @@ whether the signature covers the whole file@comma{} or the document was changed
 after signing.
 @end itemize
 
+A signature covers the whole file only when it signs everything from the
+file's first byte to its last except the signature itself.  When bytes
+follow what was signed@comma{} the start is left out@comma{} or the unsigned gap holds
+more than the signature (room for content the signer never saw)@comma{} the report
+says "part of the file" and which of these it is.
+
 Because every edit rewrites the file@comma{} an edit invalidates signatures.
 Before editing a signed document@comma{} Vellumory asks.  The signed version stays
 in the history@comma{} and undo restores it byte for byte@comma{} signatures intact.

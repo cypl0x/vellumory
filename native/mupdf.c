@@ -3001,6 +3001,28 @@ static void sig_trust(const unsigned char *der, size_t der_len, X509_STORE *stor
     CMS_ContentInfo_free(cms);
 }
 
+/* Whether GAP, the bytes between the two signed ranges, is exactly the hex
+   string of the signature: "<", hex digits that decode to CONTENTS (then only
+   zero padding), ">". */
+static int sig_gap_is_contents(const unsigned char *gap, size_t gap_len,
+                               const unsigned char *contents, size_t contents_len) {
+    if (gap_len < 2 || gap[0] != '<' || gap[gap_len - 1] != '>') return 0;
+    size_t digits = gap_len - 2;
+    if (digits % 2 != 0 || digits / 2 < contents_len) return 0;
+    for (size_t i = 0; i < digits / 2; ++i) {
+        int value = 0;
+        for (int half = 0; half < 2; ++half) {
+            unsigned char c = gap[1 + 2 * i + half];
+            int digit = c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10
+                      : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;
+            if (digit < 0) return 0;
+            value = value * 16 + digit;
+        }
+        if (value != (i < contents_len ? contents[i] : 0)) return 0;
+    }
+    return 1;
+}
+
 /* One signature field's report; a broken signature reports its error instead
    of stopping the others. */
 static void sig_report(fz_context *ctx, jb *b, pdf_document *pdf, pdf_obj *field,
@@ -3009,6 +3031,7 @@ static void sig_report(fz_context *ctx, jb *b, pdf_document *pdf, pdf_obj *field
     char *contents = NULL;
     unsigned char *signed_data = NULL;
     char error[256] = "", trust_error[256] = "", signer[512] = "";
+    char coverage[96] = "not determined";
     int intact = 0, trusted = 0, whole = 0, changed = 0;
     fz_var(ranges); fz_var(contents); fz_var(signed_data); fz_var(intact); fz_var(trusted);
     fz_var(whole); fz_var(changed);
@@ -3026,14 +3049,27 @@ static void sig_report(fz_context *ctx, jb *b, pdf_document *pdf, pdf_obj *field
         if (count <= 0) fz_throw(ctx, FZ_ERROR_FORMAT, "no signed byte range");
         ranges = fz_malloc_array(ctx, count, fz_range);
         pdf_signature_byte_range(ctx, pdf, field, ranges);
-        size_t total = 0, end = 0;
+        size_t total = 0;
         for (int r = 0; r < count; ++r) {
-            if (ranges[r].offset < 0 || (uint64_t)ranges[r].offset + ranges[r].length > file_len)
+            if (ranges[r].offset < 0 || (uint64_t)ranges[r].length > file_len
+                || (uint64_t)ranges[r].offset > file_len - (uint64_t)ranges[r].length)
                 fz_throw(ctx, FZ_ERROR_FORMAT, "byte range outside the file");
             total += (size_t)ranges[r].length;
-            end = (size_t)(ranges[r].offset + ranges[r].length);
         }
-        whole = end == file_len;
+        /* The whole file is signed when the ranges are the file's start up to
+           the signature and from the signature to the file's end, and what
+           lies between is the signature and nothing else: a wider gap can
+           hold objects the signer never saw. */
+        if (count != 2) snprintf(coverage, sizeof coverage, "the signed bytes are not two ranges around the signature");
+        else if (ranges[0].offset != 0) snprintf(coverage, sizeof coverage, "the start of the file is not signed");
+        else if ((uint64_t)ranges[1].offset + ranges[1].length != file_len)
+            snprintf(coverage, sizeof coverage, "bytes follow what was signed");
+        else if ((uint64_t)ranges[1].offset < (uint64_t)ranges[0].length + 2
+                 || !sig_gap_is_contents(file + ranges[0].length, (size_t)(ranges[1].offset - ranges[0].length),
+                                         (const unsigned char *)contents, der_len))
+            snprintf(coverage, sizeof coverage, "more than the signature lies between the signed ranges");
+        else coverage[0] = 0;
+        whole = coverage[0] == 0;
         changed = pdf_signature_incremental_change_since_signing(ctx, pdf, field);
         if (strcmp(subfilter, "adbe.pkcs7.detached") && strcmp(subfilter, "ETSI.CAdES.detached"))
             fz_throw(ctx, FZ_ERROR_UNSUPPORTED, "unsupported signature format %s", subfilter);
@@ -3064,6 +3100,7 @@ static void sig_report(fz_context *ctx, jb *b, pdf_document *pdf, pdf_obj *field
     jb_kstr(ctx, b, "time", pdf_dict_get_text_string(ctx, value, PDF_NAME(M)));
     jb_kstr(ctx, b, "subfilter", subfilter);
     jb_kbool(ctx, b, "covers_whole_file", whole);
+    jb_kstr(ctx, b, "coverage", whole ? "" : coverage);
     jb_kbool(ctx, b, "changed_after_signing", changed);
     jb_kstr(ctx, b, "signer", signer);
     jb_kbool(ctx, b, "intact", intact);
