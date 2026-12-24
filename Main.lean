@@ -65,15 +65,16 @@ def runEdit (p : Parsed) : IO UInt32 := jsonCommand do
   -- "-": read the operation from standard input, so secrets never appear in argv.
   let text := p.positionalArg! "operation" |>.as! String
   let text ← if text == "-" then (← IO.getStdin).readToEnd else pure text
-  let op ← IO.ofExcept (Json.parse text >>= Edit.Operation.fromJson)
-  Edit.apply (← Edit.Store.default) (fileArg p) op
+  let json ← IO.ofExcept (Json.parse text)
+  let op ← IO.ofExcept (Edit.Operation.fromJson json)
+  Edit.apply (← Edit.Store.default) (fileArg p) op ((json.getObjValAs? String "password").toOption.getD "")
 
 def editCmd : Cmd := `[Cli|
   edit VIA runEdit;
   "Apply a recorded, reversible edit. The file is replaced atomically; every state stays in the store."
   ARGS:
     file : String; "Document to edit."
-    operation : String; "JSON operation, e.g. {\"op\":\"rotate\",\"pages\":[1],\"degrees\":90}, or - to read it from standard input."
+    operation : String; "JSON operation, e.g. {\"op\":\"rotate\",\"pages\":[1],\"degrees\":90}, or - to read it from standard input. \"password\" in it opens a document that needs one."
 ]
 
 def runUndo (p : Parsed) : IO UInt32 := jsonCommand do Edit.undo (← Edit.Store.default) (fileArg p)
@@ -342,14 +343,22 @@ def batchValidateCmd : Cmd := `[Cli|
     ...files : String; "Documents."
 ]
 
+/-- The document's password from standard input, if --password-stdin says so. -/
+def passwordInput (p : Parsed) : IO String := do
+  unless p.hasFlag "password-stdin" do return ""
+  return (← (← IO.getStdin).readToEnd).dropEndWhile (· == '\n') |>.toString
+
 def runExtract (p : Parsed) : IO UInt32 := jsonCommand do
   let output := p.positionalArg! "output" |>.as! String
+  let password ← passwordInput p
   Edit.withUnpacked (fileArg p).toString fun file =>
-    Edit.runQpdf #[Edit.pathArg file, "--pages", "--file=.", s!"--range={p.positionalArg! "pages" |>.as! String}", "--",
-      Edit.pathArg output, "--deterministic-id", "--newline-before-endstream"]
+    Edit.runQpdfLike file password #[Edit.pathArg file, "--pages", "--file=.",
+      s!"--range={p.positionalArg! "pages" |>.as! String}", "--", Edit.pathArg output]
   return .mkObj [("output", .str output)]
 def extractCmd : Cmd := `[Cli|
-  extract VIA runExtract; "Write selected pages to a new document, keeping outlines and tags."
+  extract VIA runExtract; "Write selected pages to a new document, keeping outlines, tags and encryption."
+  FLAGS:
+    "password-stdin"; "Read the password that opens the document from standard input."
   ARGS:
     file : String; "Source document (unchanged)."
     pages : String; "qpdf page range, e.g. 1-3,7,r1 or 1-z:odd."
@@ -359,12 +368,14 @@ def extractCmd : Cmd := `[Cli|
 def runSplit (p : Parsed) : IO UInt32 := jsonCommand do
   let every := p.positionalArg! "every" |>.as! Nat
   let output := p.positionalArg! "pattern" |>.as! String
+  let password ← passwordInput p
   Edit.withUnpacked (fileArg p).toString fun file =>
-    Edit.runQpdf #[s!"--split-pages={max 1 every}", file, output,
-      "--deterministic-id", "--newline-before-endstream"]
+    Edit.runQpdfLike file password #[s!"--split-pages={max 1 every}", Edit.pathArg file, Edit.pathArg output]
   return .mkObj [("pattern", .str output)]
 def splitCmd : Cmd := `[Cli|
   split VIA runSplit; "Split into documents of N pages; %d in the pattern becomes the page range."
+  FLAGS:
+    "password-stdin"; "Read the password that opens the document from standard input."
   ARGS:
     file : String; "Source document (unchanged)."
     every : Nat; "Pages per output document."
@@ -378,7 +389,8 @@ def runMerge (p : Parsed) : IO UInt32 := jsonCommand do
   -- --file=: a name such as 2-3 given positionally would be a page range.
   Edit.withAllUnpacked inputs.toList fun files => do
     let files := files.toArray
-    Edit.runQpdf (#[Edit.pathArg files[0]!, "--pages", "--file=."] ++ (files.extract 1 files.size).map ("--file=" ++ ·) ++ #["--", Edit.pathArg output, "--deterministic-id", "--newline-before-endstream"])
+    Edit.runQpdfLike files[0]! "" (#[Edit.pathArg files[0]!, "--pages", "--file=."] ++
+      (files.extract 1 files.size).map ("--file=" ++ ·) ++ #["--", Edit.pathArg output])
   return .mkObj [("output", .str output), ("inputs", toJson inputs)]
 /-- The text of a DjVu file for its conversion: ddjvu writes images only. -/
 def runTextLayer (p : Parsed) : IO UInt32 := jsonCommand do

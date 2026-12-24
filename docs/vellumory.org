@@ -2485,6 +2485,14 @@ removed attachment leaves nothing behind in the file.
   none), and whether text and images may be copied.
 - Key: e P (vellumory-decrypt) :: Remove the encryption, given the password.
 
+An encrypted document is edited like any other, whether it needs a password
+to open or only restricts what readers allow.  The result is encrypted as
+the document was: the same passwords open it, and the same permissions
+stand; exported pages and the parts of a split document are encrypted that
+way too.  Vellumory shows the permissions (~I~) and does not enforce them.
+While an edit runs, a decrypted copy lies in the store's directory, which
+only you can enter; it is deleted when the edit ends.
+
 Passwords never appear on a command line, where other users of the machine
 could see them, and are never recorded in the history.  The reader keeps
 the password of the document you encrypted in memory, so it can show the
@@ -3077,7 +3085,7 @@ $ vellumory validate -f 1b paper.pdf
 ** Editing from the command line
 #+cindex: command line, editing
 
-- ~vellumory edit FILE OPERATION~ :: Apply a recorded, reversible edit, given
+- ~vellumory edit FILE OPERATION~ (a document that needs a password: add ="password"= to the operation and give it on standard input) :: Apply a recorded, reversible edit, given
   as JSON (next section).  The file is replaced atomically, and every state
   stays in the store.  Write =-= instead of the operation to read it from
   standard input; operations that carry passwords should always be passed
@@ -3165,10 +3173,10 @@ qpdf receives passwords through private files, never on its command line.
 ** Pages in and out
 #+cindex: merging documents
 
-- ~vellumory extract FILE PAGES OUTPUT~ :: Write the pages to a new document,
+- ~vellumory extract [--password-stdin] FILE PAGES OUTPUT~ :: Write the pages to a new document,
   keeping outlines and tags.  =PAGES= is a qpdf page range, such as =1-3,7=,
   =r1= (the last page) or =1-z:odd=.
-- ~vellumory split FILE N PATTERN~ :: Split into documents of N pages; =%d= in
+- ~vellumory split [--password-stdin] FILE N PATTERN~ :: Split into documents of N pages; =%d= in
   the pattern becomes the page range, as in =out/part-%d.pdf=.
 - ~vellumory merge OUTPUT FILE…~ :: Concatenate documents into a new one;
   document-level data comes from the first.

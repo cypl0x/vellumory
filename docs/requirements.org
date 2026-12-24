@@ -401,6 +401,11 @@ of one's choice.  The others not passed are for scripts (job files,
 completion, warnings), for debugging qpdf, or limits and defaults to keep.
 ** DONE Interleave documents (=e I=, qpdf's collate): pages in turn, the other
 document's from its last page with a prefix argument (two-pass duplex scans)
+** DONE Edits of encrypted documents (2026-12-24): all of them failed on qpdf's
+refusal of --deterministic-id for encrypted output, ISO 32000 itself included.
+They work on a decrypted copy, and qpdf's --copy-encryption puts the
+encryption back (RC4 and AES, 40 to 256 bits, either password; tested).
+Open: the syntax view and validation of a document that needs a password
 ** DONE Encryption UI: AES-256 with print/modify/extract permissions, password
 prompt on open (again when wrong), decryption; passwords via stdin and private
 files, never argv or the history (Lean and ERT); fixed decryption of

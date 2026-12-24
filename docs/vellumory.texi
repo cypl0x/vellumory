@@ -3822,6 +3822,14 @@ Encrypt with AES-256.  You give a password
 Remove the encryption@comma{} given the password.
 @end table
 
+An encrypted document is edited like any other@comma{} whether it needs a password
+to open or only restricts what readers allow.  The result is encrypted as
+the document was: the same passwords open it@comma{} and the same permissions
+stand; exported pages and the parts of a split document are encrypted that
+way too.  Vellumory shows the permissions (@code{I}) and does not enforce them.
+While an edit runs@comma{} a decrypted copy lies in the store's directory@comma{} which
+only you can enter; it is deleted when the edit ends.
+
 Passwords never appear on a command line@comma{} where other users of the machine
 could see them@comma{} and are never recorded in the history.  The reader keeps
 the password of the document you encrypted in memory@comma{} so it can show the
@@ -4658,7 +4666,7 @@ $ vellumory validate -f 1b paper.pdf
 @cindex command line, editing
 
 @table @asis
-@item @code{vellumory edit FILE OPERATION}
+@item @code{vellumory edit FILE OPERATION} (a document that needs a password: add @samp{"password"} to the operation and give it on standard input)
 Apply a recorded@comma{} reversible edit@comma{} given
 as JSON (next section).  The file is replaced atomically@comma{} and every state
 stays in the store.  Write @samp{-} instead of the operation to read it from
@@ -4787,11 +4795,11 @@ qpdf receives passwords through private files@comma{} never on its command line.
 @cindex merging documents
 
 @table @asis
-@item @code{vellumory extract FILE PAGES OUTPUT}
+@item @code{vellumory extract [--password-stdin] FILE PAGES OUTPUT}
 Write the pages to a new document@comma{}
 keeping outlines and tags.  @samp{PAGES} is a qpdf page range@comma{} such as @samp{1-3@comma{}7}@comma{}
 @samp{r1} (the last page) or @samp{1-z:odd}.
-@item @code{vellumory split FILE N PATTERN}
+@item @code{vellumory split [--password-stdin] FILE N PATTERN}
 Split into documents of N pages; @samp{%d} in
 the pattern becomes the page range@comma{} as in @samp{out/part-%d.pdf}.
 @item @code{vellumory merge OUTPUT FILE…}

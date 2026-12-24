@@ -704,12 +704,66 @@ def runTool (program : String) (args : Array String) : IO IO.Process.Output := d
 
 def runQpdf (args : Array String) : IO Unit := discard <| runTool Tools.qpdf args
 
-/-- Apply `op` to the document at `path`, recording it in its history. -/
-def apply (s : Store) (path : FilePath) (op : Operation) : IO Json := do
+/-! ### Encrypted documents
+
+Many published PDFs are encrypted without a password to open: anyone reads
+them, and permissions say what readers should allow. Others need a password.
+qpdf refuses `--deterministic-id` for encrypted output, and the steps of an
+edit pass files between programs that would each need the password. So an edit
+works on a decrypted copy, in the store's private directory and gone
+afterwards, and the document's own encryption is put back on the result:
+the same passwords open it and the same permissions stand. -/
+
+/-- Whether a PDF is encrypted, a password to open it needed or not. -/
+def isEncrypted (file : String) : IO Bool := do
+  let result ← Shell.run <| Shell.capture
+    { program := ← Shell.locate Tools.qpdf, args := #["--is-encrypted", pathArg file] }
+  return result.exitCode == 0
+
+/-- Whether the result of an edit gets the document's encryption back. -/
+def Operation.keepsEncryption : Operation → Bool
+  | .encrypt .. | .decrypt _ | .transform "remove-restrictions" => false
+  | _ => true
+
+/-- Write INPUT, opened with PASSWORD, decrypted to OUTPUT. The password goes
+    through a file beside it, never the command line. -/
+def decryptTo (input output password : String) : IO Unit := do
+  let secret := s!"{output}.password"
+  try
+    IO.FS.writeFile secret (password ++ "\n")
+    runQpdf #[input, output, s!"--password-file={secret}", "--decrypt", "--deterministic-id"]
+  finally
+    if ← FilePath.pathExists secret then IO.FS.removeFile secret
+
+/-- Write PLAIN to OUTPUT with the encryption of ORIGINAL, which PASSWORD opens. -/
+def encryptLike (original password plain output : String) (linearize : Bool) : IO Unit := do
+  let arguments := s!"{output}.args"
+  try
+    IO.FS.writeFile arguments s!"--copy-encryption={original}\n--encryption-file-password={password}\n"
+    runQpdf (#[plain, output, s!"@{arguments}", "--newline-before-endstream"] ++
+      if linearize then #["--linearize"] else #[])
+  finally
+    if ← FilePath.pathExists arguments then IO.FS.removeFile arguments
+
+/-- Run qpdf with ARGS on SOURCE to write new documents: an encrypted one's
+    are encrypted as it is. qpdf is told so: by itself it leaves the parts of
+    a split document readable by anyone. -/
+def runQpdfLike (source password : String) (args : Array String) : IO Unit := do
+  let args := args.push "--newline-before-endstream"
+  if !(← isEncrypted source) then runQpdf (args.push "--deterministic-id")
+  else IO.FS.withTempDir fun dir => do
+    let secret := dir / "password"
+    IO.FS.writeFile secret (password ++ "\n")
+    let encryption := dir / "encryption"
+    IO.FS.writeFile encryption s!"--copy-encryption={source}\n--encryption-file-password={password}\n"
+    runQpdf (args ++ #[s!"--password-file={secret}", s!"@{encryption}"])
+
+/-- Apply `op` to the document at `path`, recording it in its history.
+    `password` opens the document if it needs one; it is not recorded. -/
+def apply (s : Store) (path : FilePath) (op : Operation) (password : String := "") : IO Json := do
   let path ← IO.FS.realPath path
   withLock s path do
-    -- Decryption is the one edit that can read a document needing a password.
-    let password := match op with | .decrypt password => password | _ => ""
+    let password := match op with | .decrypt password => password | _ => password
     let (h, bytes) ← synchronize s path password
     let some head := h.current | throw <| IO.userError "history has no head"
     IO.ofExcept (op.validate (← pageCount bytes password))
@@ -721,23 +775,36 @@ def apply (s : Store) (path : FilePath) (op : Operation) : IO Json := do
     let unpacked := s.root / "tmp" / s!"unpacked-{← nonce}.pdf"
     let bytes ← if packed then Native.gunzip bytes else pure bytes
     let skipped ← IO.mkRef (#[] : Array Nat)
+    -- An encrypted document's readable copy, if this edit works on one.
+    let plain := s.root / "tmp" / s!"plain-{← nonce}.pdf"
+    let mut before := bytes
     try
       let scratch := s.root / "tmp" / s!"scratch-{← nonce}.pdf"
       try
         if packed then atomicWrite unpacked bytes
-        let input := (if packed then unpacked else s.object head.hash).toString
+        let original := (if packed then unpacked else s.object head.hash).toString
+        let encrypted ← (match op with | .decrypt _ => pure false | _ => isEncrypted original)
+        if encrypted then
+          decryptTo original plain.toString password
+          before ← IO.FS.readBinFile plain
+        let input := if encrypted then plain.toString else original
         for step in op.steps input output.toString scratch.toString (← Metadata.pdfaPart input) do
           match step with
           | .tool program args =>
             let result ← runTool program args
             if program == Tools.ocrmypdf then skipped.modify (· ++ ocrSkipped result.stderr)
           | .native run => run
+        if encrypted && op.keepsEncryption then
+          -- What changed nothing stays the file it is, not one encrypted anew.
+          if (← IO.FS.readBinFile output) == before then return summary h false
+          IO.FS.rename output scratch
+          encryptLike original password scratch.toString output.toString (op matches .linearize)
       finally
-        for file in #[scratch.toString, unpacked.toString] ++ sideFiles output.toString do
+        for file in #[scratch.toString, unpacked.toString, plain.toString] ++ sideFiles output.toString do
           if ← FilePath.pathExists file then IO.FS.removeFile file
       let result ← IO.FS.readBinFile output
       -- The result must open and have pages before it may replace the file.
-      let pages ← pageCount result (match op with | .encrypt user .. => user | _ => "")
+      let pages ← pageCount result (match op with | .encrypt user .. => user | _ => password)
       -- Unpacked, as another program's gzip packs the same bytes differently.
       if result == bytes then return summary h false
       let stored ← if packed then Native.gzip result else pure result

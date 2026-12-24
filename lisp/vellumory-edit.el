@@ -155,13 +155,21 @@ exporting never changes it."
                               (mapconcat #'number-to-string pages "_"))
                       (file-name-directory file))))
 
+(defun vellumory--cli-reading (command args callback)
+  "Run COMMAND with ARGS on this document, with its password if it has one.
+The password goes through standard input.  CALLBACK is as for `vellumory--cli'."
+  (if (member vellumory--password '(nil ""))
+      (vellumory--cli (cons command args) callback)
+    (vellumory--cli `(,command "--password-stdin" ,@args) callback nil vellumory--password)))
+
 (defun vellumory--export (pages output)
   "Write PAGES (one-based) of this document to a new document OUTPUT."
   (let ((output (expand-file-name output)))
-    (vellumory--cli (list "extract" (vellumory--read-file) (mapconcat #'number-to-string pages ",") output)
-                    (lambda (_)
-                      (when (y-or-n-p (format "Wrote %s.  Open it? " (abbreviate-file-name output)))
-                        (vellumory-open output))))))
+    (vellumory--cli-reading "extract"
+                            (list (vellumory--read-file) (mapconcat #'number-to-string pages ",") output)
+                            (lambda (_)
+                              (when (y-or-n-p (format "Wrote %s.  Open it? " (abbreviate-file-name output)))
+                                (vellumory-open output))))))
 
 ;;;###autoload
 (defun vellumory-export-page (page output)
@@ -486,8 +494,12 @@ it led to."
 Operations carrying passwords go through standard input, never the command
 line, which other users can read.  FAILURE, when given, is called with the
 error's text in the document's buffer should the edit fail."
-  (let ((file (vellumory--edit-file))
-        (json (json-serialize operation)))
+  (let* ((file (vellumory--edit-file))
+         ;; The worker edits a document that needs a password with it, and
+         ;; the result needs the same one.
+         (operation (if (or (member vellumory--password '(nil "")) (assq 'password operation)) operation
+                      (append operation `((password . ,vellumory--password)))))
+         (json (json-serialize operation)))
     ;; Every edit rewrites the file, which invalidates digital signatures.
     (when (and (> vellumory--signed 0)
                (not (yes-or-no-p
@@ -530,7 +542,9 @@ Neither password is recorded in the history."
     (unwind-protect
         (progn
           (vellumory--edit `((op . "encrypt") (user . ,user) (owner . ,owner) (print . ,print)
-                             (modify . ,modify) (extract . ,(if extract t :false)))
+                             (modify . ,modify) (extract . ,(if extract t :false))
+                             ;; What opens the document as it is now.
+                             (password . ,(or before "")))
                            (lambda (_said)
                              (when (equal vellumory--password new) (setq vellumory--password before))))
           (setq done t))
@@ -722,8 +736,8 @@ earlier OCR layer; force rasterizes every page first.  Recorded and undoable."
   "Write the pages in SPEC to a new document OUTPUT; this one is unchanged."
   (interactive (list (read-string "Extract pages (qpdf range, e.g. 1-3,7): ")
                      (read-file-name "New document: ")))
-  (vellumory--cli (list "extract" (vellumory--read-file) spec (expand-file-name output))
-                  (lambda (_) (when (y-or-n-p (format "Open %s? " output)) (vellumory-open output)))))
+  (vellumory--cli-reading "extract" (list (vellumory--read-file) spec (expand-file-name output))
+                          (lambda (_) (when (y-or-n-p (format "Open %s? " output)) (vellumory-open output)))))
 
 ;;;###autoload
 (defun vellumory-split (every directory)
@@ -733,8 +747,8 @@ earlier OCR layer; force rasterizes every page first.  Recorded and undoable."
   (let* ((file (vellumory--read-file))
          (pattern (expand-file-name (concat (file-name-base file) "-%d.pdf") directory)))
     (make-directory directory t)
-    (vellumory--cli (list "split" file (number-to-string every) pattern)
-                    (lambda (_) (message "Split into %s" directory)))))
+    (vellumory--cli-reading "split" (list file (number-to-string every) pattern)
+                            (lambda (_) (message "Split into %s" directory)))))
 
 ;;;###autoload
 (defun vellumory-export-text (output)

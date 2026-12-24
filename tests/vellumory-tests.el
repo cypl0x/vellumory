@@ -2145,7 +2145,27 @@ its position names: the layout counts positions, inserting the text once."
             (with-current-buffer reader
               (should (vellumory-test--wait (lambda () vellumory--pages) 20))
               (should (= (length vellumory--pages) 3))
-              (should (equal vellumory--password "s3cret-user")))
+              (should (equal vellumory--password "s3cret-user"))
+              ;; It is edited, exported and encrypted anew with that password,
+              ;; and nothing asks for it again.
+              (let ((encrypted (lambda (password file)
+                                 (with-temp-buffer
+                                   (and (zerop (call-process "qpdf" nil t nil (concat "--password=" password)
+                                                             "--show-encryption" file))
+                                        (string-match-p "^R = 6" (buffer-string))))))
+                    (part (expand-file-name "part.pdf" directory)))
+                (skip-unless (executable-find "qpdf"))
+                (vellumory-delete-pages)
+                (should (vellumory-test--wait (lambda () (= (length vellumory--pages) 2)) 30))
+                (should (funcall encrypted "s3cret-user" file))
+                (cl-letf (((symbol-function 'y-or-n-p) #'ignore))
+                  (vellumory-extract-pages "1" part)
+                  (should (vellumory-test--wait (lambda () (and (file-exists-p part) (null vellumory--runs))) 30)))
+                (should (funcall encrypted "s3cret-user" part))
+                (vellumory-encrypt "another" "owner" "full" "all" t)
+                (should (vellumory-test--wait (lambda () (funcall encrypted "another" file)) 30))
+                (should (vellumory-test--wait (lambda () (null vellumory--runs)) 30))
+                (should (equal vellumory--password "another"))))
             (should (= (length prompts) 2))
             (should (string-prefix-p "Wrong password" (car prompts)))
             (kill-buffer reader)))

@@ -641,6 +641,62 @@ def testStampAndEncryption : IO Unit := do
     ensure ((← (dir / "store" / "tmp").readDir).isEmpty) "no secret files left behind"
     ensure (rejected (.encrypt "a" "a" "full" "all" true) && rejected (.encrypt "a" "" "full" "all" true) &&
       rejected (.encrypt "a" "b" "some" "all" true)) "encryption validation"
+    -- An encrypted document is edited like any other and stays as encrypted:
+    -- with permissions only (as many published ones are), and with a password.
+    let encryption := fun (file : System.FilePath) (password : String) => do
+      let qpdf ← Shell.locate Tools.qpdf
+      let out ← IO.Process.output
+        { cmd := qpdf, args := #[s!"--password={password}", "--show-encryption", file.toString] }
+      return out.stdout
+    for (name, open_) in [("restricted.pdf", ""), ("locked.pdf", user)] do
+      let file := dir / name
+      IO.FS.writeFile file Fixtures.reader
+      let _ ← Edit.apply store file (.encrypt open_ owner "low" "annotate" false)
+      let before ← encryption file open_
+      ensure ((before.splitOn "print high resolution: not allowed").length == 2) s!"{name}: restricted"
+      let sizes := fun (path : System.FilePath) => do
+        Native.pageSizes (← Native.openDocument (← IO.FS.readBinFile path) open_)
+      let operations : Array Edit.Operation := #[.rotate #[1] 90, .compress, .linearize,
+        .annotate 1 "Text" #[] #[50, 50, 70, 70] #[1, 1, 0] "A note" "" 0, .metadata #[("title", "Locked")] #[] "",
+        .stamp stamp.toString false "2-z", .attach stamp.toString "s.pdf" "" "", .select #[1, 2], .setLabels #["1:r"]]
+      for op in operations do
+        let start ← IO.FS.readBinFile file
+        let _ ← Edit.apply store file op open_
+        ensure ((← IO.FS.readBinFile file) != start) s!"{name}: {op.label} changed it"
+        ensure ((← encryption file open_) == before && (← encryption file owner).length > 0)
+          s!"{name}: encrypted as before after {op.label}"
+        if op matches .linearize then
+          let qpdf ← Shell.locate Tools.qpdf
+          let checked ← IO.Process.output
+            { cmd := qpdf, args := #[s!"--password={open_}", "--check-linearization", file.toString] }
+          ensure (checked.exitCode == 0 && (checked.stdout.splitOn "no linearization errors").length == 2)
+            s!"{name}: still linearized: {checked.stdout}{checked.stderr}"
+        -- Undo gives back the very bytes, though encrypting anew gives others.
+        let after ← IO.FS.readBinFile file
+        let _ ← Edit.undo store file
+        ensure ((← IO.FS.readBinFile file) == start) s!"{name}: {op.label} undone"
+        let _ ← Edit.redo store file
+        ensure ((← IO.FS.readBinFile file) == after) s!"{name}: {op.label} redone"
+      ensure ((← sizes file).size == 2) s!"{name}: two pages kept"
+      let _ ← Edit.apply store file (.transform "remove-restrictions") open_
+      ensure (!(← Edit.isEncrypted file.toString)) s!"{name}: encryption removed on request"
+      -- New documents made from it are encrypted as it is.
+      let _ ← Edit.undo store file
+      let part := dir / s!"part-{name}"
+      Edit.runQpdfLike file.toString open_ #[file.toString, "--pages", "--file=.", "--range=1", "--", part.toString]
+      ensure ((← sizes part).size == 1 && (← encryption part open_) == before) s!"{name}: an exported page"
+      -- qpdf by itself would leave the parts of a split document unencrypted.
+      Edit.runQpdfLike file.toString open_ #["--split-pages=1", file.toString, (dir / s!"%d-{name}").toString]
+      for number in ["1", "2"] do
+        let part := dir / s!"{number}-{name}"
+        ensure ((← sizes part).size == 1 && (← encryption part open_) == before) s!"{name}: part {number} of a split"
+      ensure ((← (dir / "store" / "tmp").readDir).isEmpty) s!"{name}: no readable copy left behind"
+    let refused ← try let _ ← Edit.apply store (dir / "locked.pdf") (.rotate #[1] 90); pure false catch _ => pure true
+    ensure refused "without its password a document is not edited"
+    let mut kept := ""
+    for entry in ← (dir / "store" / "history").readDir do
+      kept := kept ++ (← IO.FS.readFile entry.path)
+    ensure ((kept.splitOn "s3cret").length == 1) "no password in any history"
     -- Decryption with the password, then back through the history.
     let _ ← Edit.apply store doc (.decrypt user)
     ensure (((← textOf 0 "").splitOn "Continuous").length > 1) "decrypted"

@@ -6,6 +6,13 @@ where the prebuilt archives are.
 
 * Not yet released (on main)
 
+- Encrypted documents can be edited.  Every edit of a PDF that is encrypted
+  without a password to open, as many published standards are, failed with
+  "unable to generated a deterministic ID": highlights, notes, rotation,
+  compression, and exporting or splitting too.  One that needs a password
+  can now be edited, exported and split as well, once it is open.  The
+  result is encrypted as the document was, with the same passwords and
+  permissions.
 - Validation checks rules of your own too.  A policy, a Schematron or XSLT
   file about veraPDF's report (a title is there, the fonts are embedded),
   is checked beside every validation with ~vellumory-validation-policy~, or
