@@ -201,7 +201,8 @@ release's worker.
   is named in the history.
 - Long documents: a window change lays out in one insertion and the
   contents sidebar is built once.  At rest the worker gives back what it
-  freed, so Vellumory with Emacs holds less memory than Evince.
+  freed, so Vellumory with Emacs holds about as much memory as Evince.
+  (Corrected 2026-12-24: this said "less"; in some runs Evince holds 90 MiB.)
 - The README opens with a tour, typed with real keys into Doom.
 
 * 0.1.2 (2026-11-03)

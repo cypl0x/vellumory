@@ -304,6 +304,31 @@ uses more memory than any of them: about 70 MiB more than Evince on the short
 paper (110 with its tmpfs strips), 140 MiB more on ISO 32000 (180 with them).
 (Changed since: see the next section, and the benchmarks in the README.)
 
+** The desktop readers again (2026-12-24)
+The same documents, viewers and input as on 2026-10-30, tracemonkey.pdf, five
+runs with the four readers in turn, load 3 to 5 (=screenbench --keys --runs 5
+--only vellumory,papers,evince,okular=); each cell is the range of the runs'
+figures:
+
+| Viewer    | Open: first / settled   | Jump: settled | Down: first, worst   | Wheel: first, worst  | CPU, 60 steps | RSS             |
+|-----------+-------------------------+---------------+----------------------+----------------------+---------------+-----------------|
+| Vellumory | 75–128 / 123–143 ms     | 20.2–23.8 ms  | 3.9–4.6, 6.8–9.7 ms  | 3.6–4.4, 6.5–7.5 ms  | 240–270 ms    | 139.9–147.1 MiB |
+| Papers    | 274–352 / 408–477 ms    | 34.3–57.7 ms  | 32.7–35.3, 38–42 ms  | 16.5–19.8, 24–31 ms  | 4750–5110 ms  | 165–166 MiB     |
+| Evince    | 208–239 / 320–351 ms    | 38.3–42.4 ms  | 3.4–4.6, 5.4–8.3 ms  | 3.4–3.7, 5.8–6.3 ms  | 160–280 ms    | 90.1–144.5 MiB  |
+| Okular    | 248–586 / 338–696 ms    | 48.7–62.2 ms  | 20.8–21.3, 23–26 ms  | 20.0–21.1, 23–24 ms  | 790–890 ms    | 192–198 MiB     |
+
+Timed inside Emacs, a step of Vellumory's took 0.1–0.2 ms and its redisplay
+1.3–2.8 ms, after a pause of 1.5 to 8 s as well (six series of eight steps;
+the very first step 3.5 ms, one other 3.3).  The rest of a step's time on the
+screen is the display server and the wait for the next recorded frame, up to
+5 ms: a worst step below 10 ms is one frame more than the shortest possible.
+
+Evince held 90 MiB in two of these five runs, and in one of five an hour
+before, 142 to 145 MiB in the others; why is not known.  The single sample
+of 89.7 MiB in November was therefore no stray, and what was said from
+those runs, that Vellumory holds less memory than Evince, holds only
+against Evince's larger state.
+
 ** Opening came out slower than in October (explained, 2026-12-24)
 In the table of 2026-12-24 in the README, beside Alberti's pdf-tools, Vellumory's
 own opening came out slower than in October (143–209 ms against 64–72 ms on

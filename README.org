@@ -34,9 +34,9 @@ previews, an edit and its history, reading mode./
   place, SyncTeX for LaTeX, org-noter, consult, embark, imenu, bookmarks and
   registers.
 - *Quick and light*: ISO 32000 (756 pages) opens sharp in 136–166 ms, and a
-  jump to page 300 holds up input for under 5 ms; on a 14-page paper, at
-  rest and without the preview sidebar, Vellumory with Emacs held less
-  memory than Evince (see [[#benchmarks][Benchmarks]]).
+  jump to page 300 holds up input for under 5 ms; on a 14-page paper it
+  opens and jumps faster than Evince, Papers and Okular, and with Emacs
+  holds 140 MiB (see [[#benchmarks][Benchmarks]]).
 
 It is young: version 0.1.7, used by its author on Linux, and tested there
 and, by CI, on macOS.  It was written with substantial assistance from an
@@ -749,18 +749,20 @@ opening was slower here than in October, for two reasons found the same day
 ([[file:docs/reader-validation.org][docs/reader-validation.org]]); measured again alone, five runs, it settled
 after 89–131 ms on the paper and 121–162 ms on the standard.
 
-The same paper against desktop readers, measured 2026-10-30 with the same
-input for all (five runs; Vellumory in the X11 Emacs 31.1):
+The same paper against desktop readers, measured 2026-12-24 with the same
+input for all (five runs, the readers in turn; Vellumory in the X11 Emacs
+31.1):
 
 | Viewer    | Open, settled | Jump, settled | Down, first change | Down, worst | CPU, 60 steps |
 |-----------+---------------+---------------+--------------------+-------------+---------------|
-| Vellumory | 131–166 ms    | 20–25 ms      | 3.1–4.9 ms         | 6.2–23.6 ms | 160–330 ms    |
-| Evince    | 348–413 ms    | 21–41 ms      | 3.9–5.0 ms         | 5.9–15.2 ms | 180–210 ms    |
-| Papers    | 395–455 ms    | 35–54 ms      | 35–42 ms           | 41–49 ms    | 4300–5160 ms  |
-| Okular    | 327–375 ms    | 53–57 ms      | 20–21 ms           | 23–24 ms    | 820–1030 ms   |
+| Vellumory | 123–143 ms    | 20–24 ms      | 3.9–4.6 ms         | 6.8–9.7 ms  | 240–270 ms    |
+| Evince    | 320–351 ms    | 38–42 ms      | 3.4–4.6 ms         | 5.4–8.3 ms  | 160–280 ms    |
+| Papers    | 408–477 ms    | 34–58 ms      | 33–35 ms           | 38–42 ms    | 4750–5110 ms  |
+| Okular    | 338–696 ms    | 49–62 ms      | 21 ms              | 23–26 ms    | 790–890 ms    |
 
-Steps and jumps are level with Evince, whose worst step was the shorter in
-its worst run.  Papers and Okular animate a step
+Steps are level with Evince: the recording has a frame every 5 ms, and the
+worst steps, Evince's a little shorter, differ by less than that.  Papers
+and Okular animate a step
 (for 200 and 100 ms) by design, and Papers drew on the CPU, as the server
 has no GPU.
 
@@ -769,10 +771,10 @@ Vellumory with Emacs itself, on the same paper:
 
 | Viewer       | Memory          | Measured                                       |
 |--------------+-----------------+------------------------------------------------|
-| Vellumory    | 139.3–146.5 MiB | 2026-11-04, seven runs; 131.0–136.6 at rest    |
-| Evince       | 142.1–144.2 MiB | the same, one stray sample left out            |
-| Papers       | 166 MiB         | 2026-10-30, three runs (Vellumory: 150–172)    |
-| Okular       | 190–192 MiB     | the same                                       |
+| Vellumory    | 139.9–147.1 MiB | 2026-12-24, five runs; 140 at rest             |
+| Evince       | 90 or 142–145   | the same: 90 in two runs, 142–145 in three     |
+| Papers       | 165–166 MiB     | the same                                       |
+| Okular       | 192–198 MiB     | the same                                       |
 | DocView      | 147 MiB         | 2026-12-24, two runs (Vellumory: 164–171)      |
 | emacs-reader | 303–308 MiB     | the same                                       |
 | pdf-tools    | 692–726 MiB     | the same; decoded pages, given back later      |
