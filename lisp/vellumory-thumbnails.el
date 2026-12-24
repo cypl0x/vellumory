@@ -406,6 +406,7 @@ Those on the screen stay until the new ones are rendered, as the pages do."
 (define-derived-mode vellumory-thumbnails-mode special-mode "PDF Pages"
   "Browse page previews.  RET or a click visits a page; T closes the sidebar.
 s shows the contents in its place."
+  (buffer-disable-undo)
   (setq-local truncate-lines t line-spacing 0 display-line-numbers nil
               header-line-format '(:eval (vellumory--sidebar-tabs 'pages "RET visit · m mark"))
               cursor-type nil)

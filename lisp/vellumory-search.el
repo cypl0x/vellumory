@@ -645,6 +645,7 @@ the match point rests on."
 (define-derived-mode vellumory-occur-mode special-mode "PDF Occur"
   "Lines of a document matching a regexp.
 \\{vellumory-occur-mode-map}"
+  (buffer-disable-undo)
   (setq-local next-error-function #'vellumory--occur-next-error truncate-lines t))
 
 ;;;###autoload

@@ -149,6 +149,7 @@ Its page buttons show the page in READER."
   "Changes between two versions of a document.
 Added text is highlighted in the reader until this buffer is killed.
 \\{vellumory-diff-mode-map}"
+  (buffer-disable-undo)
   (add-hook 'kill-buffer-hook #'vellumory--diff-cleanup nil t))
 
 ;;;###autoload

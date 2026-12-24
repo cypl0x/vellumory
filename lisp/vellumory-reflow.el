@@ -823,6 +823,7 @@ for being narrow, to give it back to the pages when it widens."
 (define-derived-mode vellumory-reflow-mode special-mode "Vellumory-Reflow"
   "A document reflowed to the window, from `vellumory-reflow'.
 \\{vellumory-reflow-mode-map}"
+  (buffer-disable-undo)
   ;; No fringes: the column has no edges but its text.
   (setq-local truncate-lines nil
               word-wrap t

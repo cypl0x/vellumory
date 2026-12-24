@@ -325,6 +325,7 @@ When it is missing the check has SEVERITY and says HOW to get it."
 (define-derived-mode vellumory-doctor-mode special-mode "Vellumory-Doctor"
   "The report of `vellumory-doctor'.
 \\{vellumory-doctor-mode-map}"
+  (buffer-disable-undo)
   (setq-local truncate-lines nil word-wrap t))
 
 ;;;###autoload

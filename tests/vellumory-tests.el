@@ -1147,6 +1147,22 @@ sections under them stay folded."
             (should (alist-get 'result (vellumory-test--request "text" '((page . 2))))))
         (when (process-live-p vellumory--process) (delete-process vellumory--process))))))
 
+(ert-deftest vellumory-views-record-no-undo ()
+  "The read-only views are rebuilt, never edited: they keep no undo records."
+  (dolist (library '(vellumory-navigation vellumory-details vellumory-diff vellumory-doctor vellumory-edit
+                     vellumory-reflow vellumory-search vellumory-thumbnails vellumory-validate))
+    (require library))
+  (dolist (mode '(vellumory-outline-mode vellumory-details-mode vellumory-diff-mode vellumory-doctor-mode
+                  vellumory-history-mode vellumory-reflow-mode vellumory-occur-mode
+                  vellumory-thumbnails-mode vellumory-validation-mode))
+    (with-current-buffer (generate-new-buffer "view")
+      (unwind-protect
+          (progn
+            (funcall mode)
+            (let ((inhibit-read-only t)) (insert "* One\n** Two\n") (erase-buffer))
+            (ert-info ((symbol-name mode)) (should (eq buffer-undo-list t))))
+        (kill-buffer)))))
+
 (ert-deftest vellumory-an-emptied-buffer-gives-its-room-back ()
   "The room of a document's bytes does not stay as the buffer's gap."
   (let* ((directory (make-temp-file "vellumory-gap-" t))

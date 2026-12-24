@@ -291,6 +291,7 @@ With a prefix argument, validate without a policy."
   "Browse veraPDF results and the checks beyond them.
 RET on a page shows it; \\[next-error] walks checks.
 \\{vellumory-validation-mode-map}"
+  (buffer-disable-undo)
   (setq-local truncate-lines nil next-error-function #'vellumory--validation-next-error))
 
 ;;;###autoload

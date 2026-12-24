@@ -387,6 +387,7 @@ PAGE, when non-nil, is the report on the current page."
 (define-derived-mode vellumory-details-mode special-mode "PDF Info"
   "Technical details of a document.  RET on an attachment opens it.
 \\{vellumory-details-mode-map}"
+  (buffer-disable-undo)
   (setq-local truncate-lines t revert-buffer-function (lambda (&rest _) (vellumory-details-refresh))))
 
 ;;;###autoload

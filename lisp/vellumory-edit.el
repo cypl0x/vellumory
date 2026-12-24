@@ -997,6 +997,7 @@ a history may be longer than Lisp may recurse."
 (define-derived-mode vellumory-history-mode special-mode "PDF History"
   "Every state of a document as a tree.  Nothing here is ever deleted.
 \\{vellumory-history-mode-map}"
+  (buffer-disable-undo)
   (setq-local truncate-lines t revert-buffer-function (lambda (&rest _) (vellumory-history-refresh))))
 
 ;;;###autoload

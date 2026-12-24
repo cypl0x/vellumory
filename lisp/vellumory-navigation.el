@@ -237,6 +237,9 @@ the one-based entry number."
   "Browse PDF contents.
 RET follows, TAB folds, o returns to the PDF, s shows the page
 previews in its place."
+  ;; A view nobody edits records no undo: the contents of a document with
+  ;; 5,031 entries had left 60,396 records here, kept as long as the buffer.
+  (buffer-disable-undo)
   (setq-local outline-regexp "\\*+ "
               outline-level (lambda () (save-excursion (skip-chars-forward "*") (- (point) (line-beginning-position))))
               truncate-lines t
