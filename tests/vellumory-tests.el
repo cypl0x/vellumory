@@ -1431,6 +1431,12 @@ its position names: the layout counts positions, inserting the text once."
                                      (buffer-local-value 'vellumory--occur-source occur)))))
             (with-current-buffer occur
               (should (string-match-p "\\`[0-9]+ matches for “Line \\[0-9\\]\\+: text” on 3 pages" (buffer-string)))
+              ;; A list not yet visited: `next-error' starts with its first match.
+              (save-current-buffer
+                (cl-letf (((symbol-function 'pop-to-buffer) #'ignore))
+                  (vellumory--occur-next-error 1 nil)))
+              (should (string-match-p "Line 1: text" (buffer-substring (line-beginning-position)
+                                                                       (line-end-position))))
               (cl-letf (((symbol-function 'pop-to-buffer) #'set-buffer))
                 (vellumory-occur-goto)))
             ;; The exact matched text is searched and highlighted from its page.

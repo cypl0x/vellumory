@@ -1468,6 +1468,17 @@ Each state file is written whole and renamed into place."
                        (rename-file temporary (vellumory--state-file key) t))
               (when (file-exists-p temporary) (delete-file temporary)))))))))
 
+(defun vellumory--save-positions ()
+  "Save the reading position of every open document.
+Quitting Emacs runs no `kill-buffer-hook', and the idle timer may not have
+run since the last movement."
+  (dolist (buffer (buffer-list))
+    (with-current-buffer buffer
+      (when (derived-mode-p 'vellumory-mode)
+        (ignore-errors (vellumory--save-position))))))
+
+(add-hook 'kill-emacs-hook #'vellumory--save-positions)
+
 (defun vellumory--load-position ()
   "Position saved for this file, or for identical content saved elsewhere."
   (cl-loop for key in (delq nil (list nil vellumory--hash))

@@ -402,6 +402,10 @@ With prefix SENSITIVE, respect case."
 (defvar vellumory--file)
 (defvar-local vellumory--document-text nil "(HASH . vector of page texts), once fetched.")
 (defvar-local vellumory--occur-source nil)
+
+(defvar-local vellumory--occur-fresh nil
+  "Non-nil while no match of this list has been visited.
+Point then rests on the first match, which `next-error' shows first.")
 (defcustom vellumory-occur-context 40
   "Characters of text shown before a match in `vellumory-occur'.
 Twice as many are shown after it."
@@ -467,7 +471,8 @@ A header counts the matches and their pages; point goes to the first."
       (vellumory--occur-insert page (with-current-buffer source (vellumory--page-description page))
                                line start end nil))
     (goto-char (point-min))
-    (forward-line 1)))
+    (forward-line 1)
+    (setq vellumory--occur-fresh t)))
 
 (defun vellumory--file-pages (file callback)
   "Call CALLBACK with FILE's page texts (a vector), or nil if it has none:
@@ -545,8 +550,7 @@ at a time.  RET or \\<global-map>\\[next-error] opens a match\\='s document ther
                               (pcase-dolist (`(,page ,line ,start ,end) matches)
                                 (vellumory--occur-insert page (number-to-string (1+ page)) line start end
                                                          (aref files index)))))
-                          (goto-char (point-min))
-                          (forward-line 1))
+                          (goto-char (point-min)))
                         (setq next-error-last-buffer (current-buffer))
                         (display-buffer (current-buffer)))
                       (message "%d matches in %d documents" total found)))))
@@ -564,6 +568,7 @@ at a time.  RET or \\<global-map>\\[next-error] opens a match\\='s document ther
                        (and start (get-text-property start 'vellumory-occur))))))
         (source vellumory--occur-source))
     (unless match (user-error "No match on this line"))
+    (setq vellumory--occur-fresh nil)
     ;; A list over several documents opens the match's own.
     (when-let* ((file (nth 2 match)))
       (setq source (vellumory-open file t))
@@ -579,13 +584,25 @@ at a time.  RET or \\<global-map>\\[next-error] opens a match\\='s document ther
 (defun vellumory--occur-next-error (count reset)
   "Show the COUNTth next match in the reader, as `next-error-function'.
 A negative COUNT moves back; RESET counts from the start of the buffer.
-Lines without a match are skipped."
-  (when reset (goto-char (point-min)))
-  (forward-line (if (and reset (> count 0)) (1- count) count))
-  (while (and (not (eobp)) (not (bobp))
-              (not (next-single-property-change (line-beginning-position) 'vellumory-occur nil
-                                                (line-end-position))))
-    (forward-line (if (< count 0) -1 1)))
+Lines without a match are skipped, and a list not yet visited starts with
+the match point rests on."
+  (when reset (goto-char (point-min)) (setq vellumory--occur-fresh nil))
+  (cl-flet ((match-here ()
+              (or (get-text-property (line-beginning-position) 'vellumory-occur)
+                  (/= (next-single-property-change (line-beginning-position) 'vellumory-occur nil
+                                                   (line-end-position))
+                      (line-end-position)))))
+    (let ((step (if (< count 0) -1 1)) (left (abs count)) (origin (point)))
+      (when (and vellumory--occur-fresh (> count 0) (match-here)) (cl-decf left))
+      (setq vellumory--occur-fresh nil)
+      (dotimes (_ left)
+        (while (progn (when (or (/= 0 (forward-line step)) (eobp))
+                        (goto-char origin)
+                        (user-error "No more matches"))
+                      (not (match-here))))))
+    ;; Shown in a window that is not selected, point is the window's.
+    (dolist (window (get-buffer-window-list nil nil t))
+      (set-window-point window (point))))
   (vellumory-occur-goto))
 
 (defvar vellumory-occur-mode-map
