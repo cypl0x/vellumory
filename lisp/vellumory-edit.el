@@ -46,6 +46,13 @@
 (defvar vellumory-virtual--parts)
 (defvar vellumory--original-file)
 
+(defun vellumory--gzip-p (file)
+  "Non-nil if FILE begins as a gzip file does."
+  (with-temp-buffer
+    (set-buffer-multibyte nil)
+    (insert-file-contents-literally file nil 0 2)
+    (equal (buffer-string) "\x1f\x8b")))
+
 (defun vellumory--edit-file ()
   "Return the local file that edits of this document change.
 Signal a user error for virtual and converted documents, and for
@@ -57,6 +64,12 @@ documents not visited from a local file."
                 (file-name-nondirectory vellumory--original-file)))
   (let ((file (or vellumory--source-file
                   (user-error "Only documents visited from a local file can be edited"))))
+    ;; Read as it is, by MuPDF; but an edit works on the PDF's own bytes
+    ;; and would write those back under the compressed file's name.
+    (when (vellumory--gzip-p file)
+      (user-error "%s is gzip-compressed and only read: write an uncompressed copy (%s) and edit that"
+                  (file-name-nondirectory file)
+                  (substitute-command-keys "\\<vellumory-mode-map>\\[vellumory-write-copy]")))
     ;; An edit replaces the file by a new one written beside it.
     (unless (and (file-writable-p file) (file-writable-p (file-name-directory file)))
       (user-error "%s or its folder is read-only: write a copy (%s) and edit that"
@@ -67,15 +80,31 @@ documents not visited from a local file."
 (defun vellumory-write-copy (file)
   "Write a copy of this document to FILE and visit it, to edit that one.
 For a document that cannot be changed where it is: its file or its folder
-is read-only.  The copy is writable."
+is read-only, or it is gzip-compressed.  The copy is writable, and of a
+compressed document it is the PDF itself."
   (interactive
    (list (read-file-name "Write a copy to: " nil nil nil
                          ;; Named after the document, not after a copy of it in the cache.
-                         (concat (file-name-base (vellumory--document-file)) "-copy.pdf"))))
+                         ;; Of paper.pdf.gz that is paper-copy.pdf.
+                         (concat (file-name-base (string-remove-suffix ".gz" (vellumory--document-file)))
+                                 "-copy.pdf"))))
   (let ((source (or vellumory--source-file vellumory--file)))
     (when (file-directory-p file)
       (setq file (expand-file-name (concat (file-name-base (vellumory--document-file)) ".pdf") file)))
-    (copy-file source file 1)
+    (if (vellumory--gzip-p source)
+        (progn
+          (when (and (file-exists-p file)
+                     (not (yes-or-no-p (format "File %s already exists; overwrite? " file))))
+            (user-error "Not written"))
+          (with-temp-buffer
+            (set-buffer-multibyte nil)
+            (insert-file-contents-literally source)
+            (unless (and (fboundp 'zlib-available-p) (zlib-available-p)
+                         (zlib-decompress-region (point-min) (point-max)))
+              (user-error "%s could not be uncompressed" (file-name-nondirectory source)))
+            (let ((coding-system-for-write 'no-conversion))
+              (write-region nil nil file nil 'silent))))
+      (copy-file source file 1))
     (set-file-modes file (logior (file-modes file) #o200))
     (find-file file)))
 

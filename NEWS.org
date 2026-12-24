@@ -6,7 +6,8 @@ where the prebuilt archives are.
 
 * Not yet released (on main)
 
-Nothing yet.
+- An edit of a gzip-compressed PDF is refused in plain words instead of
+  with qpdf's; ~C-x C-w~ writes the PDF itself, uncompressed, to edit.
 
 * 0.1.7 (2026-12-24)
 

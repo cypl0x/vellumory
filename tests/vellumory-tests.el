@@ -193,6 +193,36 @@ up; the minibuffer serves when that is asked for."
         (cl-letf (((symbol-function 'read-string) (lambda (prompt &optional initial &rest _) (list prompt initial))))
           (should (equal (vellumory--read-note "Comment" "x") '("Comment: " "x"))))))))
 
+(ert-deftest vellumory-gzip-compressed-documents-are-read-not-edited ()
+  "An edit of a gzip-compressed document is refused in words that name the
+way out, and the copy written of it is the PDF itself."
+  (require 'vellumory-edit)
+  (let ((pdf (getenv "VELLUMORY_TEST_PDF")) (gzip (executable-find "gzip"))
+        (directory (make-temp-file "vellumory-gz-" t)))
+    (skip-unless (and pdf gzip (fboundp 'zlib-available-p) (zlib-available-p)))
+    (unwind-protect
+        (let ((packed (expand-file-name "paper.pdf.gz" directory))
+              (copy (expand-file-name "copy.pdf" directory)))
+          (with-temp-buffer
+            (set-buffer-multibyte nil)
+            (should (zerop (call-process gzip pdf '(t nil) nil "-c")))
+            (let ((coding-system-for-write 'no-conversion)) (write-region nil nil packed nil 'silent)))
+          (should (vellumory--gzip-p packed))
+          (should-not (vellumory--gzip-p pdf))
+          (with-temp-buffer
+            (setq-local vellumory--source-file packed vellumory--file packed)
+            (should (string-match-p "gzip-compressed and only read"
+                                    (cadr (should-error (vellumory--edit-file) :type 'user-error))))
+            (cl-letf (((symbol-function 'find-file) #'ignore))
+              (vellumory-write-copy copy)))
+          (should-not (vellumory--gzip-p copy))
+          (should (equal (with-temp-buffer (set-buffer-multibyte nil)
+                                           (insert-file-contents-literally copy) (secure-hash 'sha256 (current-buffer)))
+                         (with-temp-buffer (set-buffer-multibyte nil)
+                                           (insert-file-contents-literally pdf) (secure-hash 'sha256 (current-buffer)))))
+          (should (file-writable-p copy)))
+      (delete-directory directory t))))
+
 (ert-deftest vellumory-note-preview-holds-the-text-and-names-its-author ()
   "The buffer of the preview holds an annotation's text with its lines,
 in the major mode asked for, under a line with type and author; hovering

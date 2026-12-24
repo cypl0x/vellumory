@@ -2530,6 +2530,9 @@ Some documents are not edited, and Vellumory tells you why:
 - A read-only file, or a file in a read-only directory: edits replace the
   file, so they need write access.  Write a copy and edit that (see
   below).  Reading, searching, inspecting and exporting work as usual.
+- A gzip-compressed PDF (=paper.pdf.gz=): it is read as it is, but an edit
+  works on the PDF's own bytes.  The copy written of it (see below) is the
+  PDF itself, uncompressed; edit that.
 - A converted document (DVI, PostScript, DjVu, office): the edit would not
   reach the original.
 - A virtual document: edit its sources.

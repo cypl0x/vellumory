@@ -3911,6 +3911,10 @@ A read-only file@comma{} or a file in a read-only directory: edits replace the
 file@comma{} so they need write access.  Write a copy and edit that (see
 below).  Reading@comma{} searching@comma{} inspecting and exporting work as usual.
 @item
+A gzip-compressed PDF (@samp{paper.pdf.gz}): it is read as it is@comma{} but an edit
+works on the PDF's own bytes.  The copy written of it (see below) is the
+PDF itself@comma{} uncompressed; edit that.
+@item
 A converted document (DVI@comma{} PostScript@comma{} DjVu@comma{} office): the edit would not
 reach the original.
 @item
