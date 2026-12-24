@@ -105,6 +105,11 @@ printed book opens, and `pairs' 1–2, 3–4.  \\[vellumory-cycle-spread] cycles
 them."
   :type '(choice (const :tag "Single pages" nil) (const :tag "Book" book) (const :tag "Pairs" pairs)))
 (defcustom vellumory-spread-gap 8 "Pixels between the pages of a spread." :type 'natnum)
+(defcustom vellumory-single-page nil
+  "Non-nil opens documents showing one page (or spread) at a time.
+Scrolling then stops at the page's edge, and scrolling on from there turns
+the page.  \\[vellumory-toggle-single-page] changes it for one document."
+  :type 'boolean)
 (defcustom vellumory-follow-document-display t
   "Open documents as they ask to be shown.
 That is two pages for a /PageLayout of two columns or pages (unless
@@ -251,6 +256,8 @@ Lisp run by emacsclient) would have one fire within them."
 (defvar-local vellumory--page-rows [] "Index of each page's first row.")
 (defvar-local vellumory--spread nil "Spread layout here: nil, `book' or `pairs'.")
 (defvar-local vellumory--spread-of [] "Each page's spread: the pages shown with it, in order.")
+(defvar-local vellumory--single nil "Non-nil shows one page, or spread, at a time.")
+(defvar-local vellumory--gap nil "Pixels between spreads in this layout; nil is `vellumory-page-gap'.")
 (defvar-local vellumory--visible nil "Visible tiles, highest priority first.")
 (defvar-local vellumory--visible-and-near nil "Tiles allowed to hold images.")
 (defvar-local vellumory--inflight nil "Request id → job plist.")
@@ -293,6 +300,10 @@ then.  An element is kept while its window shows something else, as
 They are kept until a redisplay.")
 (defvar-local vellumory--rendered-pixels 0)
 (defvar-local vellumory--wheel-remainder 0.0)
+(defconst vellumory--wheel-pause 0.2
+  "Seconds without the wheel after which it may turn a page.")
+(defvar-local vellumory--wheeled 0.0 "When the wheel last moved here.")
+(defvar-local vellumory--turned 0.0 "When scrolling last turned a page, with one page at a time.")
 (defvar-local vellumory--source-file nil "File the buffer visits, if any.")
 
 (defvar vellumory-page-change-functions nil
@@ -569,8 +580,8 @@ WIDTH defaults to the layout width."
   (/ (float (alist-get 'width (aref vellumory--pages page))) vellumory--width))
 
 (defun vellumory--row-height (row)
-  "Return the height in pixels of ROW; a gap row is `vellumory-page-gap' high."
-  (if (vellumory--row-gap row) vellumory-page-gap
+  "Return the height in pixels of ROW; a gap row is `vellumory--gap' high."
+  (if (vellumory--row-gap row) (or vellumory--gap vellumory-page-gap)
     (- (vellumory--row-bottom row) (vellumory--row-top row))))
 
 (defun vellumory--placeholder (width height)
@@ -650,6 +661,10 @@ with a gap row between spreads."
   ;; The old tiles vanish with the erased text; never touch their positions again.
   (setq vellumory--visible nil vellumory--visible-and-near nil vellumory--live-images 0
         vellumory--geometry nil
+        ;; One page at a time: no window reaches from a page to the next.
+        ;; Twice that, so an offset in a gap is nearer to the page it is
+        ;; meant for (`vellumory--page-bounds').
+        vellumory--gap (if vellumory--single (* 2 (max 1200 (display-pixel-height))) vellumory-page-gap)
         vellumory--scale (vellumory--device-scale)
         vellumory--width (vellumory--fit-width))
   (let* ((body (vellumory--body-width))
@@ -731,10 +746,10 @@ with a gap row between spreads."
                                        :position position :offset offset :gap t :tiles [])
                 rows)
           (cl-incf count)
-          (push (propertize " " 'display (vellumory--placeholder (vellumory--row-width) vellumory-page-gap)) text)
+          (push (propertize " " 'display (vellumory--placeholder (vellumory--row-width) vellumory--gap)) text)
           (push newline text)
           (cl-incf position 2)
-          (cl-incf offset vellumory-page-gap))))
+          (cl-incf offset vellumory--gap))))
     (insert (apply #'concat (nreverse text)))
     (setq vellumory--rows (vconcat (nreverse rows))
           vellumory--page-rows page-rows
@@ -902,7 +917,11 @@ vertical centre distance from the reading focus."
          (focus (* height 0.3))
          (char (frame-char-width (window-frame window)))
          (x0 (- (* (window-hscroll window) char) vellumory--margin))
-         (x1 (+ x0 (window-body-width window t))))
+         (x1 (+ x0 (window-body-width window t)))
+         ;; Looking beyond the window, for what to render ahead, the tall gap
+         ;; of one page at a time counts as an ordinary one: the page after it
+         ;; is the next one shown.
+         (vellumory--gap (if (or (< from 0) (> to height)) vellumory-page-gap vellumory--gap)))
     ;; Walk upward first when FROM is above the window top.
     (let ((up index) (uy y))
       (while (and (> up 0) (> uy from))
@@ -1389,7 +1408,10 @@ this buffer's window."
          (count (length vellumory--rows)))
     (when (and window (> count 0))
       (let* ((end (vellumory--total-height))
-             (offset (round (max 0 (min offset (max 0 (- end (window-body-height window t)))))))
+             (offset (round (if vellumory--single
+                                (let ((bounds (vellumory--page-bounds offset window)))
+                                  (max (car bounds) (min offset (cdr bounds))))
+                              (max 0 (min offset (max 0 (- end (window-body-height window t))))))))
              (lo 0) (hi count))
         (while (< (1+ lo) hi)
           (let ((mid (/ (+ lo hi) 2)))
@@ -1411,13 +1433,61 @@ this buffer's window."
           (setf (alist-get window vellumory--window-positions)
                 (cons (vellumory--reading-position window) (vellumory--window-size window))))))))
 
+(defun vellumory--spread-bounds (page window)
+  "Where WINDOW may start while it shows the spread of PAGE: (FIRST . LAST).
+Both are layout offsets; they are equal when the spread fits the window."
+  (let* ((pages (vellumory--spread-pages page))
+         (top (vellumory--page-offset (car pages)))
+         (height (apply #'max (mapcar #'vellumory--page-height pages))))
+    (cons top (+ top (max 0 (- height (window-body-height window t)))))))
+
+(defun vellumory--page-bounds (offset window)
+  "The `vellumory--spread-bounds' in WINDOW of the page at OFFSET.
+An OFFSET in the gap between two pages belongs to the nearer one."
+  (let ((lo 0) (hi (length vellumory--rows)))
+    (while (< (1+ lo) hi)
+      (let ((mid (/ (+ lo hi) 2)))
+        (if (<= (vellumory--row-offset (aref vellumory--rows mid)) offset) (setq lo mid) (setq hi mid))))
+    (let ((row (aref vellumory--rows lo)))
+      (when (and (vellumory--row-gap row) (< (1+ lo) (length vellumory--rows))
+                 (> (* 2 (- offset (vellumory--row-offset row))) (vellumory--row-height row)))
+        (setq row (aref vellumory--rows (1+ lo))))
+      (vellumory--spread-bounds (vellumory--row-page row) window))))
+
+(defun vellumory--scroll-target (origin pixels window)
+  "The offset that scrolling WINDOW by PIXELS from ORIGIN leads to.
+With one page at a time that is on the same page, up to its edge; from the
+edge it is the start of the next page, or the end of the one before."
+  (if (not (and vellumory--single (> (length vellumory--rows) 0)))
+      (+ origin pixels)
+    (let* ((bounds (vellumory--page-bounds origin window))
+           (page (vellumory--row-page (vellumory--row-at (window-start window))))
+           (turn (cond ((and (> pixels 0) (>= origin (cdr bounds))) 1)
+                       ((and (< pixels 0) (<= origin (car bounds))) -1)))
+           (next (and turn (vellumory--step-page page turn))))
+      (cond ((not turn) (max (car bounds) (min (+ origin pixels) (cdr bounds))))
+            ;; Nothing after the last page or before the first.
+            ((memq next (vellumory--spread-pages page)) origin)
+            (t (setq vellumory--turned (float-time))
+               (let ((there (vellumory--spread-bounds next window)))
+                 (if (> turn 0) (car there) (cdr there))))))))
+
 (defun vellumory-scroll (pixels)
-  "Scroll continuously by PIXELS."
+  "Scroll continuously by PIXELS.
+With one page at a time, stop at the page's edge, and turn the page there."
   (interactive "nPixels: ")
   (vellumory--stop-animation)
   (vellumory--note-motion pixels)
-  (vellumory--seek (+ (vellumory--absolute-position) pixels))
+  (when-let* ((window (vellumory--window)))
+    (vellumory--seek (vellumory--scroll-target (vellumory--absolute-position window) pixels window) window))
   (vellumory--refresh))
+
+(defun vellumory--at-edge-p (pixels)
+  "Non-nil if scrolling by PIXELS starts from the page's edge in that direction."
+  (when-let* ((window (vellumory--window)) ((> (length vellumory--rows) 0)))
+    (let* ((origin (vellumory--absolute-position window))
+           (bounds (vellumory--page-bounds origin window)))
+      (if (> pixels 0) (>= origin (cdr bounds)) (<= origin (car bounds))))))
 
 (defun vellumory--stop-animation ()
   "Stop this buffer's scroll animation, if any."
@@ -1426,12 +1496,14 @@ this buffer's window."
 
 (defun vellumory--animate (pixels)
   "Scroll by PIXELS, animated when `vellumory-smooth-scroll' is non-nil."
-  (if (or (not vellumory-smooth-scroll) (not (display-graphic-p)) executing-kbd-macro noninteractive)
+  (if (or (not vellumory-smooth-scroll) (not (display-graphic-p)) executing-kbd-macro noninteractive
+          ;; A page is turned at once, not slid to across the gap.
+          (and vellumory--single (vellumory--at-edge-p pixels)))
       (vellumory-scroll pixels)
     (vellumory--stop-animation)
     (let* ((buffer (current-buffer)) (window (selected-window))
            (origin (vellumory--absolute-position window))
-           (target (+ origin pixels)) (start (float-time)))
+           (target (vellumory--scroll-target origin pixels window)) (start (float-time)))
       (vellumory--note-motion pixels)
       (setq vellumory--animation
             (run-with-timer
@@ -1486,20 +1558,31 @@ this buffer's window."
       (with-selected-window window
         (if (memq (event-basic-type event) '(wheel-left wheel-right))
             (if (eq (event-basic-type event) 'wheel-left) (vellumory-scroll-left) (vellumory-scroll-right))
-          (vellumory-scroll
-           (if (nth 4 event)
-               ;; Emacs precision events use negative deltas for moving down
-               ;; the document. Retain fractional pixels from smooth trackpads.
-               (let* ((delta (- vellumory--wheel-remainder (cdr (nth 4 event))))
-                      (pixels (truncate delta)))
-                 (setq vellumory--wheel-remainder (- delta pixels))
-                 pixels)
-             ;; One distance per notch, however fast they come: quick notches
-             ;; arrive as double and triple events, and multiplying by their
-             ;; count overshot fivefold, onto pages not rendered yet.
-             (* (if (memq (event-basic-type event) '(wheel-up mouse-4)) -1 1)
-                (or vellumory-wheel-step
-                    (round (expt (window-body-height nil t) (/ 2.0 3))))))))))))
+          (let* ((precise (nth 4 event))
+                 (pixels
+                  (if precise
+                      ;; Emacs precision events use negative deltas for moving down
+                      ;; the document. Retain fractional pixels from smooth trackpads.
+                      (let* ((delta (- vellumory--wheel-remainder (cdr precise)))
+                             (pixels (truncate delta)))
+                        (setq vellumory--wheel-remainder (- delta pixels))
+                        pixels)
+                    ;; One distance per notch, however fast they come: quick notches
+                    ;; arrive as double and triple events, and multiplying by their
+                    ;; count overshot fivefold, onto pages not rendered yet.
+                    (* (if (memq (event-basic-type event) '(wheel-up mouse-4)) -1 1)
+                       (or vellumory-wheel-step
+                           (round (expt (window-body-height nil t) (/ 2.0 3)))))))
+                 (now (float-time))
+                 ;; One push of a trackpad, with its momentum, must not run
+                 ;; through several pages: at the edge it takes a new push, and
+                 ;; a notched wheel turns no page right after another.
+                 (held (and vellumory--single
+                            (< (- now (if precise (max vellumory--wheeled vellumory--turned) vellumory--turned))
+                               vellumory--wheel-pause)
+                            (vellumory--at-edge-p pixels))))
+            (setq vellumory--wheeled now)
+            (unless held (vellumory-scroll pixels))))))))
 
 (defun vellumory-wheel-zoom (event)
   "Zoom with the wheel EVENT, keeping the document point under the pointer fixed."
@@ -1659,6 +1742,17 @@ The top, when the window is below it and COUNT is 1."
   (vellumory--layout-preserving)
   (message "%s" (pcase vellumory--spread ('nil "Single pages") ('book "Two pages, as a book opens")
                   (_ "Two pages, in pairs"))))
+
+(defun vellumory-toggle-single-page ()
+  "Show one page (or spread) at a time, or all pages in one continuous strip.
+With one at a time, scrolling stops at the page's edge and scrolling on
+turns the page.  `vellumory-single-page' says how documents open."
+  (interactive)
+  (when (and vellumory-follow-mode (not vellumory--single))
+    (user-error "Windows that follow each other show one continuous strip"))
+  (setq vellumory--single (not vellumory--single))
+  (vellumory--layout-preserving)
+  (message "%s" (if vellumory--single "One page at a time" "Continuous pages")))
 
 ;;;; Zoom and theme
 
@@ -2167,6 +2261,7 @@ Mouse events inside an area arrive prefixed with its id.")
                        ("+" . vellumory-zoom-in) ("=" . vellumory-zoom-in) ("-" . vellumory-zoom-out)
                        ("0" . vellumory-recenter) ("w" . vellumory-fit-width) ("W" . vellumory-fit-width)
                        ("P" . vellumory-fit-page) ("H" . vellumory-fit-page) ("c" . vellumory-fit-content-width) ("2" . vellumory-cycle-spread)
+                       ("S" . vellumory-toggle-single-page)
                        ;; F5 to F9 are the user's (Key Binding Conventions).
                        ("C-c C-p" . vellumory-present)
                        ("v" . vellumory-visual) ("M-s l" . vellumory-consult-line)
@@ -2230,6 +2325,7 @@ Mouse events inside an area arrive prefixed with its id.")
     ["Go to a heading of any document…" vellumory-consult-heading-multi] ["Next page" vellumory-next-page]
     ["Previous page" vellumory-previous-page] "--"
     ["Fit width" vellumory-fit-width] ["Fit page" vellumory-fit-page] ["Fit content width (no margins)" vellumory-fit-content-width] ["Two pages (single, book, pairs)" vellumory-cycle-spread]
+    ["One page at a time" vellumory-toggle-single-page :style toggle :selected vellumory--single]
     ["Present full screen" vellumory-present]
     ["Read across windows (follow)" vellumory-follow-mode :style toggle :selected vellumory-follow-mode]
     ["Columns that follow each other" vellumory-follow-split]
@@ -2356,6 +2452,7 @@ old entry is dropped when it is next closed."
               ;; accept nil, which `hl-line-move' would.
               hl-line-range-function #'vellumory--no-line-highlight
               vellumory--spread vellumory-spread
+              vellumory--single vellumory-single-page
               show-trailing-whitespace nil display-line-numbers nil
               buffer-auto-save-file-name nil backup-inhibited t
               revert-buffer-function (lambda (&rest _) (vellumory-reload))

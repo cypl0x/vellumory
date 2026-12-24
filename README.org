@@ -1331,6 +1331,7 @@ only with a reason.  The manual lists every option.
 | Zoom in, out                 | =+= =-=                               | =zi= =zo=                         |
 | Fit width, page, content     | =w= =P= =c=                           | =zw= =zp= =zc=                    |
 | Two pages                    | =2=                                   | =zs=                              |
+| One page at a time           | =S=                                   | =z1=                              |
 | Page colours, night mode     | =C-c C-d=, =M-x vellumory-night-mode= | =zm=, =zd=                        |
 | Reading mode                 | =C-c C-r=                             | =zr=                              |
 | Search, next, previous       | =/= or =C-s=, =M-n= =M-p=             | =/=, =n= =N=                      |

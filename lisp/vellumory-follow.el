@@ -34,6 +34,8 @@
 (require 'subr-x)
 
 (defvar vellumory--rows)
+(defvar vellumory--single)
+(declare-function vellumory--layout-preserving "vellumory" ())
 (declare-function vellumory--absolute-position "vellumory" (&optional window))
 (declare-function vellumory--seek "vellumory" (offset &optional window))
 (declare-function vellumory--refresh "vellumory" (&optional force))
@@ -91,6 +93,10 @@ document in such columns."
   :lighter " Follow"
   (setq vellumory-follow--positions nil)
   (when (and vellumory-follow-mode (bound-and-true-p vellumory--rows))
+    ;; The windows share one continuous strip.
+    (when vellumory--single
+      (setq vellumory--single nil)
+      (vellumory--layout-preserving))
     (vellumory--refresh t)))
 
 ;;;###autoload

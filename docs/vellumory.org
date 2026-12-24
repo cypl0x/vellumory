@@ -1071,6 +1071,25 @@ If ~vellumory-spread~ is not set, documents that ask for two columns or two
 pages open that way: with odd pages on the left in pairs, with odd pages
 on the right as a book.
 
+** One page at a time
+#+cindex: single page
+#+cindex: page, turning at the edge
+#+kindex: z1 (evil)
+
+#+attr_texinfo: :compact t
+- Key: S (vellumory-toggle-single-page) :: Show one page at a time, or all
+  pages in one continuous strip again.
+
+With one page at a time the window never shows parts of two pages.
+Scrolling stops at the edge of the page; scrolling on from there turns to
+the start of the next page, or to the end of the one before.  With a
+trackpad or a fast wheel that takes a new push after a short pause, so one
+swipe does not run through several pages.  With two pages side by side it
+is one pair at a time.
+
+~vellumory-single-page~ opens every document that way.  Windows that follow
+each other (~vellumory-follow-mode~) always show the continuous strip.
+
 ** Page colours and dark themes
 #+cindex: dark theme
 #+cindex: page colours
@@ -3232,6 +3251,7 @@ Viewing:
 | ~zp~ ~P~ ~H~                    | fit the page                           |
 | ~zc~                          | fit the content width                  |
 | ~zs~                          | two pages: single, book, pairs         |
+| ~z1~                          | one page at a time, or continuous      |
 | ~zd~                          | night mode                             |
 | ~zm~                          | cycle the page colours                 |
 | ~zr~                          | reading mode                           |
@@ -3431,6 +3451,9 @@ A small example:
   ~pairs~ for two pages from the first.  ~2~ cycles them.  Default: ~nil~.
 - User Option: vellumory-spread-gap :: Pixels between the two pages of a
   spread.  Default: ~8~.
+- User Option: vellumory-single-page :: Open documents showing one page, or
+  pair of pages, at a time.  ~S~ changes it for one document.  Default:
+  ~nil~.
 - User Option: vellumory-page-gap :: Pixels between pages.  Default: ~14~.
 - User Option: vellumory-follow-document-display :: Open documents as they
   ask: two pages for a layout of two columns or pages (unless

@@ -690,6 +690,76 @@ clipped rows; redisplay must keep the exact pixel position anyway."
             (should (= (vellumory--columns) 1)))
         (when (buffer-live-p buffer) (vellumory-gui--kill buffer))))))
 
+(ert-deftest vellumory-gui-one-page-at-a-time ()
+  "No window shows parts of two pages; scrolling stops at the edge, then turns."
+  (let ((file (expand-file-name "target/review/long-reader.pdf" (getenv "VELLUMORY_REVIEW_ROOT")))
+        (vellumory-single-page t) (vellumory-smooth-scroll nil) buffer)
+    (save-window-excursion
+      (unwind-protect
+          (progn
+            (setq buffer (vellumory-open file))
+            (delete-other-windows)
+            (should (vellumory-test-gui--wait (lambda () vellumory--pages)))
+            (vellumory-gui--settle)
+            (cl-flet* ((shown ()
+                         ;; What redisplay put there, not what was asked for.
+                         (redisplay t)
+                         (delete-dups (mapcar #'vellumory--tile-page (vellumory--collect 0 0))))
+                       (place () (vellumory--absolute-position))
+                       (bounds () (vellumory--page-bounds (place) (selected-window)))
+                       (wheel (type &optional pixels)
+                         (vellumory-wheel (list type (posn-at-x-y 50 50) 1 nil (and pixels (cons 0 pixels))))))
+              ;; Taller than the window: edge first, then the next page's top.
+              (vellumory--set-zoom 1.0)
+              (vellumory-goto-page 2)
+              (should (> (cdr (bounds)) (car (bounds))))
+              (vellumory-scroll 1000000)
+              (should (= (place) (cdr (bounds))))
+              (should (equal (shown) '(1)))
+              (vellumory-scroll 10)
+              (should (= (place) (vellumory--page-offset 2)))
+              (should (equal (shown) '(2)))
+              (vellumory-scroll -10)
+              (should (= vellumory--current-page 1))
+              (should (= (place) (cdr (bounds))))
+              ;; Just above a page, as when a search hit near its top is shown
+              ;; with some room, means that page; just below one, that one.
+              (vellumory--seek (- (vellumory--page-offset 4) 100))
+              (should (= (place) (vellumory--page-offset 4)))
+              (vellumory--seek (+ (vellumory--page-offset 1) (vellumory--page-height 1) 100))
+              (vellumory--refresh)
+              (should (= vellumory--current-page 1))
+              ;; The page after it is rendered ahead across the gap.
+              (should (cl-find 2 vellumory--visible-and-near :key #'vellumory--tile-page))
+              ;; A trackpad's momentum holds at the edge; a new push turns.
+              (setq vellumory--turned 0.0 vellumory--wheeled (float-time))
+              (dotimes (_ 5) (wheel 'wheel-down -40))
+              (should (= vellumory--current-page 1))
+              (sleep-for 0.25)
+              (dotimes (_ 5) (wheel 'wheel-down -1))
+              (should (= vellumory--current-page 2))
+              ;; The whole page in the window: each step is a page, both ways.
+              (vellumory-fit-page)
+              (vellumory-goto-page 3)
+              (should (equal (shown) '(2)))
+              (vellumory-next-screen)
+              (should (equal (shown) '(3)))
+              (vellumory-previous-screen)
+              (should (equal (shown) '(2)))
+              ;; The ends hold.
+              (vellumory-last-page)
+              (let ((place (place))) (vellumory-scroll 500) (should (= (place) place)))
+              (should (equal (shown) (list (1- (length vellumory--pages)))))
+              (vellumory-first-page)
+              (vellumory-scroll -500)
+              (should (= (place) 0))
+              ;; Back to the continuous strip, at the same place.
+              (vellumory-goto-page 3)
+              (vellumory-toggle-single-page)
+              (should (= vellumory--current-page 2))
+              (should (= vellumory--gap vellumory-page-gap))))
+        (when (buffer-live-p buffer) (vellumory-gui--kill buffer))))))
+
 (defun vellumory-test-gui--wait (predicate &optional seconds)
   "Pump worker output until PREDICATE holds or SECONDS pass."
   (let ((deadline (+ (float-time) (or seconds 10))))

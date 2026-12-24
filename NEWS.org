@@ -6,6 +6,9 @@ where the prebuilt archives are.
 
 * Not yet released (on main)
 
+- One page at a time: ~S~ (~z1~ under evil) shows a single page, or pair of
+  pages; scrolling stops at its edge and turns the page from there.
+  ~vellumory-single-page~ opens documents that way.
 - A long answer of the worker is no longer lost when Emacs reads its
   second half while it still handles the answer before; a document could
   stay without pages by that.

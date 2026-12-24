@@ -125,6 +125,7 @@ Reading
 * Moving by page::
 * Zoom and fit::
 * Two pages side by side::
+* One page at a time::
 * Page colours and dark themes::
 * Reading mode::
 * Presenting::
@@ -1443,6 +1444,7 @@ presenting full screen@comma{} and the formats besides PDF@.
 * Moving by page::
 * Zoom and fit::
 * Two pages side by side::
+* One page at a time::
 * Page colours and dark themes::
 * Reading mode::
 * Presenting::
@@ -1675,6 +1677,31 @@ the pair.  @code{vellumory-spread} chooses the layout documents open with@comma{
 If @code{vellumory-spread} is not set@comma{} documents that ask for two columns or two
 pages open that way: with odd pages on the left in pairs@comma{} with odd pages
 on the right as a book.
+
+@node One page at a time
+@section One page at a time
+
+@cindex single page
+@cindex page, turning at the edge
+@kindex z1 (evil)
+
+@table @asis
+@item @kbd{S} (@code{vellumory-toggle-single-page})
+@kindex S
+@findex vellumory-toggle-single-page
+Show one page at a time@comma{} or all
+  pages in one continuous strip again.
+@end table
+
+With one page at a time the window never shows parts of two pages.
+Scrolling stops at the edge of the page; scrolling on from there turns to
+the start of the next page@comma{} or to the end of the one before.  With a
+trackpad or a fast wheel that takes a new push after a short pause@comma{} so one
+swipe does not run through several pages.  With two pages side by side it
+is one pair at a time.
+
+@code{vellumory-single-page} opens every document that way.  Windows that follow
+each other (@code{vellumory-follow-mode}) always show the continuous strip.
 
 @node Page colours and dark themes
 @section Page colours and dark themes
@@ -4882,6 +4909,8 @@ Viewing:
 @tab fit the content width
 @item @code{zs}
 @tab two pages: single@comma{} book@comma{} pairs
+@item @code{z1}
+@tab one page at a time@comma{} or continuous
 @item @code{zd}
 @tab night mode
 @item @code{zm}
@@ -5225,6 +5254,12 @@ How documents open: @code{nil} for single
 @defopt vellumory-spread-gap
 Pixels between the two pages of a
   spread.  Default: @code{8}.
+@end defopt
+
+@defopt vellumory-single-page
+Open documents showing one page@comma{} or
+  pair of pages@comma{} at a time.  @code{S} changes it for one document.  Default:
+  @code{nil}.
 @end defopt
 
 @defopt vellumory-page-gap
