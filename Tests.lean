@@ -86,6 +86,12 @@ def testEdit : IO Unit := do
     ensure ((← Native.fileMode file.toString) == 0o640) "atomic replacement keeps permissions"
     ensure ((← Native.fileMode (store.historyFile (← Edit.historyKey file)).toString) == 0o600)
       "the store's own files are their owner's"
+    ensure (← Native.copyOwner file.toString (store.historyFile (← Edit.historyKey file)).toString)
+      "a file of the same owner and group has the owner copied"
+    Native.syncPath file.toString
+    Native.syncPath (file.parent.getD ".").toString
+    ensure (← (do Native.syncPath (file.toString ++ ".absent"); pure false) <|> pure true)
+      "a file that is not there is not said to be on the disk"
     ensure (Edit.pathArg "-n.pdf" == "./-n.pdf" && Edit.pathArg "n.pdf" == "n.pdf" && Edit.pathArg "/a/-n.pdf" == "/a/-n.pdf")
       "a relative name beginning with a hyphen is no option"
     -- Undo and redo move between exact stored states.

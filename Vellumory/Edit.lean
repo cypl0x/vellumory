@@ -533,7 +533,8 @@ def privateDirectory (path : FilePath) : IO Unit := do
 
 def nonce : IO String := return s!"{← IO.Process.getPID}-{← IO.rand 0 0x7fffffff}"
 
-/-- Write bytes next to `path` and rename over it: readers see old or new, never half. -/
+/-- Write bytes next to `path` and rename over it: readers see old or new,
+    never half, and after a power failure the file is one of the two. -/
 def atomicWrite (path : FilePath) (bytes : ByteArray) : IO Unit := do
   let temporary := FilePath.mk s!"{path}.vellumory-{← nonce}"
   try
@@ -544,10 +545,18 @@ def atomicWrite (path : FilePath) (bytes : ByteArray) : IO Unit := do
     Native.setFileMode temporary.toString 0o600
     IO.FS.writeBinFile temporary bytes
     if ← path.pathExists then
-      -- Keep the original permissions, not the umask default.
+      -- Keep the group (and, for root, the owner) the file was shared under,
+      -- then the original permissions, not the umask default: the mode last,
+      -- as a change of owner clears the set-id bits.
+      discard <| Native.copyOwner path.toString temporary.toString
       Native.setFileMode temporary.toString (← Native.fileMode path.toString)
     -- A new file stays its owner's: such are only the store's own.
+    -- On the disk before it takes the name: a rename of unwritten data can
+    -- leave an empty file under the old name after a crash.
+    Native.syncPath temporary.toString
     IO.FS.rename temporary path
+    -- The rename itself; a directory that cannot be opened is no failure of the write.
+    (Native.syncPath (path.parent.getD ".").toString) <|> pure ()
   finally
     if ← temporary.pathExists then IO.FS.removeFile temporary
 

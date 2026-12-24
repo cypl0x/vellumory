@@ -280,6 +280,15 @@ opaque fileMode (path : @& String) : IO UInt32
 @[extern "vellumory_native_set_file_mode"]
 opaque setFileMode (path : @& String) (mode : UInt32) : IO Unit
 
+/-- Have the contents of a file, or the entries of a directory, on the disk. -/
+@[extern "vellumory_native_sync_path"]
+opaque syncPath (path : @& String) : IO Unit
+
+/-- Give `path` the owner and group of `target` as far as this user may;
+    whether both are the target's afterwards. -/
+@[extern "vellumory_native_copy_owner"]
+opaque copyOwner (target : @& String) (path : @& String) : IO Bool
+
 /-- Document report as JSON text (see native/mupdf.c `vellumory_native_info`). -/
 @[extern "vellumory_native_info"]
 opaque info (doc : @& Document) : IO String

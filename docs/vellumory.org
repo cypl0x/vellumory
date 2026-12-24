@@ -2199,7 +2199,12 @@ Every edit goes the same way:
 3. The result is stored, and the edit is recorded in the document's
    history, with the time and a description.
 4. Only then is your file replaced, in one step (a new file is written
-   beside it and renamed over it), keeping its permissions.
+   beside it and renamed over it), keeping its permissions and its group.
+   The new file is written to the disk before it takes the name, so a
+   power failure leaves the old document or the new one.  The file
+   becomes yours if it was another user's (only root can give a file
+   away); access control lists and extended attributes are not carried
+   over.
 
 Nothing in the store is deleted unless you prune it (see [[*Freeing space
 in the store]]), and identical versions are stored once.  Before restoring a snapshot, Vellumory checks it against its hash.

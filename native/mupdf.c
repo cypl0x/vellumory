@@ -1077,6 +1077,35 @@ lean_obj_res vellumory_native_set_file_mode(b_lean_obj_arg path, uint32_t mode, 
     return lean_io_result_mk_ok(lean_box(0));
 }
 
+/* Make PATH's contents durable.  A directory too: that makes a rename in it
+   durable.  A file system that cannot sync (EINVAL, ENOTSUP) is no failure;
+   one that could not write the data is. */
+lean_obj_res vellumory_native_sync_path(b_lean_obj_arg path, lean_obj_arg world) {
+    (void)world;
+    int fd = open(lean_string_cstr(path), O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return failure("Cannot open the file to sync it");
+    int status = fsync(fd), saved = errno;
+    close(fd);
+    if (status != 0 && saved != EINVAL && saved != ENOTSUP && saved != EROFS && saved != EBADF)
+        return failure("Cannot write the file to the disk");
+    return lean_io_result_mk_ok(lean_box(0));
+}
+
+/* Give PATH the owner and group of TARGET, as far as this user may: a file
+   replaced by a rename would otherwise become the editor's own, and leave the
+   group it was shared with.  Returns whether both are TARGET's now. */
+lean_obj_res vellumory_native_copy_owner(b_lean_obj_arg target, b_lean_obj_arg path, lean_obj_arg world) {
+    (void)world;
+    struct stat want, have;
+    if (stat(lean_string_cstr(target), &want) != 0 || stat(lean_string_cstr(path), &have) != 0)
+        return lean_io_result_mk_ok(lean_box(0));
+    /* Separately: the group may be given where the owner may not. */
+    if (have.st_gid != want.st_gid && chown(lean_string_cstr(path), (uid_t)-1, want.st_gid) != 0) { /* kept */ }
+    if (have.st_uid != want.st_uid && chown(lean_string_cstr(path), want.st_uid, (gid_t)-1) != 0) { /* kept */ }
+    if (stat(lean_string_cstr(path), &have) != 0) return lean_io_result_mk_ok(lean_box(0));
+    return lean_io_result_mk_ok(lean_box(have.st_uid == want.st_uid && have.st_gid == want.st_gid));
+}
+
 /* ---- Document inspection: one JSON report built here, parsed by Lean. ---- */
 
 typedef struct { fz_buffer *out; int depth; int first[64]; } jb;

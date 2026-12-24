@@ -3438,7 +3438,12 @@ The result is stored@comma{} and the edit is recorded in the document's
 history@comma{} with the time and a description.
 @item
 Only then is your file replaced@comma{} in one step (a new file is written
-beside it and renamed over it)@comma{} keeping its permissions.
+beside it and renamed over it)@comma{} keeping its permissions and its group.
+The new file is written to the disk before it takes the name@comma{} so a
+power failure leaves the old document or the new one.  The file
+becomes yours if it was another user's (only root can give a file
+away); access control lists and extended attributes are not carried
+over.
 @end enumerate
 
 Nothing in the store is deleted unless you prune it (see @ref{Freeing space in the store})@comma{} and identical versions are stored once.  Before restoring a snapshot@comma{} Vellumory checks it against its hash.
