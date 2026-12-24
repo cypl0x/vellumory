@@ -38,9 +38,13 @@ def WellFormed (h : History) : Prop :=
   h.nodes.size > 0 ∧ h.head < h.nodes.size ∧
     ∀ (i : Nat) (hi : i < h.nodes.size), h.nodes[i].parentBefore i
 
+/-- "1 page", "3 pages": the count as a label says it. -/
+def pagesText (pages : Nat) : String :=
+  if pages == 1 then "1 page" else s!"{pages} pages"
+
 def start (path hash : String) (time : Nat) (pages : Nat) : History :=
   { path, head := 0,
-    nodes := #[{ hash, parent := none, time, label := s!"opened ({pages} pages)",
+    nodes := #[{ hash, parent := none, time, label := s!"opened ({pagesText pages})",
                  operation := .mkObj [("op", .str "open")] }] }
 
 def History.current (h : History) : Option Node := h.nodes[h.head]?

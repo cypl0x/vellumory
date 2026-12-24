@@ -130,6 +130,8 @@ def testEdit : IO Unit := do
     -- Malformed histories are rejected rather than trusted.
     let cyclic := "{\"path\":\"x\",\"head\":0,\"nodes\":[{\"hash\":\"a\",\"parent\":0,\"time\":0,\"label\":\"\"}]}"
     ensure ((Json.parse cyclic >>= History.fromJson).toOption.isNone) "cyclic history accepted"
+    ensure (History.pagesText 1 == "1 page" && History.pagesText 3 == "3 pages") "page count label"
+    ensure ((History.start "a.pdf" "h" 0 1).nodes[0]!.label == "opened (1 page)") "label of a one-page document"
   IO.println "PASS reversible edits, branching history, external changes, determinism, lossless compression, integrity"
 
 /-- The store gives space back in two steps: forgetting a history can be

@@ -681,10 +681,10 @@ def apply (s : Store) (path : FilePath) (op : Operation) : IO Json := do
       let label := match op with
         | .compress => s!"{op.label} ({bytes.size} → {result.size} bytes)"
         -- Kept, and said: recognizing again in skip mode retries only those pages.
-        | .ocr .. => if skipped.isEmpty then s!"{op.label} ({pages} pages)" else
-          s!"{op.label} ({pages} pages; {if skipped.size == 1 then "page" else "pages"} \
+        | .ocr .. => if skipped.isEmpty then s!"{op.label} ({History.pagesText pages})" else
+          s!"{op.label} ({History.pagesText pages}; {if skipped.size == 1 then "page" else "pages"} \
             {", ".intercalate (skipped.toList.map toString)} timed out, recognize again to retry)"
-        | _ => s!"{op.label} ({pages} pages)"
+        | _ => s!"{op.label} ({History.pagesText pages})"
       let h := h.commit hash op.toJson (← nowMs) label
       saveHistory s h
       atomicWrite path result
