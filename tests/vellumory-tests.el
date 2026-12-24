@@ -3251,13 +3251,17 @@ sum installs nothing and leaves the worker there."
       (delete-directory root t))))
 
 (ert-deftest vellumory-download-only-where-archives-are-and-over-https ()
-  "Archives exist for x86_64 Linux and Apple silicon only, come over HTTPS
+  "Archives exist for x86_64 Linux, Apple silicon and (after 0.1.3) aarch64 Linux, over HTTPS
 only, and a batch Emacs never downloads one."
   (let ((system-type 'gnu/linux) (system-configuration "x86_64-pc-linux-gnu"))
     (should (equal (vellumory--archive-system) "x86_64-linux")))
   (let ((system-type 'darwin) (system-configuration "aarch64-apple-darwin24.1.0"))
     (should (equal (vellumory--archive-system) "aarch64-darwin")))
-  (dolist (configuration '("aarch64-unknown-linux-gnu" "x86_64-w64-mingw32"))
+  ;; aarch64 Linux: from the release after 0.1.3 on.
+  (let ((system-type 'gnu/linux) (system-configuration "aarch64-unknown-linux-gnu"))
+    (let ((vellumory-version "0.1.3")) (should-not (vellumory--archive-system)))
+    (let ((vellumory-version "0.1.4")) (should (equal (vellumory--archive-system) "aarch64-linux"))))
+  (dolist (configuration '("riscv64-unknown-linux-gnu" "x86_64-w64-mingw32"))
     (let ((system-type (if (string-match-p "mingw" configuration) 'windows-nt 'gnu/linux))
           (system-configuration configuration))
       (should-not (vellumory--archive-system))))

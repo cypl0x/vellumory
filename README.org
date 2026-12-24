@@ -570,7 +570,8 @@ What pdf-tools still does that Vellumory does not is in the next section.
 - *doc-tools* renders every page when a file opens, so its scrolling is
   smooth too: worst step 7.0–9.5 ms against Vellumory's 6.1–6.6 ms.
 - *Vellumory* comes prebuilt only for x86_64 Linux and Apple silicon
-  (elsewhere you build its worker), has been used only on Linux (CI also
+  (elsewhere you build its worker; an aarch64 Linux archive is built and
+  answers in CI, and comes with the release after 0.1.3), has been used only on Linux (CI also
   runs its tests, graphical ones included, on macOS), and is young (0.1.3).
 
 ** Other and upcoming packages

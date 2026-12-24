@@ -24,7 +24,8 @@
 ;; project's GitHub release (`vellumory-worker-auto-download' says whether
 ;; it asks).  The archive is checked against the SHA-256 sum published
 ;; beside it, unpacked with tar under `vellumory--worker-root', and found
-;; there from then on.  Archives exist for x86_64 Linux and Apple silicon;
+;; there from then on.  Archives exist for x86_64 Linux and Apple silicon,
+;; and for aarch64 Linux from the release after 0.1.3;
 ;; elsewhere the README says how to build the worker.
 ;; `vellumory-download-worker' downloads it by hand.
 
@@ -63,6 +64,10 @@ Only HTTPS is accepted."
   "The archives' name for this system, or nil when there is no archive for it."
   (let ((machine (car (split-string system-configuration "-"))))
     (cond ((and (eq system-type 'gnu/linux) (equal machine "x86_64")) "x86_64-linux")
+          ;; Releases up to 0.1.3 have no archive for it.
+          ((and (eq system-type 'gnu/linux) (equal machine "aarch64")
+                (version< "0.1.3" vellumory-version))
+           "aarch64-linux")
           ((and (eq system-type 'darwin) (member machine '("aarch64" "arm64"))) "aarch64-darwin"))))
 
 (defun vellumory--archive-name ()
