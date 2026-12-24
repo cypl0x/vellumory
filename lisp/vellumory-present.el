@@ -561,7 +561,12 @@ Only when `vellumory-present-follow-durations' is non-nil."
 (defun vellumory-present-digit ()
   "Type a page number; RET goes there."
   (interactive)
-  (let ((digit (char-to-string (event-basic-type last-command-event))))
+  (let* ((key (event-basic-type last-command-event))
+         ;; A digit of the number pad is a symbol, kp-0 to kp-9.
+         (digit (cond ((characterp key) (char-to-string key))
+                      ((and (symbolp key) (string-match "\\`kp-\\([0-9]\\)\\'" (symbol-name key)))
+                       (match-string 1 (symbol-name key)))
+                      (t ""))))
     (when (string-match-p "\\`[0-9]\\'" digit)
       (setq vellumory-present--digits (concat vellumory-present--digits digit))
       (message "Go to page %s (RET)" vellumory-present--digits))))

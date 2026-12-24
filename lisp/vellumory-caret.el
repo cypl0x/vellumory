@@ -86,7 +86,14 @@
           (accept-process-output vellumory--process 0.01))
         (or (vellumory--page-lines page) []))))
 
-(defun vellumory-caret--line (pos) "Return the line POS is on." (aref (vellumory--lines (nth 0 pos)) (nth 1 pos)))
+(defun vellumory-caret--line (pos)
+  "Return the line POS is on.
+When the document changed and that line is gone, caret mode ends."
+  (let ((lines (vellumory--lines (nth 0 pos))))
+    (if (< (nth 1 pos) (length lines))
+        (aref lines (nth 1 pos))
+      (vellumory-caret-mode -1)
+      (user-error "The document changed under the caret: caret mode is off"))))
 (defun vellumory-caret--chars (pos) "Return the characters of POS's line." (alist-get 'chars (vellumory-caret--line pos)))
 
 (defun vellumory-caret--char (pos)
@@ -447,6 +454,9 @@ Without a selection, it starts selecting characters at the caret."
     (unless (derived-mode-p 'vellumory-mode)
       (setq vellumory-caret-mode nil)
       (user-error "Not a document"))
+    (unless vellumory--pages
+      (setq vellumory-caret-mode nil)
+      (user-error "The document is still opening"))
     (let ((start (vellumory-caret--first-visible)))
       (unless start
         (setq vellumory-caret-mode nil)

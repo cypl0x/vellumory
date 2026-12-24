@@ -576,16 +576,27 @@ earlier OCR layer; force rasterizes every page first.  Recorded and undoable."
                                      (concat (file-name-base (vellumory--read-file)) ".txt"))))
   (let ((output (expand-file-name output)) (file (vellumory--read-file)))
     (let ((default-directory (vellumory--existing-directory)))
-      (make-process
-       :name "vellumory-text" :command (list vellumory-program "text" file) :noquery t
-       :buffer (generate-new-buffer " *vellumory-text*")
-       :sentinel (lambda (process _)
-                   (unless (process-live-p process)
-                     (with-current-buffer (process-buffer process)
-                       (let ((coding-system-for-write 'utf-8))
-                         (write-region nil nil output nil 'silent)))
-                     (kill-buffer (process-buffer process))
-                     (message "Wrote %s" output)))))))
+      (let ((errors (generate-new-buffer " *vellumory-text-errors*")))
+        (set-process-sentinel
+         (make-process
+          :name "vellumory-text" :command (list vellumory-program "text" file) :noquery t
+          :connection-type 'pipe :coding 'utf-8
+          :buffer (generate-new-buffer " *vellumory-text*")
+          ;; Warnings are no part of the text.
+          :stderr errors)
+         (lambda (process _)
+           (unless (process-live-p process)
+             (let ((ok (zerop (process-exit-status process))))
+               (when ok
+                 (with-current-buffer (process-buffer process)
+                   (let ((coding-system-for-write 'utf-8))
+                     (write-region nil nil output nil 'silent))))
+               (kill-buffer (process-buffer process))
+               (when (buffer-live-p errors) (kill-buffer errors))
+               (if ok
+                   (message "Wrote %s" output)
+                 (message "Vellumory: the text could not be extracted; nothing was written"))))))
+        (when-let* ((pipe (get-buffer-process errors))) (set-process-sentinel pipe #'ignore))))))
 
 ;;;; History tree
 
