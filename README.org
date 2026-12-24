@@ -35,7 +35,7 @@ previews, an edit and its history, reading mode./
   jump to page 300 holds up input for under 5 ms; at rest, Vellumory with
   Emacs holds less memory than Evince (see [[#benchmarks][Benchmarks]]).
 
-It is young: version 0.1.3, used by its author on Linux, and tested there
+It is young: version 0.1.4, used by its author on Linux, and tested there
 and, by CI, on macOS.  [[#known-limitations][Known limitations]] says what it does not do yet.
 
 * Try it
@@ -149,8 +149,8 @@ state a document has been in.
   values, stamps, encryption, OCR) and, for experts, the raw PDF syntax.
 - Not for text terminals: pages are images, so it needs a graphical Emacs.
 - Not in a package archive yet.  The worker comes prebuilt for x86_64
-  Linux and Apple silicon with each release from 0.1.3, or is built from
-  source, which Nix makes one command.
+  Linux and Apple silicon with each release from 0.1.3, for aarch64 Linux
+  from 0.1.4, or is built from source, which Nix makes one command.
 - Not yet used by a person on a Mac, and untried on Windows: CI builds it
   on Apple silicon and runs its tests there, the graphical ones in Emacs's
   Cocoa build.
@@ -161,8 +161,8 @@ The full list is under [[#known-limitations][Known limitations]].
 :PROPERTIES:
 :CUSTOM_ID: status
 :END:
-Version 0.1.3 is its fourth release; 0.1.0 and 0.1.1 came out on
-2026-10-30, 0.1.2 on 2026-11-03.  It runs in its author's Doom Emacs on
+Version 0.1.4 is its fifth release; 0.1.0 and 0.1.1 came out on
+2026-10-30, 0.1.2 on 2026-11-03, 0.1.3 on 2026-12-23.  It runs in its author's Doom Emacs on
 Emacs 32 (development, pgtk), and it is tested by a native Lean suite,
 headless ERT suites on Emacs 31.1 and 32, a GUI suite run on X11, on
 native Wayland and inside Doom, and 23 Lean theorems (render scheduler,
@@ -571,10 +571,10 @@ What pdf-tools still does that Vellumory does not is in the next section.
   Vellumory's (11.8–13.7 ms).
 - *doc-tools* renders every page when a file opens, so its scrolling is
   smooth too: worst step 7.0–9.5 ms against Vellumory's 6.1–6.6 ms.
-- *Vellumory* comes prebuilt only for x86_64 Linux and Apple silicon
-  (elsewhere you build its worker; an aarch64 Linux archive is built and
-  answers in CI, and comes with the release after 0.1.3), has been used only on Linux (CI also
-  runs its tests, graphical ones included, on macOS), and is young (0.1.3).
+- *Vellumory* comes prebuilt only for x86_64 and aarch64 Linux and Apple
+  silicon (elsewhere you build its worker; the aarch64 Linux archive has
+  answered only in CI), has been used only on Linux (CI also runs its
+  tests, graphical ones included, on macOS), and is young (0.1.4).
 
 ** Other and upcoming packages
 :PROPERTIES:
@@ -821,7 +821,7 @@ ocrmypdf into the worker; other builds look for them on =PATH=.
 :END:
 Two parts are installed: the Emacs Lisp package and the worker it talks
 to.  The Nix flake builds both and is the tested way.  The other recipes
-below install the Lisp from GitHub.  On x86_64 Linux and Apple silicon,
+below install the Lisp from GitHub.  On Linux (x86_64, aarch64) and Apple silicon,
 Vellumory then offers to download the prebuilt worker of its version the
 first time you open a document; elsewhere you build the worker and point
 =vellumory-program= at it.  Keep the Lisp and the worker at the same
@@ -871,15 +871,16 @@ Live's libsynctex and Exempi.  [[file:lakefile.lean][lakefile.lean]] takes their
 to =/usr/include= and =/usr/lib=.  If you try it, your notes would help.
 
 *Prebuilt*, from 0.1.3: each [[https://github.com/cypl0x/vellumory/releases][release]] carries
-=vellumory-VERSION-x86_64-linux.tar.xz= and
-=vellumory-VERSION-aarch64-darwin.tar.xz=, each with its =.sha256=.  An
+=vellumory-VERSION-x86_64-linux.tar.xz=,
+=vellumory-VERSION-aarch64-darwin.tar.xz= and, from 0.1.4,
+=vellumory-VERSION-aarch64-linux.tar.xz=, each with its =.sha256=.  An
 archive holds the worker the Nix build made and tested, the libraries it
 was built with, and the Emacs Lisp with its manual, laid out as the Nix
 package is, so the Lisp finds the worker beside it:
 
 #+begin_src sh
-tar -xJf vellumory-0.1.3-x86_64-linux.tar.xz
-emacs -Q -L vellumory-0.1.3-x86_64-linux/share/emacs/site-lisp/vellumory \
+tar -xJf vellumory-0.1.4-x86_64-linux.tar.xz
+emacs -Q -L vellumory-0.1.4-x86_64-linux/share/emacs/site-lisp/vellumory \
       -l vellumory-autoloads --eval '(vellumory-install)' some.pdf
 #+end_src
 
@@ -961,7 +962,7 @@ The repository has a Doom module, =:tools vellumory=, in
 two.
 
 1. Clone the repository (here in =~/src/vellumory=), for the module.  The
-   worker: on x86_64 Linux and Apple silicon, Vellumory downloads it when
+   worker: on Linux (x86_64, aarch64) and Apple silicon, Vellumory downloads it when
    you first open a document; elsewhere build it as above.
 2. Link the module into your private modules (=$DOOMDIR=, usually
    =~/.config/doom=):
@@ -1127,7 +1128,7 @@ otherwise set =vellumory-program=.
   Even then the worker has to be installed separately, because it is a
   compiled program.
 - *Prebuilt worker binaries*: with each release from 0.1.3, for x86_64
-  Linux and Apple silicon (see [[#the-worker-program][The worker program]]).
+  Linux and Apple silicon, from 0.1.4 for aarch64 Linux too (see [[#the-worker-program][The worker program]]).
 
 ** Init file and evil
 :PROPERTIES:
@@ -1370,7 +1371,7 @@ can fix it, offers a button.
 - No JavaScript (by design) and no dynamic XFA forms (MuPDF does not render
   them).
 - The edit store grows until you prune it (=M-x vellumory-store=, which
-  needs a worker newer than the prebuilt one of 0.1.3), and a document's
+  needs the worker of 0.1.4 or later), and a document's
   history belongs to its path: after moving a file, its next edit starts a
   new history.
 - Converted documents (DVI, PostScript, DjVu, office), virtual documents,

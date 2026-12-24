@@ -104,7 +104,7 @@
           (cons vellumory-program
                 (eq 0 (ignore-errors (call-process vellumory-program nil nil nil "store" "--help"))))))
   (unless (cdr vellumory-store--worker)
-    (user-error "This worker program is older than the Lisp and cannot list the store: it needs the worker of a release after 0.1.3, or one built from source"))
+    (user-error "This worker program is older than the Lisp and cannot list the store: it needs the worker of 0.1.4 or later, or one built from source"))
   (vellumory--cli args then (current-buffer)))
 
 (defun vellumory-store-refresh (&optional then)

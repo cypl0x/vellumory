@@ -25,7 +25,7 @@
 ;; it asks).  The archive is checked against the SHA-256 sum published
 ;; beside it, unpacked with tar under `vellumory--worker-root', and found
 ;; there from then on.  Archives exist for x86_64 Linux and Apple silicon,
-;; and for aarch64 Linux from the release after 0.1.3;
+;; and for aarch64 Linux from 0.1.4;
 ;; elsewhere the README says how to build the worker.
 ;; `vellumory-download-worker' downloads it by hand.
 
@@ -36,7 +36,7 @@
 (defvar vellumory-program)
 (defvar url-http-response-status)
 
-(defconst vellumory-version "0.1.3"
+(defconst vellumory-version "0.1.4"
   "This package's version, which names the worker archive it downloads.")
 
 (defcustom vellumory-worker-auto-download 'ask

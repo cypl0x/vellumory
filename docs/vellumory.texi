@@ -7,7 +7,7 @@
 @c %**end of header
 
 @copying
-This manual is for Vellumory@comma{} version 0.1.3@comma{} a reader for PDF and other
+This manual is for Vellumory@comma{} version 0.1.4@comma{} a reader for PDF and other
 documents in GNU Emacs.
 
 Copyright © 2026 Wolfhard Prell.
@@ -405,7 +405,7 @@ It verifies digital signatures but cannot sign documents.
 It needs Emacs 29.1 or newer.  Exporting Org to accessible PDF needs
 Org 9.7 or newer (Emacs 30's@comma{} or Org from GNU ELPA).
 @item
-It is young.  This manual describes version 0.1.3@comma{} its fourth release.
+It is young.  This manual describes version 0.1.4@comma{} its fifth release.
 It has been developed and tested on Linux (x86@math{_64})@comma{} with Emacs 31.1 and
 the development version of Emacs 32.
 @end itemize
@@ -600,7 +600,7 @@ elsewhere@comma{} set the option:
 
 @findex vellumory-download-worker
 @vindex vellumory-worker-auto-download
-On x86@math{_64} Linux and Apple silicon you need not build it.  When you open a
+On Linux (x86@math{_64}@comma{} aarch64) and Apple silicon you need not build it.  When you open a
 document and no worker is found@comma{} Vellumory offers to download the prebuilt
 one of its own version from the project's GitHub release.  It checks the
 archive against the SHA-256 sum published beside it@comma{} unpacks it under
@@ -669,7 +669,7 @@ options (@samp{mupdfInclude}@comma{} @samp{mupdfLib}@comma{} @samp{opensslInclud
 your notes would be very welcome.
 
 Each release from 0.1.3 carries prebuilt worker programs for x86@math{_64} Linux
-and Apple silicon@comma{} with the Emacs Lisp and this manual: see the section on
+and Apple silicon@comma{} from 0.1.4 for aarch64 Linux too@comma{} with the Emacs Lisp and this manual: see the section on
 the worker program in the README@.
 
 @node Nix flake
@@ -907,7 +907,7 @@ with Lean 4.37.1 and MuPDF 1.27.2.
 Vellumory is not yet in MELPA@comma{} GNU ELPA or NonGNU ELPA@.  Submitting it is
 planned.  Even from an archive@comma{} the worker will still have to be
 installed separately@comma{} because it is a compiled program: prebuilt with each
-release for x86@math{_64} Linux and Apple silicon@comma{} or built from source.
+release for Linux (x86@math{_64}@comma{} aarch64) and Apple silicon@comma{} or built from source.
 
 @node Setting up your init file
 @section Setting up your init file
