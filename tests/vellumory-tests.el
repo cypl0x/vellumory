@@ -66,9 +66,64 @@
                       (let ((event (read-event nil nil .05)))
                         (when (and (consp event) (eq (car event) 'file-notify))
                           (file-notify-handle-event event))))
-                    (should (= reloads (1+ iteration))))))
+                    (should (= reloads (1+ iteration)))))
+                ;; A change the document was read after (an edit of ours, which
+                ;; reloads by itself) is not read a second time.
+                (let ((temporary (expand-file-name "replacement" directory))
+                      (deadline (+ (float-time) 1)))
+                  (with-temp-file temporary (insert "edited"))
+                  (rename-file temporary vellumory--file t)
+                  (setq vellumory--read-stamp (vellumory--file-stamp vellumory--file))
+                  (while (< (float-time) deadline)
+                    (let ((event (read-event nil nil .05)))
+                      (when (and (consp event) (eq (car event) 'file-notify))
+                        (file-notify-handle-event event))))
+                  (should (= reloads 2))))
             (vellumory--cleanup)))
       (delete-directory directory t))))
+
+(ert-deftest vellumory-watch-on-a-converted-original-ends-with-the-mode ()
+  (skip-unless vellumory-test--batch-watch-ok)
+  (let ((directory (make-temp-file "vellumory-watch-" t)))
+    (unwind-protect
+        (with-temp-buffer
+          (let ((file (expand-file-name "scan.djvu" directory)))
+            (with-temp-file file (insert "original"))
+            (vellumory--watch-original file)
+            (skip-unless vellumory--original-watch)
+            (let ((watch vellumory--original-watch))
+              (should (file-notify-valid-p watch))
+              (fundamental-mode)
+              (should-not (file-notify-valid-p watch)))))
+      (delete-directory directory t))))
+
+(ert-deftest vellumory-worker-diagnostics-are-kept-to-a-limit ()
+  (with-temp-buffer
+    (let ((pipe (make-pipe-process :name "vellumory-test-diagnostics" :buffer (current-buffer) :noquery t))
+          (vellumory--diagnostics-limit 100))
+      (unwind-protect
+          (progn
+            (dotimes (line 50) (vellumory--diagnostics-filter pipe (format "warning number %d\n" line)))
+            (should (<= (buffer-size) 100))
+            (should (string-suffix-p "warning number 49\n" (buffer-string)))
+            ;; Whole lines are kept.
+            (should (string-prefix-p "warning number " (buffer-string))))
+        (delete-process pipe)))))
+
+(ert-deftest vellumory-wheel-is-the-reader-s-under-pixel-scroll-precision-mode ()
+  "The global mode's keymap would take the vertical wheel from the reader."
+  (require 'pixel-scroll)
+  (let ((before pixel-scroll-precision-mode))
+    (unwind-protect
+        (progn
+          (pixel-scroll-precision-mode 1)
+          (with-temp-buffer
+            (vellumory-mode)
+            (dolist (event '(wheel-up wheel-down wheel-left wheel-right))
+              (should (eq (key-binding (vector event)) 'vellumory-wheel))))
+          (with-temp-buffer
+            (should (eq (key-binding [wheel-down]) 'pixel-scroll-precision))))
+      (pixel-scroll-precision-mode (if before 1 -1)))))
 
 (ert-deftest vellumory-precision-wheel-direction-and-fractions ()
   (with-current-buffer (window-buffer (selected-window))

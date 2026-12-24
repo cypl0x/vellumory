@@ -185,9 +185,15 @@ the one that could not add it."
                            (run-with-timer 0.5 nil (lambda ()
                                                      (when (buffer-live-p buffer)
                                                        (with-current-buffer buffer (vellumory--reconvert))))))))))))
-      (add-hook 'kill-buffer-hook
-                (lambda () (when vellumory--original-watch (file-notify-rm-watch vellumory--original-watch)))
-                nil t))))
+      ;; A change of major mode forgets the variable holding the watch.
+      (add-hook 'kill-buffer-hook #'vellumory--unwatch-original nil t)
+      (add-hook 'change-major-mode-hook #'vellumory--unwatch-original nil t))))
+
+(defun vellumory--unwatch-original ()
+  "Stop watching the original, and converting it again."
+  (when (timerp vellumory--reconvert-timer) (cancel-timer vellumory--reconvert-timer))
+  (when vellumory--original-watch (file-notify-rm-watch vellumory--original-watch))
+  (setq vellumory--original-watch nil vellumory--reconvert-timer nil))
 
 (defun vellumory--reconvert ()
   "Show the conversion of the original as it is now."

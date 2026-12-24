@@ -269,7 +269,11 @@ Lisp run by emacsclient) would have one fire within them."
 (defvar-local vellumory--refine-timer nil)
 (defvar-local vellumory--state-timer nil)
 (defvar-local vellumory--animation nil)
+(defvar pixel-scroll-precision-mode)
 (defvar-local vellumory--watch nil)
+(defvar-local vellumory--read-stamp nil
+  "What the file was when the document was last asked for.
+See `vellumory--file-stamp'.")
 (defvar-local vellumory--reload-timer nil)
 
 (defvar-local vellumory--unsaved nil
@@ -384,6 +388,24 @@ EVENT."
           (setq vellumory--status (concat "Worker stopped: " (string-trim event)))
           (force-mode-line-update))))))
 
+(defvar vellumory--diagnostics-limit 200000
+  "Characters of the worker's diagnostics kept; older ones are dropped.")
+
+(defun vellumory--diagnostics-filter (process text)
+  "Append TEXT, written by the worker PROCESS to its standard error.
+The buffer keeps its last `vellumory--diagnostics-limit' characters: a
+worker lives as long as Emacs, and what MuPDF says of a damaged file
+would otherwise be kept without end."
+  (when (buffer-live-p (process-buffer process))
+    (with-current-buffer (process-buffer process)
+      (save-excursion
+        (goto-char (point-max))
+        (insert text)
+        (when (> (buffer-size) vellumory--diagnostics-limit)
+          (goto-char (- (point-max) vellumory--diagnostics-limit))
+          (forward-line 1)
+          (delete-region (point-min) (point)))))))
+
 (defun vellumory--start ()
   "Join the shared worker, starting it if none runs, with a document id of our own."
   (setq vellumory--inflight (make-hash-table :test #'eql)
@@ -395,7 +417,9 @@ EVENT."
               (make-process :name "vellumory" :command (list vellumory-program "serve")
                             :connection-type 'pipe :coding 'utf-8-unix :noquery t
                             :stderr (get-buffer-create " *Vellumory worker diagnostics*")
-                            :filter #'vellumory--filter :sentinel #'vellumory--sentinel))))
+                            :filter #'vellumory--filter :sentinel #'vellumory--sentinel)))
+      (when-let* ((pipe (get-buffer-process " *Vellumory worker diagnostics*")))
+        (set-process-filter pipe #'vellumory--diagnostics-filter)))
     (setq vellumory--process vellumory--worker vellumory--threads vellumory--worker-threads)
     (when new
       (vellumory--rpc "hello" nil
@@ -1842,6 +1866,8 @@ the last key chooses INCREMENT: + or = is 1, - is -1, anything else 0."
   (interactive)
   (setq vellumory--pending-position (or (vellumory--reading-position) vellumory--pending-position))
   (unless (process-live-p vellumory--process) (vellumory--start))
+  ;; Taken before the worker reads the file: a change after this differs from it.
+  (setq vellumory--read-stamp (and vellumory--source-file (vellumory--file-stamp vellumory--source-file)))
   (setq vellumory--status "Opening…")
   (vellumory--rpc "open" `((path . ,vellumory--file) (password . ,(or vellumory--password ""))
                            (reflow . ,(vellumory--reflow-settings)))
@@ -1883,9 +1909,18 @@ the last key chooses INCREMENT: + or = is 1, - is -1, anything else 0."
                         (vellumory--refresh t)
                         (vellumory--load-navigation))))))
 
+(defun vellumory--file-stamp (file)
+  "FILE's modification time, size and inode number, or nil without it.
+Two equal stamps mean the same contents, short of a rewrite in place to
+the same size within the file system's time resolution."
+  (when-let* ((attributes (file-attributes file)))
+    (list (file-attribute-modification-time attributes) (file-attribute-size attributes)
+          (file-attribute-inode-number attributes))))
+
 (defun vellumory--watch-file ()
   "Reload the document when its file changes, if `vellumory-watch-file'.
-A change reloads after 0.3 seconds without another one."
+A change reloads after 0.3 seconds without another one, unless the document
+was read anew since (after an edit of ours, which reloads by itself)."
   ;; Watch the directory so an atomic rename does not detach the watch.
   (when (and vellumory-watch-file vellumory--source-file)
     (let ((buffer (current-buffer)) (file vellumory--source-file))
@@ -1905,7 +1940,9 @@ A change reloads after 0.3 seconds without another one."
                               (lambda ()
                                 (when (buffer-live-p buffer)
                                   (with-current-buffer buffer
-                                    (when (file-readable-p file) (vellumory-reload))))))))))))
+                                    (when (and (file-readable-p file)
+                                               (not (equal (vellumory--file-stamp file) vellumory--read-stamp)))
+                                      (vellumory-reload))))))))))))
         (file-notify-error (message "Vellumory file watch: %s" (error-message-string err)))))))
 
 (defun vellumory--bookmark-record ()
@@ -2203,6 +2240,10 @@ old entry is dropped when it is next closed."
   ;; The reading position is kept exactly by Vellumory; see
   ;; `vellumory--forget-save-place'.
   (setq-local save-place-mode nil)
+  ;; The global mode's keymap comes before this mode's and would take the
+  ;; vertical wheel; off in this buffer, `vellumory-wheel' reads the same
+  ;; pixel deltas and scrolls the document by them.
+  (setq-local pixel-scroll-precision-mode nil)
   ;; Scrolled sideways (zoomed, or fitted to the content) every line would show
   ;; a truncation arrow in the fringe: a page has no lines to continue.
   (setq-local fringe-indicator-alist (cons '(truncation nil nil) fringe-indicator-alist))

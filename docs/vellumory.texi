@@ -1284,7 +1284,10 @@ Everything the mouse does in a document:
 @kindex wheel
 @findex vellumory-wheel
 Scroll.  Trackpads scroll by their exact
-  pixel deltas; a horizontal swipe or wheel scrolls sideways.
+  pixel deltas; a horizontal swipe or wheel scrolls sideways.  With
+  @code{pixel-scroll-precision-mode} on@comma{} the wheel is still the reader's in a
+  document: the mode is off in its buffer@comma{} as its command scrolls lines of
+  text and a document has none.
 @item @kbd{C-wheel} (@code{vellumory-wheel-zoom})
 @kindex C-wheel
 @findex vellumory-wheel-zoom
@@ -5944,7 +5947,8 @@ text terminals cannot show them.
 The header line reads "Worker stopped:" followed by the reason: the worker
 program has ended.  Its messages are in the hidden buffer
 @samp{" *Vellumory worker diagnostics*"} (the name starts with a space; type it
-with @code{C-x b} and a leading space).  Press @code{r} to reload: that starts a new
+with @code{C-x b} and a leading space); it keeps the last 200@comma{}000 characters.
+Press @code{r} to reload: that starts a new
 worker.  If the worker cannot start at all@comma{} check @code{vellumory-program}: in a
 shell@comma{} @samp{vellumory --help} should print the subcommands.
 
