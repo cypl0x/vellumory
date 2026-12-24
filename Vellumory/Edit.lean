@@ -888,7 +888,14 @@ def prune (s : Store) (dry : Bool := false) : IO Json := withStoreLock s true do
   let mut forgotten : Array FilePath := #[]
   if ← (s.root / "forgotten").pathExists then
     forgotten := (← (s.root / "forgotten").readDir).map (·.path)
+  -- What an edit that was killed left of its work: with the store held
+  -- exclusively no edit runs, so nothing under tmp/ is in use.
+  let mut leftovers : Array FilePath := #[]
+  if ← (s.root / "tmp").pathExists then
+    leftovers := (← (s.root / "tmp").readDir).map (·.path)
   unless dry do
+    for file in leftovers do
+      if ← file.isDir then IO.FS.removeDirAll file else IO.FS.removeFile file
     for (_, file, _) in unnamed do IO.FS.removeFile file
     for file in strays ++ forgotten do IO.FS.removeFile file
     -- Locks of documents the store no longer knows; nobody holds one now.
@@ -899,6 +906,7 @@ def prune (s : Store) (dry : Bool := false) : IO Json := withStoreLock s true do
   return .mkObj
     [("dry", .bool dry), ("objects", Vellumory.toJson unnamed.size),
      ("bytes", Vellumory.toJson (unnamed.foldl (fun sum (_, _, size) => sum + size) 0)),
-     ("histories", Vellumory.toJson (forgotten.filter (·.extension == some "json")).size)]
+     ("histories", Vellumory.toJson (forgotten.filter (·.extension == some "json")).size),
+     ("leftovers", Vellumory.toJson leftovers.size)]
 
 end Vellumory.Edit

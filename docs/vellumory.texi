@@ -3832,7 +3832,8 @@ Bring the forgotten history on this
 Delete the forgotten histories and every
   snapshot that no remaining history names.  Vellumory says how many
   snapshots and bytes will go and asks you to type @samp{yes}@comma{} because this is the
-  one step that cannot be undone.
+  one step that cannot be undone.  It also removes what an edit that was
+  killed left of its unfinished work.
 @item @kbd{@key{RET}} (@code{vellumory-store-visit})
 @kindex RET
 @findex vellumory-store-visit

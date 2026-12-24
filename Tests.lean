@@ -165,8 +165,14 @@ def testStore : IO Unit := do
     -- Its own snapshots are the two edits; the first state is shared.
     ensure (nat row "own" < nat row "bytes" && nat row "own" > 0) "shared snapshot counted as not its own"
     -- A dry run and a run with nothing forgotten delete nothing.
+    -- What a killed edit left under tmp/ (a copy of the document, a password
+    -- file) is counted by a dry run and removed by a prune.
+    let left := store.root / "tmp" / "edit-1-2.pdf.password"
+    IO.FS.writeFile left "secret\n"
+    ensure (nat (← Edit.prune store (dry := true)) "leftovers" == 1 && (← left.pathExists)) "dry run kept the leftover"
     let nothing ← Edit.prune store
     ensure (nat nothing "objects" == 0 && nat nothing "histories" == 0) "prune of a store in use"
+    ensure (nat nothing "leftovers" == 1 && !(← left.pathExists)) "prune removed what a killed edit left"
     -- Forgetting keeps every snapshot, and can be taken back.
     let _ ← Edit.forget store #[keyOne]
     let after ← Edit.report store

@@ -2462,7 +2462,8 @@ Space comes back in two steps, and only the second is final:
 - Key: x (vellumory-store-prune) :: Delete the forgotten histories and every
   snapshot that no remaining history names.  Vellumory says how many
   snapshots and bytes will go and asks you to type =yes=, because this is the
-  one step that cannot be undone.
+  one step that cannot be undone.  It also removes what an edit that was
+  killed left of its unfinished work.
 - Key: RET (vellumory-store-visit) :: Open the document on this line.
 - Key: g (vellumory-store-refresh) :: Read the store again.
 
