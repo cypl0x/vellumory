@@ -18,8 +18,9 @@ where the prebuilt archives are.
 - A long answer of the worker is no longer lost when Emacs reads its
   second half while it still handles the answer before; a document could
   stay without pages by that.
-- Page previews of a PDF that needs a password are no longer kept in the
-  disk cache, where they could be looked at without it.  Those kept by
+- Page previews of a PDF that needs a password, and attachments opened from
+  one, are no longer kept in the disk cache, where they could be looked at
+  without it.  Previews kept by
   earlier versions are in =~/.cache/vellumory/rasters=; deleting that
   directory is safe, previews are made again.
 - PDFs encrypted with GnuPG (=paper.pdf.gpg=) and compressed with xz, bzip2

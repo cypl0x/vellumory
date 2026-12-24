@@ -273,7 +273,13 @@ That copy goes with the buffer, and no preview of it is kept on disk."
                 ;; Nor of one that needs a password; of others, yes.
                 (let ((vellumory--private-directory nil))
                   (should-not (vellumory--confidential-p))
-                  (let ((vellumory--password "secret")) (should (vellumory--confidential-p))))))
+                  (let ((vellumory--password "secret")) (should (vellumory--confidential-p)))
+                  (let ((vellumory--from-confidential t)) (should (vellumory--confidential-p))))))
+            ;; A document out of it inherits that.
+            (let* ((vellumory--opening-confidentially t) (inner (vellumory-open pdf t)))
+              (unwind-protect
+                  (with-current-buffer inner (should (vellumory--confidential-p)))
+                (kill-buffer inner)))
             (kill-buffer buffer)
             (should-not (file-exists-p private)))
         (when (buffer-live-p buffer) (kill-buffer buffer))

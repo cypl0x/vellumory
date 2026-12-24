@@ -305,6 +305,14 @@ They are kept until a redisplay.")
 (defvar-local vellumory--wheeled 0.0 "When the wheel last moved here.")
 (defvar-local vellumory--turned 0.0 "When scrolling last turned a page, with one page at a time.")
 (defvar-local vellumory--source-file nil "File the buffer visits, if any.")
+(defvar-local vellumory--private-directory nil
+  "Directory of this document's decrypted or uncompressed copy, or nil.
+It is this document's alone and goes with it.")
+(put 'vellumory--private-directory 'permanent-local t)
+(defvar vellumory--opening-confidentially nil
+  "Non-nil while a document from inside a confidential one is opened.")
+(defvar-local vellumory--from-confidential nil
+  "Non-nil if this document came out of a confidential one.")
 
 (defvar vellumory-page-change-functions nil
   "Abnormal hook run with the new zero-based page when the viewport's page changes.")
@@ -2104,6 +2112,7 @@ They stand in as previews do, so the sharp render replaces each."
   (setq vellumory--read-stamp (and vellumory--source-file (vellumory--file-stamp vellumory--source-file)))
   (setq vellumory--status "Opening…")
   (vellumory--rpc "open" `((path . ,vellumory--file) (password . ,(or vellumory--password ""))
+                           ,@(and (vellumory--confidential-p) '((confidential . t)))
                            (reflow . ,(vellumory--reflow-settings)))
                   (lambda (reply)
                     (if-let* ((error (alist-get 'error reply)))
@@ -2256,11 +2265,6 @@ For a conversion, the original's."
   "When bound, the document a buffer shows instead of its own bytes.
 That is a virtual document's composition (see `vellumory-virtual-mode').")
 
-(defvar-local vellumory--private-directory nil
-  "Directory of this document's decrypted or uncompressed copy, or nil.
-It is this document's alone and goes with it.")
-(put 'vellumory--private-directory 'permanent-local t)
-
 (defun vellumory--unpacked-by-emacs-p (&optional file)
   "Non-nil if Emacs decrypts or uncompresses FILE, by default the visited one.
 The worker reads files itself and would get the encrypted or compressed
@@ -2273,8 +2277,9 @@ bytes.  Gzip is the exception: the worker reads that, and edits it."
 
 (defun vellumory--confidential-p ()
   "Non-nil if nothing readable of this document may stay in the disk cache.
-That is one Emacs decrypted, and one that needs a password."
-  (or vellumory--private-directory
+That is one Emacs decrypted, one that needs a password, and one attached
+to such a document."
+  (or vellumory--private-directory vellumory--from-confidential
       (not (member vellumory--password '(nil "")))))
 
 (defun vellumory--unpack-privately ()
@@ -2576,6 +2581,7 @@ old entry is dropped when it is next closed."
               hl-line-range-function #'vellumory--no-line-highlight
               vellumory--spread vellumory-spread
               vellumory--single vellumory-single-page
+              vellumory--from-confidential vellumory--opening-confidentially
               show-trailing-whitespace nil display-line-numbers nil
               buffer-auto-save-file-name nil backup-inhibited t
               revert-buffer-function (lambda (&rest _) (vellumory-reload))

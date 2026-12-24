@@ -316,6 +316,9 @@ PAGE, when non-nil, is the report on the current page."
                              'face 'shadow))
     (goto-char (point-min))))
 
+(defvar vellumory--opening-confidentially)
+(declare-function vellumory--confidential-p "vellumory" ())
+
 (defun vellumory--open-attachment (source attachment)
   "Extract ATTACHMENT from the document in buffer SOURCE and visit it."
   (with-current-buffer source
@@ -323,7 +326,8 @@ PAGE, when non-nil, is the report on the current page."
                                    (filename . ,(or (alist-get 'filename attachment) "")))
                     (lambda (reply)
                       (if-let* ((error (alist-get 'error reply))) (message "Vellumory: %s" error)
-                        (let ((path (alist-get 'path (alist-get 'result reply))))
+                        (let ((path (alist-get 'path (alist-get 'result reply)))
+                              (vellumory--opening-confidentially (vellumory--confidential-p)))
                           ;; Documents open in the reader; everything else in its own mode.
                           (if (string-match-p "\\.\\(?:pdf\\|xps\\|cbz\\|fb2\\)\\'" path)
                               (vellumory-open path)

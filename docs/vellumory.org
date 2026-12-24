@@ -2579,9 +2579,9 @@ enter, under =XDG_RUNTIME_DIR= (in memory on most Linux systems) or else
 the temporary directory.  That copy is deleted when you close the document,
 leave the mode or quit Emacs; if Emacs is killed or crashes, it stays there
 until you log out or delete =vellumory-private-*=.  Page previews of such a
-document, and of a PDF that needs a password, are not kept in the disk
-cache; the sizes of its pages are, under a hash of its contents.  An
-attachment you open is written to the cache as with any other document.
+document, of a PDF that needs a password, and of a PDF attached to either
+are not kept in the disk cache.  An attachment you open from one goes to the
+worker's runtime directory, which ends with the worker.
 
 #+cindex: copy of a document
 

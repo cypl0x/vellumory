@@ -1525,6 +1525,22 @@ def testNative : IO Unit := do
     let tile ← Worker.render shared opened (← Native.Cookie.new) (params.setObjVal! "left" (toJson (600 : Nat))
       |>.setObjVal! "right" (toJson (700 : Nat)))
     ensure ((tile.getObjValAs? Nat "pixels").toOption == some (12 * 42)) "worker horizontal clipping"
+    -- Asked to keep a raster, it does, but nothing of a confidential document.
+    let disk := dir / "disk"
+    let runtime := dir / "runtime"
+    for place in #[disk, runtime] do IO.FS.createDirAll place
+    let shared ← Worker.Shared.new runtime disk 1 (64 * 1048576)
+    let kept := params.setObjVal! "persist" (toJson true)
+    let request := Json.mkObj [("path", toJson path.toString)]
+    for (extra, name) in [(("confidential", toJson true), "decrypted by Emacs"), (("password", toJson "x"), "with a password")] do
+      let (secret, _) ← Worker.openFile (request.setObjVal! extra.1 extra.2) (sizes := some (disk / "sizes"))
+        (runtime := runtime)
+      let _ ← Worker.render shared secret (← Native.Cookie.new) kept
+      ensure (secret.confidential == some (runtime / "attachments")) s!"attachments of a document {name}"
+      ensure (← disk.readDir).isEmpty s!"nothing on disk of a document {name}"
+    let (ordinary, _) ← Worker.openFile request (sizes := some (disk / "sizes")) (runtime := runtime)
+    let _ ← Worker.render shared ordinary (← Native.Cookie.new) kept
+    ensure ((← disk.readDir).size == 2) "the raster and page sizes of any other are kept"
     IO.FS.writeFile path "replaced while open"
     let stillOpen := ppmPixels (← Native.render opened.doc 0 612 0 10)
     ensure (stillOpen == full.extract 0 (612 * 10 * 3)) "opened bytes changed after source replacement"

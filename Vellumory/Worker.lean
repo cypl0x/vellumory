@@ -14,6 +14,10 @@ structure Opened where
   doc : Native.Document
   hash : String
   sizes : Array (Float × Float)
+  /-- Set for a document that needs a password, or that Emacs decrypted:
+      nothing of it goes to the disk cache, and what must be a file goes to
+      this directory, which ends with the worker. -/
+  confidential : Option FilePath := none
 
 structure Point where
   x : Float
@@ -278,9 +282,12 @@ def Lane.rest (lane : Lane) : IO Unit := do
 /-- Open the document PARAMS name. With SIZES, a directory, its pages' measurements
     are kept there by content address and read back the next time: measuring
     5,019 pages took 225 ms. -/
-def openFile (params : Json) (sizes : Option FilePath := none) : IO (Opened × Json) := do
+def openFile (params : Json) (sizes : Option FilePath := none) (runtime : FilePath := "") :
+    IO (Opened × Json) := do
   let path ← stringField params "path"
   let password := (params.getObjValAs? String "password").toOption.getD ""
+  let confidential := !password.isEmpty || (params.getObjValAs? Bool "confidential").toOption.getD false
+  let sizes := if confidential then none else sizes
   let info ← (FilePath.mk path).metadata
   if info.byteSize > 2147483648 then throw <| IO.userError "Document exceeds the 2 GiB input limit"
   let started ← IO.monoNanosNow
@@ -317,7 +324,8 @@ def openFile (params : Json) (sizes : Option FilePath := none) : IO (Opened × J
   let finished ← IO.monoNanosNow
   let ms (a b : Nat) : Float := (b - a).toFloat / 1e6
   let pages := sizes.map fun (w, h) => Json.mkObj [("width", toJson w), ("height", toJson h)]
-  return ({ doc, hash, sizes }, Json.mkObj [("hash", toJson hash), ("pages", toJson pages),
+  let place := if confidential then some (runtime / "attachments") else none
+  return ({ doc, hash, sizes, confidential := place }, Json.mkObj [("hash", toJson hash), ("pages", toJson pages),
     -- Signed signature fields: every edit rewrites the file and invalidates them.
     ("signed", toJson (← Native.signedCount doc).toNat),
     -- Pages that are a layout (EPUB, FB2): text size and page size change them.
@@ -392,7 +400,7 @@ def render (shared : Shared) (opened : Opened) (cookie : Native.Cookie) (params 
   let key ← Native.sha256 spec.compress.toUTF8
   -- Previews and thumbnails are small and asked for on every visit: they are
   -- kept across sessions under their content address. Sharp strips are not.
-  let persist := (params.getObjValAs? Bool "persist").toOption.getD false
+  let persist := opened.confidential.isNone && (params.getObjValAs? Bool "persist").toOption.getD false
   let path := if persist then shared.persistent / (key.take 2).toString / (key ++ ".ppm")
     else shared.runtime / (key ++ ".ppm")
   if persist then IO.FS.createDirAll (shared.persistent / (key.take 2).toString)
@@ -529,13 +537,16 @@ def documentRequest (opened : Opened) (method : String) (params : Json) : IO Jso
     let bytes ← Native.attachment opened.doc (← natField params "index").toUInt32
     let hash ← Native.sha256 bytes
     let name := safeFileName ((params.getObjValAs? String "filename").toOption.getD "")
-    let dir := (← xdgDirectory "XDG_CACHE_HOME" ".cache") / "vellumory" / "attachments" / hash
+    let dir ← match opened.confidential with
+      | some place => pure (place / hash)
+      | none => pure ((← xdgDirectory "XDG_CACHE_HOME" ".cache") / "vellumory" / "attachments" / hash)
     let path := dir / name
     if ← path.pathExists then cacheUsed path
     else
       privateDirectory dir
       atomicWrite path bytes
-      try trimCache (dir.parent.getD dir) path catch _ => pure ()
+      if opened.confidential.isNone then
+        try trimCache (dir.parent.getD dir) path catch _ => pure ()
     return Json.mkObj [("path", toJson path.toString), ("hash", toJson hash), ("bytes", toJson bytes.size)]
   | "links" =>
     let page ← natField params "page"
@@ -610,7 +621,7 @@ def serve : IO UInt32 := do
             ("verapdf", toJson (← Shell.locate Tools.verapdf)),
             ("ocrmypdf", toJson (← Shell.locate Tools.ocrmypdf))])])]
       | "open" =>
-        let (next, info) ← openFile params (sizes := some (shared.persistent / "sizes"))
+        let (next, info) ← openFile params (sizes := some (shared.persistent / "sizes")) (runtime := shared.runtime)
         opened := opened.insert (← optionalNat params "doc" 0) next
         shared.send <| Json.mkObj [("id", id), ("result", info)]
       | "close" =>
