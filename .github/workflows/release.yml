@@ -2,24 +2,33 @@ name: Release
 
 # The prebuilt archives: the worker the Nix build made and tested, its
 # libraries beside it, the Emacs Lisp and the manual (scripts/Build.lean
-# bundle), for x86_64 and aarch64 Linux and Apple silicon. Built by hand (the archives are
-# kept as the run's artifacts) or when a version tag is pushed, which also
-# attaches them to the tag's GitHub release.
+# bundle), for x86_64 and aarch64 Linux and Apple silicon. Started by hand.
+# Without a tag the archives are kept as the run's artifacts. With one, the
+# run is a release: when every archive is built and tested, and only then,
+# the tag is made on the commit that was built and the archives are attached
+# to its GitHub release. So no tag exists whose release lacks an archive; a
+# tag is never pushed by hand.
 on:
   workflow_dispatch:
     inputs:
       systems:
-        description: Systems to build, separated by spaces
+        description: Systems to build, separated by spaces (a release builds all)
         default: x86_64-linux aarch64-linux aarch64-darwin
-  push:
-    tags: ['v*']
+      tag:
+        description: Release as this tag (v and the version in lakefile.lean); empty builds only
+        default: ''
+      notes:
+        description: The release's notes (Markdown), for a release
+        default: ''
 
 permissions:
   contents: read
 
 jobs:
-  # Which archives this run builds: all of them for a tag, those asked for by
-  # hand (one system can be tried without paying for a macOS runner).
+  # Which archives this run builds: all of them for a release, else those
+  # asked for. A release is refused here, before anything is built, when it
+  # is not of main, when its tag exists, or when the tag is not the version
+  # the worker, the Lisp and the flake carry.
   plan:
     name: Systems
     runs-on: ubuntu-latest
@@ -27,9 +36,26 @@ jobs:
     outputs:
       matrix: ${{ steps.pick.outputs.matrix }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: A release is of main, new, and of the version in the sources
+        if: ${{ inputs.tag != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          fail() { echo "::error::$1"; exit 1; }
+          [ "$GITHUB_REF" = refs/heads/main ] || fail "A release is built from main, not from $GITHUB_REF"
+          version="$(sed -n 's/^  version := v!"\(.*\)"$/\1/p' lakefile.lean)"
+          [ "$TAG" = "v$version" ] || fail "The tag $TAG is not v$version, the version in lakefile.lean"
+          grep -q "^(defconst vellumory-version \"$version\"" lisp/vellumory-download.el || fail "lisp/vellumory-download.el is not at $version"
+          grep -q "^;; Version: $version\$" lisp/vellumory.el || fail "lisp/vellumory.el is not at $version"
+          grep -q "version = \"$version\";" flake.nix || fail "flake.nix is not at $version"
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" > /dev/null 2>&1; then fail "The tag $TAG exists"; fi
       - id: pick
         env:
-          SYSTEMS: ${{ inputs.systems }}
+          SYSTEMS: ${{ inputs.tag != '' && 'x86_64-linux aarch64-linux aarch64-darwin' || inputs.systems }}
         run: |
           all='[{"system":"x86_64-linux","runner":"ubuntu-latest"},{"system":"aarch64-linux","runner":"ubuntu-24.04-arm"},{"system":"aarch64-darwin","runner":"macos-26"}]'
           wanted="${SYSTEMS:-x86_64-linux aarch64-linux aarch64-darwin}"
@@ -39,7 +65,8 @@ jobs:
     name: Archive (${{ matrix.system }})
     needs: plan
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 120
+    # Lean itself is built on Apple silicon when the cache does not have it.
+    timeout-minutes: 240
     strategy:
       fail-fast: false
       matrix:
@@ -52,13 +79,12 @@ jobs:
       # and from source.  Beside cache.nixos.org that is the project's Cachix
       # cache, which holds what the other lacks (Lean for Apple silicon, an
       # hour and more to build) and is written only with the repository's
-      # secret: by this workflow for a tag or on main, and by CI's macOS job
-      # on main.
+      # secret: by this workflow on main, and by CI's macOS job on main.
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31.11.5
       - uses: cachix/cachix-action@982fc1dcbd6f7b2fc2fffb14df5755bd482f4a1d # v18.0.0
         with:
           name: vellumory
-          authToken: ${{ (startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main') && secrets.CACHIX_AUTH_TOKEN || '' }}
+          authToken: ${{ github.ref == 'refs/heads/main' && secrets.CACHIX_AUTH_TOKEN || '' }}
       - name: Build the package and run its tests
         run: nix build .#vellumory --print-build-logs
       - name: Bundle the worker, its libraries and the Lisp
@@ -87,34 +113,32 @@ jobs:
           if-no-files-found: error
 
   publish:
-    name: Attach to the release
-    # Whatever archives were built: one whose runner never came (macOS
-    # arm64 runners are scarce) follows when its job is run again, which
-    # runs this one again too.
-    if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/v') }}
+    name: Tag and release
+    # Only when every archive was built and tested: a job that failed, or
+    # whose runner never came, is run again first, which runs this one too.
+    if: ${{ inputs.tag != '' }}
     needs: archive
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: write
     steps:
-      # The tag's message becomes the release's notes, read from the checkout.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: dist
           merge-multiple: true
-      - name: Attach the archives to the tag's release
+      # A draft first, published when it holds everything: the tag is made by
+      # publishing, on the commit this run built, so neither the tag nor the
+      # release is seen before the archives are there.
+      - name: Make the release with its archives, then the tag
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
-        # gh refuses --notes-from-tag with --repo: the notes are read from the tag here.
+          TAG: ${{ inputs.tag }}
+          NOTES: ${{ inputs.notes }}
         run: |
-          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
-            git for-each-ref "refs/tags/$TAG" --format='%(contents:body)' > notes.md
-            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag \
-              --title "Vellumory ${TAG#v}" --notes-file notes.md
-          fi
-          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber dist/*.tar.xz dist/*.tar.xz.sha256
+          set -- dist/*.tar.xz
+          test "$#" -eq 3
+          printf '%s\n' "$NOTES" > notes.md
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" \
+            --title "Vellumory ${TAG#v}" --notes-file notes.md dist/*.tar.xz dist/*.tar.xz.sha256
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest
