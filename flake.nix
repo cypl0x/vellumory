@@ -3,7 +3,9 @@
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
     # Lean alone comes from here: the locked nixos-unstable carries Lean 4.30,
-    # this revision of nixpkgs has Lean 4.37.1 prebuilt in cache.nixos.org.
+    # this revision of nixpkgs has Lean 4.37.1 prebuilt in cache.nixos.org for
+    # Linux.  For aarch64-darwin it is not there (checked 2026-12-24): CI
+    # builds it once and keeps it in vellumory.cachix.org.
     # Drop the input once the channel above has caught up.
     nixpkgs-lean.url = "github:NixOS/nixpkgs/623fa923d2dd99177c30c5e256ca54cceb82f32e";
     lean-cli = {

@@ -48,9 +48,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # No Actions cache: what is published is built from the binary caches Nix
-      # signs and from source, nothing another workflow could have stored.
+      # No Actions cache: what is published is built from signed binary caches
+      # and from source.  Beside cache.nixos.org that is the project's Cachix
+      # cache, which holds what the other lacks (Lean for Apple silicon, an
+      # hour and more to build) and is written only with the repository's
+      # secret, by this workflow and by CI.
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31.11.5
+      - uses: cachix/cachix-action@982fc1dcbd6f7b2fc2fffb14df5755bd482f4a1d # v18.0.0
+        with:
+          name: vellumory
+          authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
       - name: Build the package and run its tests
         run: nix build .#vellumory --print-build-logs
       - name: Bundle the worker, its libraries and the Lisp
