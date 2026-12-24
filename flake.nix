@@ -46,17 +46,14 @@
         "aarch64-linux"
         "aarch64-darwin"
       ];
-      each =
-        f:
-        nixpkgs.lib.genAttrs systems (
-          system:
-          f (
-            import nixpkgs {
-              inherit system;
-              overlays = [ (_: _: { inherit (nixpkgs-lean.legacyPackages.${system}) lean4; }) ];
-            }
-          )
-        );
+      # nixpkgs with Lean from nixpkgs-lean: every package and shell uses it.
+      pkgsFor =
+        system:
+        import nixpkgs {
+          inherit system;
+          overlays = [ (_: _: { inherit (nixpkgs-lean.legacyPackages.${system}) lean4; }) ];
+        };
+      each = f: nixpkgs.lib.genAttrs systems (system: f (pkgsFor system));
       # The Emacs Lisp package, byte-compiled by Emacs' own package builder.
       # What building the worker and running its tests need, for both shells.
       buildEnvFor = pkgs: {
@@ -388,7 +385,7 @@
       packages = nixpkgs.lib.genAttrs systems (
         system:
         let
-          pkgs = import nixpkgs { inherit system; };
+          pkgs = pkgsFor system;
         in
         {
           default = packageFor pkgs;

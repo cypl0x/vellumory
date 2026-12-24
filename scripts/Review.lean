@@ -1226,7 +1226,11 @@ def screenBench (p : Parsed) : IO UInt32 := do
       let measure := match job with
         | .inl (program, setup) => screenViewer root program display viewer file setup input server ticks rest
         | .inr d => desktopViewer root display file d server ticks rest
-      let measured ← try measure catch e => do IO.println s!"{viewer}: {e}"; continue
+      -- Lean 4.37 no longer takes `continue` inside the handler of a `try`.
+      let attempt ← measure.toBaseIO
+      let measured ← match attempt with
+        | .ok run => pure run
+        | .error e => do IO.println s!"{viewer}: {e}"; continue
       all := all.push (viewer, figures measured)
       let results := measured.results
       let pick (kind : String) := results.filter (·.1.startsWith kind) |>.filterMap (·.2)
