@@ -21,6 +21,8 @@ where the prebuilt archives are.
   record undo; the contents of a document with 5,031 entries had left 60,396
   records.  The blank pages of a long document share their display
   properties, which makes every garbage collection a little shorter.
+- Installing with package-vc in Emacs 30 and earlier no longer compiles the
+  Doom module and the tests, which printed an error.
 
 - Encrypted documents can be edited.  Every edit of a PDF that is encrypted
   without a password to open, as many published standards are, failed with
