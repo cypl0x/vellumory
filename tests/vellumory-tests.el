@@ -813,6 +813,12 @@
           (with-current-buffer buffer
             (vellumory-undo)
             (should (vellumory-test--wait (lambda () (equal (vellumory-test--file-bytes file) original)))))
+          ;; Interleaved with itself: twice the pages; undo brings back three.
+          (with-current-buffer buffer
+            (vellumory-interleave-documents (list source))
+            (should (vellumory-test--wait (lambda () (= (length vellumory--pages) 6))))
+            (vellumory-undo)
+            (should (vellumory-test--wait (lambda () (= (length vellumory--pages) 3)))))
           ;; Every name the Lisp offers is one the worker knows.
           (dolist (entry vellumory-transformations)
             (let ((copy (expand-file-name (concat (cdr entry) ".pdf") directory)))

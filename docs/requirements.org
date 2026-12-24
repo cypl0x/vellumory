@@ -386,6 +386,8 @@ flatten annotations and rotation, generate appearances, coalesce contents,
 externalize inline images, remove restrictions, information dictionary, XMP,
 form and structure tree, optimize images (lossy).  Found by comparing
 =qpdf --help=all= (12.3.2) with the options the worker passes (2026-12-24)
+** DONE Interleave documents (=e I=, qpdf's collate): pages in turn, the other
+document's from its last page with a prefix argument (two-pass duplex scans)
 ** DONE Encryption UI: AES-256 with print/modify/extract permissions, password
 prompt on open (again when wrong), decryption; passwords via stdin and private
 files, never argv or the history (Lean and ERT); fixed decryption of

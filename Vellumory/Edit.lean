@@ -70,6 +70,10 @@ inductive Operation where
   | fillForm (values : Array (String × String))
   /-- One of qpdf's transformations of the whole document, by name (`transforms`). -/
   | transform (kind : String)
+  /-- Pages taken in turn from this document and from FILES, GROUP at a time
+      (qpdf's --collate); REVERSE takes the files' pages from the last one,
+      as for the back sides of a stack scanned without turning it over. -/
+  | interleave (files : Array String) (group : Nat) (reverse : Bool)
   deriving Inhabited
 
 /-- qpdf's whole-document transformations: name, what the history says, qpdf's
@@ -124,6 +128,8 @@ def Operation.label : Operation → String
   | .annotationMove page .. => s!"move annotation on page {page}"
   | .fillForm values => s!"fill form ({", ".intercalate (values.map (·.1)).toList})"
   | .transform kind => ((transformOf kind).map (·.1)).getD kind
+  | .interleave files group reverse =>
+    s!"interleave with {", ".intercalate (files.toList.map fun f => (FilePath.mk f).fileName.getD f)}{if group > 1 then s!", {group} pages at a time" else ""}{if reverse then ", their pages from the last" else ""}"
 
 def Operation.toJson : Operation → Json
   | .select pages => .mkObj [("op", .str "select"), ("pages", Vellumory.toJson pages)]
@@ -164,6 +170,8 @@ def Operation.toJson : Operation → Json
       ("time", .num time)]
   | .fillForm values => .mkObj [("op", .str "fill-form"), ("values", .obj (values.map fun (k, v) => (k, .str v)))]
   | .transform kind => .mkObj [("op", .str "transform"), ("kind", .str kind)]
+  | .interleave files group reverse => .mkObj [("op", .str "interleave"), ("files", Vellumory.toJson files),
+      ("group", Vellumory.toJson group), ("reverse", .bool reverse)]
 
 def Operation.fromJson (j : Json) : Except String Operation := do
   match ← j.getObjValAs? String "op" with
@@ -179,6 +187,9 @@ def Operation.fromJson (j : Json) : Except String Operation := do
   | "labels" => return .setLabels (← j.getObjValAs? (Array String) "specs")
   | "remove-labels" => return .removeLabels
   | "transform" => return .transform (← j.getObjValAs? String "kind")
+  | "interleave" => return .interleave (← j.getObjValAs? (Array String) "files")
+                      ((j.getObjValAs? Nat "group").toOption.getD 1)
+                      ((j.getObjValAs? Bool "reverse").toOption.getD false)
   | "attach" => return .attach (← j.getObjValAs? String "file") (← j.getObjValAs? String "key")
                   ((j.getObjValAs? String "description").toOption.getD "")
                   ((j.getObjValAs? String "relationship").toOption.getD "")
@@ -238,6 +249,9 @@ def Operation.validate (count : Nat) : Operation → Except String Unit
     unless degrees % 90 == 0 && degrees != 0 do throw "rotation must be a nonzero multiple of 90°"
   | .append files => if files.isEmpty then throw "no documents to append" else pure ()
   | .setLabels specs => if specs.isEmpty then throw "no page-label specification" else pure ()
+  | .interleave files group _ => do
+    if files.isEmpty then throw "no documents to interleave with"
+    if group == 0 then throw "pages are taken at least one at a time"
   | .transform kind =>
     if (transformOf kind).isNone then
       throw s!"unknown transformation {kind}; known: {", ".intercalate (transforms.map (·.1)).toList}"
@@ -329,6 +343,10 @@ def Operation.qpdfArgs (op : Operation) (input output : String) (pdfa : Option N
   | .decrypt _ => #[input, output, s!"--password-file={output}.password", "--decrypt"] ++ deterministic
   | .setLabels specs => #[input, output, "--set-page-labels"] ++ specs ++ #["--"] ++ deterministic
   | .removeLabels => #[input, output, "--remove-page-labels"] ++ deterministic
+  | .interleave files group reverse =>
+    #[input, s!"--collate={group}", "--pages", "--file=."] ++
+      files.flatMap (fun f => #["--file=" ++ f] ++ (if reverse then #["--range=z-1"] else #[])) ++
+      #["--", output] ++ deterministic
   | .transform kind => #[input, output] ++ ((transformOf kind).map (·.2)).getD #[] ++ deterministic
   -- The update (written by Metadata.dissociate) comes first: qpdf applies it on reading.
   -- PDF/UA-2 requires a description of every embedded file (ISO 14289-2 8.14.1).

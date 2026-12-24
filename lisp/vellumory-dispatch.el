@@ -50,6 +50,7 @@
     ("m" "Move a page" vellumory-move-page)
     ("k" "Keep or reorder pages" vellumory-keep-pages)
     ("a" "Append documents" vellumory-append-documents)
+    ("I" "Interleave with a document" vellumory-interleave-documents)
     ("l" "Page labels" vellumory-set-page-labels)]
    ["Document"
     ("i" "Metadata" vellumory-edit-metadata)

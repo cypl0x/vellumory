@@ -1959,6 +1959,7 @@ That is a virtual document's composition (see `vellumory-virtual-mode').")
     (dolist (binding '(("r" . vellumory-rotate-pages) ("R" . vellumory-rotate-pages-counterclockwise)
                        ("d" . vellumory-delete-pages) ("m" . vellumory-move-page)
                        ("k" . vellumory-keep-pages) ("a" . vellumory-append-documents)
+                       ("I" . vellumory-interleave-documents)
                        ("c" . vellumory-compress) ("L" . vellumory-linearize) ("T" . vellumory-transform)
                        ("l" . vellumory-set-page-labels) ("A" . vellumory-attach-file)
                        ("D" . vellumory-remove-attachment) ("x" . vellumory-extract-pages)
@@ -2085,6 +2086,7 @@ Mouse events inside an area arrive prefixed with its id.")
      ["Rotate counterclockwise" vellumory-rotate-pages-counterclockwise]
      ["Delete pages…" vellumory-delete-pages] ["Move page…" vellumory-move-page]
      ["Keep or reorder pages…" vellumory-keep-pages] ["Append documents…" vellumory-append-documents]
+     ["Interleave with a document…" vellumory-interleave-documents]
      ["Compress losslessly" vellumory-compress] ["Linearize" vellumory-linearize]
      ["Transform (flatten, remove…)…" vellumory-transform]
      ["Set page labels…" vellumory-set-page-labels] ["Attach file…" vellumory-attach-file]

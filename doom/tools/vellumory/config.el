@@ -68,6 +68,7 @@
          :desc "Move page"               "m" #'vellumory-move-page
          :desc "Keep or reorder pages"   "k" #'vellumory-keep-pages
          :desc "Append documents"        "a" #'vellumory-append-documents
+         :desc "Interleave with a document" "I" #'vellumory-interleave-documents
          :desc "Compress losslessly"     "c" #'vellumory-compress
          :desc "Transform (flatten, remove…)" "T" #'vellumory-transform
          :desc "Page labels"             "l" #'vellumory-set-page-labels

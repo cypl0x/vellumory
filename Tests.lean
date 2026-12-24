@@ -844,11 +844,28 @@ def testTransforms : IO Unit := do
       let _ ← Edit.apply store copy (.transform kind)
       let pages := (← Native.pageSizes (← Native.openDocument (← IO.FS.readBinFile copy) "")).size
       ensure (pages == 3) s!"{kind}: {pages} pages"
+    -- Interleaving: pages in turn from the document and from another, whose
+    -- first page is turned on its side (the fixture's second page is landscape
+    -- already), so the order shows in the shapes: PLP with LLP.
+    let other := dir / "other.pdf"
+    IO.FS.writeBinFile other Fixtures.reader.toUTF8
+    let _ ← Edit.apply store other (.rotate #[1] 90)
+    let shapes := fun (path : System.FilePath) => do
+      let sizes ← Native.pageSizes (← Native.openDocument (← IO.FS.readBinFile path) "")
+      return String.ofList (sizes.toList.map fun (w, h) => if w > h then 'L' else 'P')
+    for (reverse, group, expected) in [(false, 1, "PLLLPP"), (true, 1, "PPLLPL"), (true, 2, "PLPLPL")] do
+      let front := dir / s!"front-{reverse}-{group}.pdf"
+      IO.FS.writeBinFile front Fixtures.reader.toUTF8
+      let result ← Edit.apply store front (.interleave #[other.toString] group reverse)
+      ensure ((← shapes front) == expected)
+        s!"interleaved (reverse {reverse}, {group} at a time): {← shapes front}, expected {expected}; {result.compress}"
+    let refused ← (Edit.apply store doc (.interleave #[] 1 false)).toBaseIO
+    ensure (match refused with | .error _ => true | .ok _ => false) "interleaving with nothing is refused"
     let before ← IO.FS.readBinFile doc
     let refused ← (Edit.apply store doc (.transform "bogus")).toBaseIO
     ensure (match refused with | .error _ => true | .ok _ => false) "an unknown transformation is refused"
     ensure ((← IO.FS.readBinFile doc) == before) "and leaves the file"
-  IO.println "PASS qpdf's transformations: flatten, remove, undo; unknown ones refused"
+  IO.println "PASS qpdf's transformations and interleaving: flatten, remove, collate, undo; unknown ones refused"
 
 def testForms : IO Unit := do
   let some fixture ← IO.getEnv "VELLUMORY_FORM_FIXTURE"

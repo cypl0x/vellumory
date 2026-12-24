@@ -2220,6 +2220,12 @@ All edit keys start with ~e~, and ~e~ in the command menu shows them grouped.
   3 first.
 - Key: e a (vellumory-append-documents) :: Append the pages of another
   document.
+- Key: e I (vellumory-interleave-documents) :: Interleave this document's
+  pages with those of another: a page of this one, a page of the other, and so on.
+  This joins the front and back sides of a stack scanned in two passes.
+  With a prefix argument (~C-u e I~) the other document's pages are taken
+  from its last one, for back sides scanned without turning the stack
+  over.  Pages left over when one document is shorter follow at the end.
 - Key: e l (vellumory-set-page-labels) :: Set page labels, in qpdf's notation
   =FIRST-PAGE:STYLE[/START[/PREFIX]]=, one per range.  The styles are ~D~
   (decimal), ~R~ and ~r~ (upper and lower case roman), ~A~ and ~a~ (letters).
@@ -2925,6 +2931,7 @@ numbered from 1.
 | =select=            | =pages=: the pages to keep, in order (reorders, deletes, duplicates)             |
 | =rotate=            | =pages=, =degrees= (a multiple of 90; positive is clockwise)                     |
 | =append=            | =files=: documents whose pages are appended                                      |
+| =interleave=        | =files=; optional =group= (pages at a time, 1) and =reverse= (the files' pages from the last) |
 | =compress=          | none                                                                             |
 | =linearize=         | none                                                                             |
 | =labels=            | =specs=: qpdf page-label specifications, such as =["1:r", "5:D"]=                |

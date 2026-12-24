@@ -419,6 +419,20 @@ The deleted pages remain in the history and come back with undo."
   (vellumory--edit `((op . "append") (files . ,(vconcat (mapcar #'expand-file-name files))))))
 
 ;;;###autoload
+(defun vellumory-interleave-documents (files &optional reverse group)
+  "Interleave this document's pages with those of FILES.
+A page of this document, then one of each file, and so on: the way to
+join the front and back sides of a stack scanned in two passes.  With
+REVERSE (a prefix argument), take the files' pages from the last one,
+for back sides scanned without turning the stack over.  GROUP, one by
+default, is how many pages to take at a time.  Pages left over when a
+document is shorter follow at the end."
+  (interactive (list (list (read-file-name "Interleave with document: " nil nil t))
+                     current-prefix-arg))
+  (vellumory--edit `((op . "interleave") (files . ,(vconcat (mapcar #'expand-file-name files)))
+                     (group . ,(or group 1)) (reverse . ,(if reverse t :false)))))
+
+;;;###autoload
 (defun vellumory-compress ()
   "Compress losslessly: object streams and maximum Flate recompression."
   (interactive) (vellumory--edit '((op . "compress"))))

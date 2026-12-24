@@ -3478,6 +3478,15 @@ Keep only the pages you list@comma{} in that
 @findex vellumory-append-documents
 Append the pages of another
   document.
+@item @kbd{e I} (@code{vellumory-interleave-documents})
+@kindex e I
+@findex vellumory-interleave-documents
+Interleave this document's
+  pages with those of another: a page of this one@comma{} a page of the other@comma{} and so on.
+  This joins the front and back sides of a stack scanned in two passes.
+  With a prefix argument (@code{C-u e I}) the other document's pages are taken
+  from its last one@comma{} for back sides scanned without turning the stack
+  over.  Pages left over when one document is shorter follow at the end.
 @item @kbd{e l} (@code{vellumory-set-page-labels})
 @kindex e l
 @findex vellumory-set-page-labels
@@ -4488,6 +4497,8 @@ numbered from 1.
 @tab @samp{pages}@comma{} @samp{degrees} (a multiple of 90; positive is clockwise)
 @item @samp{append}
 @tab @samp{files}: documents whose pages are appended
+@item @samp{interleave}
+@tab @samp{files}; optional @samp{group} (pages at a time@comma{} 1) and @samp{reverse} (the files' pages from the last)
 @item @samp{compress}
 @tab none
 @item @samp{linearize}

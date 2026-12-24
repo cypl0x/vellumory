@@ -375,7 +375,7 @@ pages on, previewed over the page./
 :END:
 All edits are under =e=: rotate (=e r=, =e R=), delete (=e d=), move
 (=e m=), keep or reorder pages (=e k=, e.g. =3,1-2=), append documents
-(=e a=), page labels (=e l=), metadata (=e i=), attachments (=e A=, =e D=),
+(=e a=) or interleave them (=e I=, for two-pass duplex scans), page labels (=e l=), metadata (=e i=), attachments (=e A=, =e D=),
 stamps and watermarks (=e w=), OCR with ocrmypdf (=e o=), lossless
 compression (=e c=), linearization (=e L=), AES-256 encryption (=e E=) and
 its removal (=e P=), and qpdf's transformations of a whole document
@@ -1551,7 +1551,7 @@ vellumory synctex FILE.pdf SOURCE LINE      # forward search
 vellumory synctexback FILE.pdf PAGE X Y     # backward search
 #+end_example
 
-Edit operations: =select=, =rotate=, =append=, =compress=, =linearize=,
+Edit operations: =select=, =rotate=, =append=, =interleave=, =compress=, =linearize=,
 =labels=, =remove-labels=, =transform=, =attach=, =detach=, =metadata=, =ocr=, =stamp=,
 =encrypt=, =decrypt=, =fill-form=, =annotate=, =annotation-edit=,
 =annotation-style=, =annotation-move=, =annotation-delete= and =syntax=.
