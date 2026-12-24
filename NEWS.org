@@ -14,6 +14,13 @@ where the prebuilt archives are.
   compliant if it meets all of them.
 - "auto" validation says so when a document claims no standard: veraPDF then
   checks it against PDF/A-1b.
+- A document's buffer could hold as much memory as the file for as long as it
+  was open: when its bytes had been read into the buffer (the mode turned on
+  again, a remote file) their room stayed.  It is given back now.
+- The contents, page previews, reports and other read-only views no longer
+  record undo; the contents of a document with 5,031 entries had left 60,396
+  records.  The blank pages of a long document share their display
+  properties, which makes every garbage collection a little shorter.
 
 - Encrypted documents can be edited.  Every edit of a PDF that is encrypted
   without a password to open, as many published standards are, failed with

@@ -2009,6 +2009,16 @@ its position names: the layout counts positions, inserting the text once."
                  (cl-loop for tile across (vellumory--row-tiles row)
                           do (should (eq (get-text-property (vellumory--tile-position tile) 'vellumory-tile) tile))))
         (should (= (count-lines (point-min) (point-max)) (length vellumory--rows)))
+        ;; Blanks share their display specs, or every garbage collection walks
+        ;; one for each; but never neighbours, which Emacs would draw as one.
+        ;; A released tile takes a shared one again.
+        (let ((specs (make-hash-table :test #'eq)))
+          (cl-loop for tile across (vellumory--row-tiles (aref vellumory--rows 0)) do (vellumory--release-tile tile))
+          (cl-loop for position from (point-min) below (point-max)
+                   for before = nil then spec
+                   for spec = (get-text-property position 'display)
+                   when spec do (should-not (eq spec before)) (puthash spec t specs))
+          (should (< (hash-table-count specs) 24)))
         ;; Zoomed past the window, rows hold several tiles side by side.
         (when (> zoom 1) (should (cl-some (lambda (row) (> (length (vellumory--row-tiles row)) 2)) vellumory--rows)))))))
 

@@ -604,9 +604,20 @@ WIDTH defaults to the layout width."
   (if (vellumory--row-gap row) (or vellumory--gap vellumory-page-gap)
     (- (vellumory--row-bottom row) (vellumory--row-top row))))
 
-(defun vellumory--placeholder (width height)
-  "Return a display spec for blank space WIDTH by HEIGHT pixels."
-  `(space :width (,width) :height (,height) :ascent 100))
+(defvar-local vellumory--placeholders nil
+  "The display specs of blank space in this layout, by size, or nil.
+A 9,000-page document has 27,000 blanks of three sizes; a list for each
+would be walked in every garbage collection of the whole Emacs.")
+
+(defun vellumory--placeholder (width height &optional left)
+  "Return a display spec for blank space WIDTH by HEIGHT pixels.
+Blanks of one size share it, but for neighbours: Emacs draws consecutive
+characters with the same (`eq') spec as one.  So the tiles of a page
+alternate between two; LEFT, a tile's edge in its page, says which."
+  (let ((key (+ (* 2 (+ (* width 1048576) height)) (if left (mod (/ left width) 2) 0)))
+        (table (or vellumory--placeholders (setq vellumory--placeholders (make-hash-table)))))
+    (or (gethash key table)
+        (puthash key `(space :width (,width) :height (,height) :ascent 100) table))))
 
 (defun vellumory--tile-width (tile)
   "Return the width of TILE in layout pixels."
@@ -681,6 +692,7 @@ with a gap row between spreads."
   ;; The old tiles vanish with the erased text; never touch their positions again.
   (setq vellumory--visible nil vellumory--visible-and-near nil vellumory--live-images 0
         vellumory--geometry nil
+        vellumory--placeholders nil
         ;; One page at a time: no window reaches from a page to the next.
         ;; Twice that, so an offset in a gap is nearer to the page it is
         ;; meant for (`vellumory--page-bounds').
@@ -743,7 +755,7 @@ with a gap row between spreads."
                                     (tile (vellumory--tile-create :row row :page page :left left :right right
                                                                   :position position)))
                                (push (propertize " " 'display (vellumory--placeholder (- right left)
-                                                                                      (- bottom top))
+                                                                                      (- bottom top) left)
                                                  'face paper 'vellumory-tile tile)
                                      text)
                                (cl-incf position)
@@ -847,7 +859,8 @@ See `vellumory-deep-rest-delay'."
   (setf (vellumory--tile-image tile) nil (vellumory--tile-quality tile) 0
         (vellumory--tile-signature tile) nil)
   (vellumory--put-display tile (vellumory--placeholder (vellumory--tile-width tile)
-                                                      (vellumory--tile-height tile))))
+                                                      (vellumory--tile-height tile)
+                                                      (vellumory--tile-left tile))))
 
 (defun vellumory--put-display (tile display)
   "Set the `display' property of the character of TILE to DISPLAY."
@@ -2375,9 +2388,10 @@ A buffer that held a document's bytes keeps their room as its gap after
 `erase-buffer', as large as the file, for as long as it lives: Emacs
 does not shrink it (measured in Emacs 32: 73 MB for a 73 MB PDF, also
 after a garbage collection).  The bytes get there when the file was
-visited with them (`vellumory-visit-without-reading' off, a remote
-file, `find-file-literally') or when the mode is turned on again in its
-buffer, which first puts them back (`vellumory--restore-source').
+visited with them (option `vellumory-visit-without-reading' off, a
+remote file, the command `find-file-literally') or when the mode is
+turned on again in its buffer, which first puts them back (see
+`vellumory--restore-source').
 
 The empty text is exchanged for that of a new buffer, and the new
 buffer, now holding the room, is killed.  Call this in an empty buffer."
