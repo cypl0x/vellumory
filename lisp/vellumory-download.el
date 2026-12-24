@@ -81,6 +81,8 @@ Only HTTPS is accepted."
     (let ((program (expand-file-name (concat name "/bin/vellumory") (vellumory--worker-root))))
       (and (file-executable-p program) program))))
 
+(define-error 'vellumory-no-archive "The release has no such file")
+
 (defun vellumory--fetch (url)
   "The body of URL as a unibyte string; an error unless the server sends it."
   (unless (string-prefix-p "https://" url) (error "Refusing a download not over HTTPS: %s" url))
@@ -89,6 +91,7 @@ Only HTTPS is accepted."
     (unwind-protect
         (with-current-buffer buffer
           (set-buffer-multibyte nil)
+          (when (eql url-http-response-status 404) (signal 'vellumory-no-archive (list url)))
           (unless (eql url-http-response-status 200)
             (error "%s answered %s" url url-http-response-status))
           (goto-char (point-min))
@@ -135,7 +138,13 @@ finds it from then on.  Return the worker's path."
                               system-configuration))))
     (let* ((base (format "%s/v%s/%s.tar.xz" (string-remove-suffix "/" vellumory-release-url)
                          vellumory-version name))
-           (archive (progn (message "Downloading %s…" base) (vellumory--fetch base)))
+           ;; A release's archives are built one by one, and a system's can
+           ;; come later than the release (or, for an old release, never).
+           (archive (condition-case nil
+                        (progn (message "Downloading %s…" base) (vellumory--fetch base))
+                      (vellumory-no-archive
+                       (user-error "Release %s has no prebuilt worker for %s (yet): try again later, or build it as the README says"
+                                   vellumory-version (vellumory--archive-system)))))
            (sum (vellumory--fetch (concat base ".sha256")))
            (program (vellumory--install-archive archive sum name)))
       (setq vellumory-program program)

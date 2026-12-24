@@ -3319,6 +3319,12 @@ only, and a batch Emacs never downloads one."
           (system-configuration configuration))
       (should-not (vellumory--archive-system))))
   (should-error (vellumory--fetch "http://example.org/vellumory.tar.xz"))
+  ;; A release without this system's archive is said as that, not as a 404.
+  (let ((system-type 'gnu/linux) (system-configuration "x86_64-pc-linux-gnu"))
+    (cl-letf (((symbol-function 'vellumory--fetch)
+               (lambda (url) (signal 'vellumory-no-archive (list url)))))
+      (should (string-match-p "has no prebuilt worker for x86_64-linux"
+                              (cadr (should-error (vellumory-download-worker) :type 'user-error))))))
   (let ((vellumory-worker-auto-download t)
         (system-type 'gnu/linux) (system-configuration "x86_64-pc-linux-gnu"))
     (cl-letf (((symbol-function 'vellumory-download-worker) (lambda () (error "Downloaded in batch"))))
