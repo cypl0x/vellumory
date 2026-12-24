@@ -2801,11 +2801,16 @@ lean_obj_res vellumory_native_annot_change(b_lean_obj_arg input, b_lean_obj_arg 
     return message[0] ? failure(message) : lean_io_result_mk_ok(lean_box(0));
 }
 
-/* Add D to every x, y pair of ARRAY, or of each array in it (an InkList). */
-static void shift_pairs(fz_context *ctx, pdf_obj *array, fz_point d) {
+/* Add D to every x, y pair of ARRAY, or of each array in it (an InkList).
+   DEPTH levels at most: an InkList has two, and an array of a damaged file
+   can hold a reference to itself. */
+static void shift_pairs_within(fz_context *ctx, pdf_obj *array, fz_point d, int depth);
+static void shift_pairs(fz_context *ctx, pdf_obj *array, fz_point d) { shift_pairs_within(ctx, array, d, 4); }
+static void shift_pairs_within(fz_context *ctx, pdf_obj *array, fz_point d, int depth) {
     int n = pdf_array_len(ctx, array);
-    for (int i = 0; i < n; ++i)
-        if (pdf_is_array(ctx, pdf_array_get(ctx, array, i))) shift_pairs(ctx, pdf_array_get(ctx, array, i), d);
+    for (int i = 0; i < n && depth > 1; ++i)
+        if (pdf_is_array(ctx, pdf_array_get(ctx, array, i)))
+            shift_pairs_within(ctx, pdf_array_get(ctx, array, i), d, depth - 1);
     for (int i = 0; i + 1 < n; i += 2) {
         if (!pdf_is_number(ctx, pdf_array_get(ctx, array, i))) continue;
         pdf_array_put_real(ctx, array, i, pdf_array_get_real(ctx, array, i) + d.x);
@@ -3479,12 +3484,17 @@ static pdf_obj *goto_destination(fz_context *ctx, pdf_obj *item) {
     return NULL;
 }
 
-static void broken_outline(fz_context *ctx, pdf_document *doc, pdf_obj *item, int pages, jb *b, int *budget) {
+/* BUDGET bounds the entries looked at (an outline can loop), DEPTH the levels:
+   a file can nest an entry under each entry, and each level is a C frame, on
+   a thread whose stack may be small. */
+static void broken_outline(fz_context *ctx, pdf_document *doc, pdf_obj *item, int pages, jb *b, int *budget,
+                           int depth) {
     for (; item && (*budget)-- > 0; item = pdf_dict_get(ctx, item, PDF_NAME(Next))) {
         pdf_obj *dest = goto_destination(ctx, item);
         if (dest && !destination_ok(ctx, doc, dest, pages))
             jb_str(ctx, b, pdf_dict_get_text_string(ctx, item, PDF_NAME(Title)));
-        broken_outline(ctx, doc, pdf_dict_get(ctx, item, PDF_NAME(First)), pages, b, budget);
+        if (depth > 1)
+            broken_outline(ctx, doc, pdf_dict_get(ctx, item, PDF_NAME(First)), pages, b, budget, depth - 1);
     }
 }
 
@@ -3523,7 +3533,7 @@ lean_obj_res vellumory_native_broken_destinations(b_lean_obj_arg handle, lean_ob
         if (pdf) {
             int budget = 100000;
             pdf_obj *outlines = pdf_dict_getp(ctx, pdf_trailer(ctx, pdf), "Root/Outlines");
-            broken_outline(ctx, pdf, pdf_dict_get(ctx, outlines, PDF_NAME(First)), pdf_count_pages(ctx, pdf), &b, &budget);
+            broken_outline(ctx, pdf, pdf_dict_get(ctx, outlines, PDF_NAME(First)), pdf_count_pages(ctx, pdf), &b, &budget, 256);
         }
         jb_close(ctx, &b, ']');
         jb_close(ctx, &b, '}');

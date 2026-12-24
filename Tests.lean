@@ -151,6 +151,26 @@ def testEdit : IO Unit := do
     ensure ((History.start "a.pdf" "h" 0 1).nodes[0]!.label == "opened (1 page)") "label of a one-page document"
   IO.println "PASS reversible edits, branching history, external changes, determinism, lossless compression, integrity"
 
+/-- An outline nested ninety thousand levels deep (each entry the only child
+    of the one before) is followed 256 levels, not a C frame for each level. -/
+def testDeepOutline : IO Unit := do
+  let levels := 90000
+  let mut objects : Array String := #[
+    "<< /Type /Catalog /Pages 2 0 R /Outlines 4 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>",
+    "<< /Type /Outlines /First 5 0 R /Last 5 0 R /Count 1 >>"]
+  for level in [0:levels] do
+    let number := 5 + level
+    let child := if level + 1 < levels then s!" /First {number + 1} 0 R /Last {number + 1} 0 R" else ""
+    objects := objects.push s!"<< /Title (Level {level}) /Parent {number - 1} 0 R{child} /Dest [999999 0 R /Fit] >>"
+  let doc ← Native.openDocument (Fixtures.document objects).toUTF8 ""
+  let report ← IO.ofExcept (Json.parse (← Native.brokenDestinations doc))
+  let titles := (report.getObjValAs? (Array String) "outline").toOption.getD #[]
+  ensure (titles.size == 256 && titles[0]! == "Level 0")
+    s!"the first 256 levels of a deep outline are checked: {titles.size}"
+  IO.println "PASS an outline of ninety thousand levels is followed to a fixed depth"
+
 /-- The store gives space back in two steps: forgetting a history can be
     taken back, pruning deletes only what no kept history names. -/
 def testStore : IO Unit := do
@@ -2043,6 +2063,7 @@ def main (args : List String) : IO UInt32 := do
       testPersistentRasters
       testEdit
       testStore
+      testDeepOutline
       testValidateAndOcr
       testDiff
       testSynctex
