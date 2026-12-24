@@ -158,24 +158,48 @@ embedded fonts, a producer.  XSLT is a program: use files you trust."
                 "\n"))
       (insert "\n"))))
 
+(defun vellumory--validation-verdict (compliant)
+  "The word for COMPLIANT, in its colour."
+  (if compliant (propertize "COMPLIANT" 'face 'success) (propertize "NOT COMPLIANT" 'face 'error)))
+
+(defun vellumory--validation-counts (result)
+  "One line on the rules and checks of RESULT, a report or one profile's part."
+  (format "%s rules failed (%s checks), %s passed (%s checks)"
+          (alist-get 'failed_rules result) (alist-get 'failed_checks result)
+          (alist-get 'passed_rules result) (alist-get 'passed_checks result)))
+
 (defun vellumory--validation-render (report)
   "Insert veraPDF's REPORT: the verdict, the counts, the policy, each failed rule.
 Under each rule, identical checks share one line."
-  (let ((inhibit-read-only t) (compliant (alist-get 'compliant report)))
-    (insert (propertize (or (alist-get 'profile report) "Validation") 'face 'bold) "  "
-            (propertize (if compliant "COMPLIANT" "NOT COMPLIANT")
-                        'face (if compliant 'success 'error))
-            "\n"
-            (format "%s rules failed (%s checks), %s passed (%s checks)\n"
-                    (alist-get 'failed_rules report) (alist-get 'failed_checks report)
-                    (alist-get 'passed_rules report) (alist-get 'passed_checks report))
-            (propertize "Machine validation by veraPDF; some PDF/UA requirements need human review.\n"
+  (let ((inhibit-read-only t) (compliant (alist-get 'compliant report))
+        ;; A document that claims several standards is checked against each.
+        (profiles (alist-get 'profiles report)) shown)
+    (if (< (length profiles) 2)
+        (insert (propertize (or (alist-get 'profile report) "Validation") 'face 'bold) "  "
+                (vellumory--validation-verdict compliant) "\n"
+                (vellumory--validation-counts report) "\n")
+      (insert (propertize (format "%d standards claimed" (length profiles)) 'face 'bold) "  "
+              (if compliant (vellumory--validation-verdict t)
+                (propertize (format "%d of them NOT MET"
+                                    (seq-count (lambda (p) (not (alist-get 'compliant p))) profiles))
+                            'face 'error))
+              "\n")
+      (seq-doseq (profile profiles)
+        (insert (if (alist-get 'compliant profile) (propertize "✓ " 'face 'success) (propertize "✗ " 'face 'error))
+                (alist-get 'profile profile) "\n"
+                (propertize (concat "  " (vellumory--validation-counts profile) "\n") 'face 'shadow))))
+    (when (alist-get 'assumed report)
+      (insert (propertize "The document claims no standard; veraPDF then checks against PDF/A-1b.\n" 'face 'warning)))
+    (insert (propertize "Machine validation by veraPDF; some PDF/UA requirements need human review.\n"
                         'face 'shadow)
             (if-let* ((summary (vellumory--preflight-summary vellumory--preflight)))
                 (concat (propertize summary 'face 'bold) "\n\n")
               "\n"))
     (vellumory--policy-insert (alist-get 'policy report))
     (cl-loop for rule across (alist-get 'rules report) do
+             (when (and (> (length profiles) 1) (not (equal shown (alist-get 'profile rule))))
+               (setq shown (alist-get 'profile rule))
+               (insert (propertize (concat shown "\n") 'face 'bold) "\n"))
              (let ((start (point)))
                (insert (propertize "✗ " 'face 'error)
                        (propertize (format "%s §%s-%s" (alist-get 'specification rule) (alist-get 'clause rule)

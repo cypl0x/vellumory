@@ -1,4 +1,5 @@
 import Vellumory.Json
+import Vellumory.Metadata
 import Vellumory.Shell
 import Vellumory.Tools
 
@@ -51,18 +52,32 @@ def inOrder (rules : Array Json) : Array Json :=
   let before := fun (a b : String × List Nat) => a.1 < b.1 || (a.1 == b.1 && a.2 < b.2)
   ((rules.map fun rule => (key rule, rule)).insertionSort fun a b => before a.1 b.1).map (·.2)
 
-/-- Normalize one job (one file) of a veraPDF JSON report. -/
+/-- Normalize one job (one file) of a veraPDF JSON report. A document that
+    claims several standards (PDF/A-4 and PDF/UA-2, say) has a result for
+    each: it is compliant if it meets all of them, the counts are the sums,
+    each rule names its profile, and "profiles" has the single verdicts. -/
 def normalizeJob (job : Json) (exitCode : UInt32) : Except String Json := do
   let results := (job.getObjValAs? (Array Json) "validationResult").toOption.getD #[]
-  let some result := results[0]?
-    | throw s!"veraPDF did not validate the file ({exitMeaning exitCode})"
-  let details := result.getObjValD "details"
-  let rules := (details.getObjValAs? (Array Json) "ruleSummaries").toOption.getD #[]
-  return .mkObj [("compliant", result.getObjValD "compliant"), ("profile", result.getObjValD "profileName"),
-    ("statement", result.getObjValD "statement"), ("exit", .str (exitMeaning exitCode)),
-    ("passed_rules", details.getObjValD "passedRules"), ("failed_rules", details.getObjValD "failedRules"),
-    ("passed_checks", details.getObjValD "passedChecks"), ("failed_checks", details.getObjValD "failedChecks"),
-    ("rules", .arr ((inOrder rules).map normalizeRule))]
+  if results.isEmpty then throw s!"veraPDF did not validate the file ({exitMeaning exitCode})"
+  let count := fun (result : Json) (key : String) =>
+    ((result.getObjValD "details").getObjValAs? Nat key).toOption.getD 0
+  let sum := fun (key : String) => toJson (results.foldl (fun total result => total + count result key) 0)
+  let text := fun (key : String) =>
+    results.toList.filterMap fun result => (result.getObjValAs? String key).toOption
+  let met := fun (result : Json) => (result.getObjValAs? Bool "compliant").toOption == some true
+  let rules := results.flatMap fun result =>
+    let rules := ((result.getObjValD "details").getObjValAs? (Array Json) "ruleSummaries").toOption.getD #[]
+    (inOrder rules).map fun rule => (normalizeRule rule).setObjVal! "profile" (result.getObjValD "profileName")
+  return .mkObj [("compliant", .bool (results.all met)), ("profile", .str (", ".intercalate (text "profileName"))),
+    ("statement", .str (" ".intercalate (text "statement"))), ("exit", .str (exitMeaning exitCode)),
+    ("passed_rules", sum "passedRules"), ("failed_rules", sum "failedRules"),
+    ("passed_checks", sum "passedChecks"), ("failed_checks", sum "failedChecks"),
+    ("profiles", .arr <| results.map fun result => .mkObj
+      [("profile", result.getObjValD "profileName"), ("compliant", .bool (met result)),
+       ("passed_rules", toJson (count result "passedRules")), ("failed_rules", toJson (count result "failedRules")),
+       ("passed_checks", toJson (count result "passedChecks")),
+       ("failed_checks", toJson (count result "failedChecks"))]),
+    ("rules", .arr rules)]
 
 /-- Normalize a veraPDF JSON report of one file. -/
 def normalize (report : Json) (exitCode : UInt32) : Except String Json := do
@@ -215,6 +230,18 @@ def withPassword (password : String) (action : Array String → IO α) : IO α :
     IO.FS.writeFile arguments s!"--password\n{password}\n"
     action #[s!"@{arguments}"]
 
+/-- Say in REPORT ("assumed") if FILE was checked against PDF/A-1b only because
+    FLAVOUR leaves the choice to the document and it claims no standard: that
+    is veraPDF's default then. Metadata that cannot be read say nothing. -/
+def noteAssumed (file flavour : String) (profile : Option String) (report : Json) : IO Json := do
+  let single := ((report.getObjValAs? (Array Json) "profiles").toOption.getD #[]).size == 1
+  let archival := ((report.getObjValAs? String "profile").toOption.getD "").startsWith "PDF/A-1b"
+  unless flavour == "0" && profile.isNone && single && archival do return report
+  try
+    let part ← Native.xmpProperty (← Metadata.packet file) "http://www.aiim.org/pdfa/ns/id/" "part"
+    return if part.isNone then report.setObjVal! "assumed" (.bool true) else report
+  catch _ => return report
+
 /-- Validate FILE against FLAVOUR, or PROFILE instead, and check POLICY too.
     PASSWORD opens the document if it needs one. -/
 def run (file : String) (flavour : String) (maxChecks : Nat := 20) (profile policy : Option String := none)
@@ -227,6 +254,7 @@ def run (file : String) (flavour : String) (maxChecks : Nat := 20) (profile poli
     unless result.exitCode == 0 || result.exitCode == 1 do
       throw <| IO.userError s!"veraPDF: {exitMeaning result.exitCode}: {cause result.stderr}"
     IO.ofExcept (Json.parse result.stdout >>= (normalize · result.exitCode))
+  let report ← if password.isEmpty then noteAssumed file flavour profile report else pure report
   let some policy := policy | return report
   return report.setObjVal! "policy" (policyJson policy (checks[0]?.map (·.2)))
 
@@ -249,13 +277,15 @@ def runMany (files : Array String) (flavour : String) (maxChecks : Nat := 20)
     | none => json
     | some policy => json.setObjVal! "policy" (policyJson policy (checksOf name))
   let jobs := ((report.getObjValD "report").getObjValAs? (Array Json) "jobs").toOption.getD #[]
-  let results := jobs.map fun job =>
+  let results ← jobs.mapM fun job => do
     let name := ((job.getObjValD "itemDetails").getObjValAs? String "name").toOption.getD ""
     match normalizeJob job exitCode with
     | .ok json =>
+      let json ← noteAssumed name flavour profile json
       let compliant := (json.getObjValAs? Bool "compliant").toOption == some true
-      ((judged name json).setObjVal! "exit" (.str (if compliant then "valid" else "invalid"))).setObjVal! "file" (.str name)
-    | .error message => .mkObj [("file", .str name), ("error", .str message)]
+      return ((judged name json).setObjVal! "exit" (.str (if compliant then "valid" else "invalid"))).setObjVal!
+        "file" (.str name)
+    | .error message => return .mkObj [("file", .str name), ("error", .str message)]
   -- veraPDF skips files it cannot open without a job: every input gets a row.
   let named := results.filterMap fun r => (r.getObjValAs? String "file").toOption
   let missing ← files.filterM fun (f : String) => do

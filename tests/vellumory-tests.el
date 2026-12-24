@@ -1472,6 +1472,30 @@ Names, not forms: each Emacs version writes them a little differently."
                                                                     (checks . [])))))
       (should (string-match-p "did not check" (funcall said '((file . "/x/h.sch") (error . "veraPDF did not check"))))))))
 
+(ert-deftest vellumory-validation-of-every-claimed-standard ()
+  "A document that meets one of its standards and not the other is not compliant."
+  (let ((report '((compliant) (profile . "PDF/A-4f, PDF/UA-2") (failed_rules . 1) (failed_checks . 1)
+                  (passed_rules . 11) (passed_checks . 98)
+                  (profiles . [((profile . "PDF/A-4f") (compliant . t) (failed_rules . 0) (failed_checks . 0)
+                                (passed_rules . 5) (passed_checks . 50))
+                               ((profile . "PDF/UA-2") (compliant) (failed_rules . 1) (failed_checks . 1)
+                                (passed_rules . 6) (passed_checks . 48))])
+                  (rules . [((profile . "PDF/UA-2") (specification . "ISO 14289-2:2024") (clause . "8.4.4")
+                             (test_number . 1) (description . "A language") (failed_checks . 1) (checks . []))]))))
+    (with-temp-buffer
+      (vellumory-validation-mode)
+      (vellumory--validation-render report)
+      (let ((text (buffer-string)))
+        (should (string-match-p "\\`2 standards claimed  1 of them NOT MET\n✓ PDF/A-4f\n" text))
+        (should (string-match-p "^✗ PDF/UA-2\n  1 rules failed" text))
+        (should (string-match-p "^PDF/UA-2\n\n✗ ISO 14289-2:2024 §8.4.4-1" text))
+        (should-not (string-match-p "claims no standard" text))))
+    (should (equal (substring-no-properties (vellumory-batch--profiles report)) "2 standards claimed"))
+    (with-temp-buffer
+      (vellumory-validation-mode)
+      (vellumory--validation-render '((assumed . t) (compliant) (profile . "PDF/A-1b") (rules . [])))
+      (should (string-match-p "claims no standard" (buffer-string))))))
+
 (ert-deftest vellumory-validation-report-and-next-error ()
   (let ((report '((compliant) (profile . "PDF/A-2b validation profile") (failed_rules . 2) (failed_checks . 3)
                   (passed_rules . 10) (passed_checks . 99)

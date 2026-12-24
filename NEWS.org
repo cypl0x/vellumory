@@ -6,6 +6,15 @@ where the prebuilt archives are.
 
 * Not yet released (on main)
 
+- Corrected: a document that claims several standards, PDF/A-4 and PDF/UA-2
+  say, was called compliant by "auto" validation when it met the first
+  alone.  All releases so far have this fault, in Emacs, in Dired batches
+  and on the command line; validating against one chosen standard was right.
+  Every claimed standard now has its own verdict, and the document is
+  compliant if it meets all of them.
+- "auto" validation says so when a document claims no standard: veraPDF then
+  checks it against PDF/A-1b.
+
 - Encrypted documents can be edited.  Every edit of a PDF that is encrypted
   without a password to open, as many published standards are, failed with
   "unable to generated a deterministic ID": highlights, notes, rotation,

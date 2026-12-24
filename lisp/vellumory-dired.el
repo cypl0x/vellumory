@@ -107,6 +107,17 @@ buffer."
     (display-buffer buffer)
     buffer))
 
+(defun vellumory-batch--profiles (result)
+  "What the document of RESULT was validated against, the verdicts as tooltip."
+  (let ((profiles (alist-get 'profiles result)))
+    (cond ((> (length profiles) 1)
+           (propertize (format "%d standards claimed" (length profiles))
+                       'help-echo (mapconcat (lambda (p) (concat (if (alist-get 'compliant p) "✓ " "✗ ")
+                                                                 (alist-get 'profile p)))
+                                             profiles "\n")))
+          ((alist-get 'assumed result) (propertize "none claimed (PDF/A-1b)" 'face 'shadow))
+          (t (or (alist-get 'profile result) "")))))
+
 (defun vellumory-batch--policy (policy)
   "One word on the result of POLICY, the failed rules as its tooltip."
   (let ((failed (alist-get 'failed policy)))
@@ -138,7 +149,7 @@ names a file, its rules are checked too, in a column of their own."
                                        ,@(and policy '(("Policy" 12 t))))
                                      (mapcar (lambda (r)
                                                `(,(alist-get 'file r)
-                                                 ,(or (alist-get 'profile r) "")
+                                                 ,(vellumory-batch--profiles r)
                                                  ,(cond ((alist-get 'error r)
                                                          (propertize "error" 'help-echo (alist-get 'error r)
                                                                      'face 'error))

@@ -357,6 +357,26 @@ def testValidateAndOcr : IO Unit := do
       (c.getObjValAs? Nat "page").toOption == some 0) "checks carry page indices"
     let rejected ← try let _ ← Validate.run file.toString "9z"; pure false catch _ => pure true
     ensure rejected "unknown flavour accepted"
+    -- A document that claims PDF/A-4f and PDF/UA-2 and then loses its language,
+    -- which only the second asks for: not compliant, though its first claim holds.
+    let some fixture ← IO.getEnv "VELLUMORY_PDFA4_FIXTURE"
+      | throw <| IO.userError "VELLUMORY_PDFA4_FIXTURE is not set (nix develop provides it)"
+    let claims := dir / "claims.pdf"
+    IO.FS.writeBinFile claims (← IO.FS.readBinFile s!"{fixture}/doc.pdf")
+    let compliant := fun (json : Json) => (json.getObjValAs? Bool "compliant").toOption
+    let profiles := fun (json : Json) => (json.getObjValAs? (Array Json) "profiles").toOption.getD #[]
+    let whole ← Validate.run claims.toString "0"
+    ensure (compliant whole == some true && (profiles whole).size ≥ 2 && (profiles whole).all (compliant · == some true))
+      s!"every claimed standard is checked: {whole.compress.take 300}"
+    let _ ← Edit.apply { root := dir / "store-claims" } claims (.metadata #[] #["language"] "")
+    for broken in #[← Validate.run claims.toString "0"] ++ (← Validate.runMany #[claims.toString] "0") do
+      ensure (compliant broken == some false && compliant (profiles broken)[0]! == some true &&
+        (profiles broken).any (compliant · == some false)) s!"one claim not met: {broken.compress.take 300}"
+      ensure (((broken.getObjValAs? (Array Json) "rules").toOption.getD #[]).all fun rule =>
+        (rule.getObjValAs? String "profile").toOption.any (!·.startsWith "PDF/A")) "each rule names its standard"
+      ensure (broken.getObjValD "assumed" == .null) "what was claimed was not assumed"
+    ensure ((← Validate.run file.toString "0").getObjValD "assumed" == .bool true) "nothing claimed is said"
+    ensure (report.getObjValD "assumed" == .null) "what was asked for was not assumed"
     -- Rules of one's own: a policy about veraPDF's report, and a profile.
     let policy := dir / "house.sch"
     IO.FS.writeFile policy "<?xml version=\"1.0\" encoding=\"UTF-8\"?>

@@ -332,6 +332,12 @@ veraPDF 1.30.0's options with those the worker passes.  Left out on purpose:
 --fixmetadata (the metadata edit keeps Info and XMP in agreement, with undo).
 A document that needs a password is validated too: veraPDF reads --password
 from an argument file (=@FILE=), so it is on no command line
+** DONE Every claimed standard is judged (2026-12-24): veraPDF gives a list of
+results for a document that claims several, and only the first was read, so one
+that failed PDF/UA-2 alone was called compliant (v0.1.0 to v0.1.7).  Also:
+"auto" on a document without a claim says that PDF/A-1b was assumed.  Not
+used: --processes, which fails in the Nix package of veraPDF 1.30.0 ("Can't
+obtain executable veraPDF CLI script path").
 ** DONE Metadata editing: Info, catalog (/Lang, DisplayDocTitle) and XMP kept
 consistent via qpdf JSON and Adobe's XMP Toolkit (Exempi); PDF/UA-1 rules 7.1-8,
 7.1-10 and 7.2-34 fixed by it, PDF/A-1b 6.7.3 kept (a naive Info-only change

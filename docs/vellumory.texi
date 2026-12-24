@@ -3350,6 +3350,11 @@ The profiles are: "auto" (whatever the document claims)@comma{} PDF/A-1a@comma{}
 2a@comma{} 2b@comma{} 2u@comma{} 3a@comma{} 3b@comma{} 3u@comma{} 4@comma{} 4e and 4f@comma{} PDF/UA-1 and PDF/UA-2@comma{} and WTPDF 1.0
 for reuse and for accessibility.
 
+A document can claim several standards@comma{} such as PDF/A-4 and PDF/UA-2.  With
+"auto" each has its own verdict in the report@comma{} and the document is
+compliant if it meets all of them.  If it claims none@comma{} veraPDF checks
+against PDF/A-1b@comma{} and the report says so.
+
 The report lists the failed rules by specification and clause@comma{} each with
 its failed checks.  The same check failing hundreds of times on a page is
 one line with a count.  A check that names a page takes you there with
