@@ -267,6 +267,16 @@ That copy goes with the buffer, and no preview of it is kept on disk."
                 (should (= (file-modes vellumory--file) #o600))
                 (should (equal (file-name-nondirectory vellumory--file) "paper.pdf"))
                 (should (zerop (call-process "cmp" nil nil nil pdf vellumory--file)))
+                ;; The same bytes when read again, and when the text was decoded.
+                (vellumory--unpack-privately)
+                (should (zerop (call-process "cmp" nil nil nil pdf vellumory--file)))
+                (with-temp-buffer
+                  (insert "decoded") (set-buffer-modified-p nil)
+                  (setq buffer-file-name packed buffer-file-coding-system 'utf-8)
+                  (unwind-protect
+                      (should (zerop (call-process "cmp" nil nil nil pdf (vellumory--unpack-privately t))))
+                    (setq buffer-file-name nil)
+                    (vellumory--forget-private-copy)))
                 (should (equal (vellumory--document-file) packed))
                 (should (equal (vellumory--state-keys) '(nil)))
                 (should-error (vellumory--edit-file) :type 'user-error)

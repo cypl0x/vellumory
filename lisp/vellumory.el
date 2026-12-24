@@ -2282,8 +2282,10 @@ to such a document."
   (or vellumory--private-directory vellumory--from-confidential
       (not (member vellumory--password '(nil "")))))
 
-(defun vellumory--unpack-privately ()
+(defun vellumory--unpack-privately (&optional visited)
   "Write what Emacs reads from the visited file to a file only its owner reads.
+With VISITED the buffer still holds that, and is taken if its bytes are
+the file's: decrypting once more may ask for the passphrase once more.
 Return that file.  It is in the user's runtime directory, which is in
 memory on Linux, or else in the temporary one, and is deleted with the
 buffer, on leaving the mode and when Emacs ends."
@@ -2299,12 +2301,16 @@ buffer, on leaving the mode and when Emacs ends."
          (name (file-name-sans-extension (file-name-nondirectory source)))
          (file (expand-file-name (if (file-name-extension name) name (concat name ".pdf"))
                                  vellumory--private-directory)))
-    (with-temp-buffer
-      (set-buffer-multibyte nil)
-      ;; Not the visiting buffer's text, which was decoded as text may be.
-      (let ((coding-system-for-read 'no-conversion)) (insert-file-contents source))
-      (let ((coding-system-for-write 'no-conversion))
-        (with-file-modes #o600 (write-region nil nil file nil 'silent))))
+    (let ((coding-system-for-read 'no-conversion) (coding-system-for-write 'no-conversion))
+      (with-file-modes #o600
+        (if (and visited (not (buffer-modified-p)) (> (buffer-size) 0)
+                 (eq buffer-file-coding-system 'no-conversion))
+            (save-restriction (widen) (write-region nil nil file nil 'silent))
+          ;; The visiting buffer's text was decoded, or is the layout by now.
+          (with-temp-buffer
+            (set-buffer-multibyte nil)
+            (insert-file-contents source)
+            (write-region nil nil file nil 'silent)))))
     file))
 
 (defun vellumory--forget-private-copy ()
@@ -2323,7 +2329,7 @@ buffer, on leaving the mode and when Emacs ends."
 (defun vellumory--materialize ()
   "Return a local file with this buffer's document bytes."
   (cond
-   ((vellumory--unpacked-by-emacs-p) (vellumory--unpack-privately))
+   ((vellumory--unpacked-by-emacs-p) (vellumory--unpack-privately t))
    ((and buffer-file-name (not (file-remote-p buffer-file-name)) (file-readable-p buffer-file-name))
     (file-name-unquote (file-truename buffer-file-name)))
    (t
