@@ -2213,7 +2213,9 @@ Start a new list: in Dired@comma{} of the
 @kindex C-c C-c
 @findex vellumory-virtual-edit
 In a virtual document@comma{} edit its
-  list; @code{C-c C-c} (@code{vellumory-virtual-mode}) shows it again.
+  list; @code{C-c C-c} (@code{vellumory-virtual-mode}) shows it again.  A changed
+  list stays unsaved while its pages are shown: the buffer is marked
+  modified@comma{} and @code{C-x C-s} there writes the list to its file.
 @item @kbd{M-@}} (@code{vellumory-virtual-next-document})
 @itemx @kbd{M-@{} (@code{vellumory-virtual-previous-document})
 @kindex M-@}

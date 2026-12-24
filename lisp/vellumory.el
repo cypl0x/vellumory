@@ -270,6 +270,11 @@ Lisp run by emacsclient) would have one fire within them."
 (defvar-local vellumory--animation nil)
 (defvar-local vellumory--watch nil)
 (defvar-local vellumory--reload-timer nil)
+
+(defvar-local vellumory--unsaved nil
+  "Non-nil while the buffer stands for something not yet saved.
+That is the edited list of a virtual document: the page layout itself is
+never a change to save.")
 (defvar-local vellumory--status "Opening…")
 (defvar-local vellumory--pending-position nil)
 (defvar-local vellumory--last-position nil)
@@ -663,7 +668,7 @@ with a gap row between spreads."
           vellumory--page-rows page-rows
           vellumory--spread-of spread-of)
     (goto-char (point-min))
-    (set-buffer-modified-p nil)))
+    (set-buffer-modified-p vellumory--unsaved)))
 
 (defun vellumory--abandon-jobs ()
   "Cancel every in-flight render; their replies will be ignored."

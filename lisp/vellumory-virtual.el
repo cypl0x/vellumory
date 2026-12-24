@@ -60,6 +60,25 @@
 (defvar-local vellumory-virtual--text nil "The list being shown, to edit again.")
 (put 'vellumory-virtual--text 'permanent-local t)
 
+(defvar vellumory--unsaved)
+
+(defvar-local vellumory-virtual--unsaved nil
+  "Non-nil while the list shown differs from the file it was read from.")
+(put 'vellumory-virtual--unsaved 'permanent-local t)
+
+(defun vellumory-virtual--write ()
+  "Save the list of the virtual document shown, as `write-contents-functions'.
+The buffer holds the composition's pages then, which are never written."
+  (when (and vellumory-virtual--text buffer-file-name)
+    (when vellumory-virtual--unsaved
+      (let ((coding-system-for-write 'utf-8))
+        (write-region vellumory-virtual--text nil buffer-file-name nil 'silent))
+      (set-visited-file-modtime)
+      (setq vellumory-virtual--unsaved nil vellumory--unsaved nil)
+      (message "Wrote %s" buffer-file-name))
+    (set-buffer-modified-p nil)
+    t))
+
 (defun vellumory-virtual--page-spec (spec)
   "SPEC as (FIRST LAST REGION), the forms pdf-tools accepts."
   (let ((parsed (pcase spec
@@ -113,6 +132,8 @@
   (interactive)
   (require 'vellumory)
   (let* ((text (buffer-substring-no-properties (point-min) (point-max)))
+         ;; An edited list stays unsaved while its composition is shown.
+         (unsaved (or (buffer-modified-p) vellumory-virtual--unsaved))
          (list (with-temp-buffer
                  (insert text)
                  (goto-char (point-min))
@@ -125,7 +146,13 @@
     (let ((vellumory--materialized (alist-get 'path reply)))
       (vellumory-mode))
     (setq vellumory-virtual--text text
+          vellumory-virtual--unsaved unsaved
           vellumory-virtual--parts (alist-get 'parts reply))
+    ;; Saving writes the list, and the buffer says so while there is one to
+    ;; write: killing it asks, as for any unsaved file.
+    (add-hook 'write-contents-functions #'vellumory-virtual--write nil t)
+    (setq vellumory--unsaved (and unsaved buffer-file-name t))
+    (set-buffer-modified-p vellumory--unsaved)
     (setq-local header-line-format '((:eval (vellumory--header-line)) (:eval (vellumory-virtual--header))))
     (vellumory-virtual-view-mode 1)
     (message "%d pages from %d documents%s" (alist-get 'pages reply)
@@ -196,7 +223,7 @@
     (let ((inhibit-read-only t))
       (erase-buffer)
       (insert vellumory-virtual--text)
-      (set-buffer-modified-p nil)))
+      (set-buffer-modified-p vellumory-virtual--unsaved)))
   (setq buffer-read-only nil)
   (buffer-enable-undo))
 

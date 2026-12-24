@@ -1429,7 +1429,9 @@ names each page's source.
   opens for editing; ~C-c C-c~ reads it.  Save it as a =.vpdf= file to keep
   it.
 - Key: C-c C-c (vellumory-virtual-edit) :: In a virtual document, edit its
-  list; ~C-c C-c~ (~vellumory-virtual-mode~) shows it again.
+  list; ~C-c C-c~ (~vellumory-virtual-mode~) shows it again.  A changed
+  list stays unsaved while its pages are shown: the buffer is marked
+  modified, and ~C-x C-s~ there writes the list to its file.
 - Key: M-} (vellumory-virtual-next-document) ::
 - Key: M-{ (vellumory-virtual-previous-document) :: Go to the first page of
   the next or previous source.
