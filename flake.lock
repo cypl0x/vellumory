@@ -119,17 +119,17 @@
     "lean-cli": {
       "flake": false,
       "locked": {
-        "lastModified": 1779807775,
-        "narHash": "sha256-oMaqHvWlEfk1601JfNKPvkGIWgMW6tiF7Mej7g63vh0=",
+        "lastModified": 1797336953,
+        "narHash": "sha256-NnTgSgU7C+gkxDGiA6i02Qr3KIZEznrGpmdBaw781Gk=",
         "owner": "leanprover",
         "repo": "lean4-cli",
-        "rev": "6b907cf12b2e445ccb7c24bc208ef04a1f39e84c",
+        "rev": "34f029c3662d55f9d83b8231c636030769aaa555",
         "type": "github"
       },
       "original": {
         "owner": "leanprover",
         "repo": "lean4-cli",
-        "rev": "6b907cf12b2e445ccb7c24bc208ef04a1f39e84c",
+        "rev": "34f029c3662d55f9d83b8231c636030769aaa555",
         "type": "github"
       }
     },
@@ -162,6 +162,22 @@
         "owner": "NixOS",
         "ref": "nixos-22.05",
         "repo": "nixpkgs",
+        "type": "github"
+      }
+    },
+    "nixpkgs-lean": {
+      "locked": {
+        "lastModified": 1798063308,
+        "narHash": "sha256-U5EKYC5Cr3lJGEBAazuyKwwnJyO6YJXmNw5IK+rdNvs=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "623fa923d2dd99177c30c5e256ca54cceb82f32e",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "623fa923d2dd99177c30c5e256ca54cceb82f32e",
         "type": "github"
       }
     },
@@ -236,7 +252,8 @@
         "emacs-overlay": "emacs-overlay",
         "lean-cli": "lean-cli",
         "nixpkgs": "nixpkgs_3",
-        "nixpkgs-2205": "nixpkgs-2205"
+        "nixpkgs-2205": "nixpkgs-2205",
+        "nixpkgs-lean": "nixpkgs-lean"
       }
     }
   },

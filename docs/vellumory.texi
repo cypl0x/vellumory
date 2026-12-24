@@ -660,7 +660,7 @@ make one with @samp{lean --run scripts/Build.lean autoloads}@comma{} which write
 @cindex building without Nix
 
 Building without Nix is possible in principle but not documented or
-tested yet.  You would need Lean 4.30.0 with Lake@comma{} the lean4-cli library
+tested yet.  You would need Lean 4.37.1 with Lake@comma{} the lean4-cli library
 (@samp{lean --run scripts/Build.lean prepare PATH} copies it into the checkout)@comma{}
 MuPDF 1.27.2 (the worker links @samp{libmupdf.so.27.2})@comma{} OpenSSL@comma{} @TeX{} Live's
 libsynctex and Exempi.  @samp{lakefile.lean} takes their locations as @samp{-K}
@@ -896,7 +896,7 @@ This has not been tested.
 @cindex Guix
 
 A Guix package does not exist yet.  It would need to build the worker
-with Lean 4.30 and MuPDF 1.27.2.
+with Lean 4.37.1 and MuPDF 1.27.2.
 
 @node Package archives
 @section Package archives

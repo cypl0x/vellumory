@@ -259,6 +259,10 @@ causes, from the sources:
   defines =LEAN_MIMALLOC=, not =LEAN_SMALL_ALLOCATOR=), whose =mi_collect=
   collects the calling thread's heap only (=heap.c=). The worker called it on
   its reading thread: the render threads' 17 MiB stayed.
+  Lean 4.37.1 (since 2026-12-24) brings mimalloc 3.4.5 and is built the same
+  way; the worker rests as before (after 28 renders of tracemonkey 1600
+  pixels wide: 35 MiB resident at rest and 29 MiB after a deep rest, 9.7–9.9
+  MiB of it anonymous, with either Lean; three runs each).
 The worker now sets =M_ARENA_MAX= to 1 in a constructor, before =main= (the
 limit only applies to arenas made after it: =arena.c=, =arena_get2=; set at
 the start of =serve=, the worker still rested at 15–24 MiB), and every lane
