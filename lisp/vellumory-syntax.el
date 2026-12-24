@@ -33,7 +33,11 @@
 (require 'xref)
 
 (defvar vellumory--source-file)
+(defvar vellumory--password)
 (declare-function vellumory--cli "vellumory-edit" (args callback &optional buffer input failure))
+(declare-function vellumory--cli-reading "vellumory-edit" (command args callback &optional buffer failure))
+(declare-function vellumory--confidential-p "vellumory" ())
+(declare-function vellumory--make-private-directory "vellumory" ())
 (declare-function vellumory-reload "vellumory" ())
 (declare-function vellumory--history-refresh-buffers "vellumory-edit" ())
 
@@ -58,7 +62,19 @@
   "Highlighting for QDF/PDF syntax.")
 
 (defvar-local vellumory--syntax-source-file nil)
-(defvar-local vellumory--syntax-qdf nil)
+(defvar-local vellumory--syntax-qdf nil
+  "The syntax as the worker wrote it: a cached file, or (TEXT) itself.
+The text of a confidential document is kept in no file.")
+(defvar-local vellumory--syntax-password nil
+  "The password of the document shown, if it needs one.")
+
+(defun vellumory--syntax-delete-after (process directory)
+  "Delete DIRECTORY once PROCESS has ended, however it ends."
+  (add-function :around (process-sentinel process)
+                (lambda (sentinel process event)
+                  (unwind-protect (funcall sentinel process event)
+                    (unless (process-live-p process)
+                      (ignore-errors (delete-directory directory t)))))))
 
 (defun vellumory-syntax-follow ()
   "Visit the object referenced at point, such as \"12 0 R\"."
@@ -98,22 +114,28 @@
   "Adopt the edited syntax as the document's new, recorded state."
   (interactive)
   (unless (buffer-modified-p) (user-error "Nothing changed"))
-  (let ((temporary (make-temp-file "vellumory-syntax-" nil ".qdf.pdf"))
-        (file vellumory--syntax-source-file) (buffer (current-buffer)))
+  (let* ((directory (vellumory--make-private-directory))
+         (temporary (expand-file-name "syntax.qdf.pdf" directory))
+         (file vellumory--syntax-source-file) (buffer (current-buffer))
+         (password vellumory--syntax-password)
+         (operation (json-serialize `((op . "syntax") (qdf . ,temporary)
+                                      ,@(and password `((password . ,password)))))))
     (let ((coding-system-for-write 'no-conversion))
       (write-region nil nil temporary nil 'silent))
-    (vellumory--cli (list "edit" file (json-serialize `((op . "syntax") (qdf . ,temporary))))
-                    (lambda (result)
-                      (delete-file temporary)
-                      (with-current-buffer buffer
-                        (set-buffer-modified-p nil)
-                        (setq buffer-read-only t))
-                      (when-let* ((reader (find-buffer-visiting file)))
-                        (with-current-buffer reader
-                          (vellumory-reload)
-                          (vellumory--history-refresh-buffers)))
-                      (message "%s · state %s" (alist-get 'label (alist-get 'node result))
-                               (alist-get 'index (alist-get 'node result)))))))
+    (vellumory--syntax-delete-after
+     (vellumory--cli (list "edit" file (if password "-" operation))
+                     (lambda (result)
+                       (with-current-buffer buffer
+                         (set-buffer-modified-p nil)
+                         (setq buffer-read-only t))
+                       (when-let* ((reader (find-buffer-visiting file)))
+                         (with-current-buffer reader
+                           (vellumory-reload)
+                           (vellumory--history-refresh-buffers)))
+                       (message "%s · state %s" (alist-get 'label (alist-get 'node result))
+                                (alist-get 'index (alist-get 'node result))))
+                     nil (and password operation))
+     directory)))
 
 (defun vellumory-syntax-discard ()
   "Throw away unsaved edits and show the document's syntax again."
@@ -121,7 +143,7 @@
   (when (or (not (buffer-modified-p)) (yes-or-no-p "Discard your edits? "))
     (let ((inhibit-read-only t) (qdf vellumory--syntax-qdf))
       (erase-buffer)
-      (insert-file-contents-literally qdf)
+      (if (consp qdf) (insert (car qdf)) (insert-file-contents-literally qdf))
       (set-buffer-modified-p nil)
       (setq buffer-read-only t))))
 
@@ -155,25 +177,34 @@ elsewhere: a letter, or evil's macro recording in normal state.")
 (defun vellumory-syntax ()
   "Show this document's PDF syntax (QDF), editable and recorded on commit."
   (interactive)
-  (let ((file (or vellumory--source-file (user-error "Only local documents have a syntax view"))))
-    (vellumory--cli
-     (list "qdf" file)
-     (lambda (result)
-       (let* ((qdf (alist-get 'path result))
-              (size (file-attribute-size (file-attributes qdf)))
-              (buffer (get-buffer-create (format "*Syntax: %s*" (file-name-nondirectory file)))))
-         (when (or (< size vellumory-syntax-size-warning)
-                   (yes-or-no-p (format "The syntax view is %s; show it? " (file-size-human-readable size))))
-           (with-current-buffer buffer
-             (let ((inhibit-read-only t))
-               (erase-buffer)
-               (set-buffer-multibyte nil)
-               (insert-file-contents-literally qdf))
-             (vellumory-syntax-mode)
-             (setq vellumory--syntax-source-file file vellumory--syntax-qdf qdf buffer-read-only t)
-             (set-buffer-modified-p nil)
-             (goto-char (point-min)))
-           (pop-to-buffer buffer)))))))
+  (let* ((file (or vellumory--source-file (user-error "Only local documents have a syntax view")))
+         (password (unless (member vellumory--password '(nil "")) vellumory--password))
+         ;; Of a confidential document the cache gets nothing: its syntax goes
+         ;; through a private file, deleted as soon as it is read.
+         (directory (and (vellumory--confidential-p) (vellumory--make-private-directory)))
+         (process
+          (vellumory--cli-reading
+           "qdf" (if directory (list "--output" (expand-file-name "syntax.qdf.pdf" directory) file) (list file))
+           (lambda (result)
+             (let* ((qdf (alist-get 'path result))
+                    (size (file-attribute-size (file-attributes qdf)))
+                    (buffer (get-buffer-create (format "*Syntax: %s*" (file-name-nondirectory file)))))
+               (when (or (< size vellumory-syntax-size-warning)
+                         (yes-or-no-p (format "The syntax view is %s; show it? " (file-size-human-readable size))))
+                 (with-current-buffer buffer
+                   (let ((inhibit-read-only t))
+                     (erase-buffer)
+                     (set-buffer-multibyte nil)
+                     (insert-file-contents-literally qdf))
+                   (vellumory-syntax-mode)
+                   (setq vellumory--syntax-source-file file vellumory--syntax-password password
+                         vellumory--syntax-qdf
+                         (if directory (list (buffer-substring-no-properties (point-min) (point-max))) qdf)
+                         buffer-read-only t)
+                   (set-buffer-modified-p nil)
+                   (goto-char (point-min)))
+                 (pop-to-buffer buffer)))))))
+    (when directory (vellumory--syntax-delete-after process directory))))
 
 (provide 'vellumory-syntax)
 ;;; vellumory-syntax.el ends here

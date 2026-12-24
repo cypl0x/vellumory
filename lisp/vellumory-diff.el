@@ -30,7 +30,7 @@
 (require 'button)
 
 (defvar vellumory--source-file)
-(declare-function vellumory--cli "vellumory-edit" (args callback &optional buffer input failure))
+(declare-function vellumory--cli-reading "vellumory-edit" (command args callback &optional buffer failure))
 (declare-function vellumory-goto-page "vellumory" (page))
 (declare-function vellumory--refresh "vellumory" (&optional force))
 
@@ -163,17 +163,18 @@ Added text is highlighted in the reader until this buffer is killed.
       (setq vellumory--diff-reader reader)
       (let ((inhibit-read-only t)) (erase-buffer) (insert "Comparing…\n")))
     (display-buffer buffer)
-    (vellumory--cli (list "diff" (expand-file-name old) new)
-                    (lambda (result)
-                      (with-current-buffer buffer (vellumory--diff-render reader result))
-                      (vellumory--diff-highlight reader result))
-                    buffer nil
-                    (lambda (said)
-                      (when (buffer-live-p buffer)
-                        (with-current-buffer buffer
-                          (let ((inhibit-read-only t))
-                            (erase-buffer)
-                            (insert "The comparison did not finish: " said "\n"))))))))
+    ;; The password opens the earlier version too, if that needs one.
+    (vellumory--cli-reading "diff" (list (expand-file-name old) new)
+                            (lambda (result)
+                              (with-current-buffer buffer (vellumory--diff-render reader result))
+                              (vellumory--diff-highlight reader result))
+                            buffer
+                            (lambda (said)
+                              (when (buffer-live-p buffer)
+                                (with-current-buffer buffer
+                                  (let ((inhibit-read-only t))
+                                    (erase-buffer)
+                                    (insert "The comparison did not finish: " said "\n"))))))))
 
 (provide 'vellumory-diff)
 ;;; vellumory-diff.el ends here

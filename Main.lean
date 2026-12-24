@@ -61,6 +61,19 @@ def jsonCommand (action : IO Json) : IO UInt32 := do
 
 def fileArg (p : Parsed) : System.FilePath := p.positionalArg! "file" |>.as! String
 
+/-- A flag's text, if it was given. -/
+def flagText (p : Parsed) (name : String) : Option String := (p.flag? name).map (·.as! String)
+
+/-- The document's password from standard input, if --password-stdin says so:
+    a command line can be read by every user of the machine. -/
+def passwordInput (p : Parsed) : IO String := do
+  unless p.hasFlag "password-stdin" do return ""
+  return (← (← IO.getStdin).readToEnd).dropEndWhile (· == '\n') |>.toString
+
+/-- The document a command names, opened. -/
+def openFile (p : Parsed) : IO Native.Document := do
+  Native.openDocumentAs (← IO.FS.readBinFile (fileArg p)) (fileArg p).toString (← passwordInput p)
+
 def runEdit (p : Parsed) : IO UInt32 := jsonCommand do
   -- "-": read the operation from standard input, so secrets never appear in argv.
   let text := p.positionalArg! "operation" |>.as! String
@@ -142,8 +155,7 @@ def pruneCmd : Cmd := `[Cli|
 ]
 
 def runText (p : Parsed) : IO UInt32 := do
-  let bytes ← IO.FS.readBinFile (fileArg p)
-  let doc ← Native.openDocumentAs bytes (fileArg p).toString ""
+  let doc ← openFile p
   let count := (← Native.pageSizes doc).size
   for page in [0:count] do
     IO.print (← Native.pageText doc page.toUInt32)
@@ -151,13 +163,14 @@ def runText (p : Parsed) : IO UInt32 := do
   return 0
 def textCmd : Cmd := `[Cli|
   text VIA runText; "Print the text of every page; pages are separated by form feeds."
+  FLAGS:
+    "password-stdin"; "Read the password that opens the document from standard input."
   ARGS:
     file : String; "Document."
 ]
 
 def runInfo (p : Parsed) : IO UInt32 := do
-  let bytes ← IO.FS.readBinFile (fileArg p)
-  let doc ← Native.openDocumentAs bytes (fileArg p).toString ""
+  let doc ← openFile p
   -- With the number of signatures, as the worker's own `info` has it: a batch
   -- edit asks before it invalidates them.
   let info ← IO.ofExcept (Json.parse (← Native.info doc))
@@ -165,6 +178,8 @@ def runInfo (p : Parsed) : IO UInt32 := do
   return 0
 def infoCmd : Cmd := `[Cli|
   info VIA runInfo; "Print format, structure, metadata, fonts, images and attachments as JSON."
+  FLAGS:
+    "password-stdin"; "Read the password that opens the document from standard input."
   ARGS:
     file : String; "Document."
 ]
@@ -202,20 +217,23 @@ def renderCmd : Cmd := `[Cli|
 ]
 
 def runPreflight (p : Parsed) : IO UInt32 := do
-  let bytes ← IO.FS.readBinFile (fileArg p)
-  let doc ← Native.openDocumentAs bytes (fileArg p).toString ""
+  let doc ← openFile p
   IO.println (toJson (← Preflight.check doc)).compress
   return 0
 def preflightCmd : Cmd := `[Cli|
   preflight VIA runPreflight; "Check beyond veraPDF: broken links and contents, earlier versions inside, weak encryption, scripts, unembedded fonts, page boxes."
+  FLAGS:
+    "password-stdin"; "Read the password that opens the document from standard input."
   ARGS:
     file : String; "Document."
 ]
 
 def runDiff (p : Parsed) : IO UInt32 := jsonCommand do
-  DocDiff.compare (p.positionalArg! "old" |>.as! String) (p.positionalArg! "new" |>.as! String)
+  DocDiff.compare (p.positionalArg! "old" |>.as! String) (p.positionalArg! "new" |>.as! String) (← passwordInput p)
 def diffCmd : Cmd := `[Cli|
   diff VIA runDiff; "Compare two versions: aligned pages, changed words with positions, structure."
+  FLAGS:
+    "password-stdin"; "Read the password that opens either version from standard input."
   ARGS:
     old : String; "Earlier version."
     new : String; "Later version."
@@ -253,6 +271,15 @@ def synctexBackCmd : Cmd := `[Cli|
 def runQdf (p : Parsed) : IO UInt32 := jsonCommand do
   let bytes ← IO.FS.readBinFile (fileArg p)
   let hash ← Native.sha256 bytes
+  let password ← passwordInput p
+  let write := fun (target : String) => Edit.withUnpacked (fileArg p).toString fun file =>
+    Edit.withPassword password fun access => Edit.runQpdf <|
+      #[file, target, "--qdf", "--object-streams=disable", "--decode-level=generalized", "--static-id"] ++ access
+  if let some output := flagText p "output" then
+    write (Edit.pathArg output)
+    return .mkObj [("path", .str output), ("hash", .str hash)]
+  -- The cache keeps nothing readable of a document that needs a password.
+  unless password.isEmpty do throw <| IO.userError "with a password, --output must name the file to write"
   let root ← Worker.xdgDirectory "XDG_CACHE_HOME" ".cache"
   let dir := root / "vellumory" / "qdf"
   let path := dir / (hash ++ ".qdf.pdf")
@@ -263,9 +290,7 @@ def runQdf (p : Parsed) : IO UInt32 := jsonCommand do
     Worker.privateDirectory dir
     let temporary := dir / s!"{hash}.{← IO.rand 0 0x7fffffff}.pending"
     try
-      Edit.withUnpacked (fileArg p).toString fun file =>
-        Edit.runQpdf #[file, temporary.toString, "--qdf", "--object-streams=disable",
-          "--decode-level=generalized", "--static-id"]
+      write temporary.toString
       IO.FS.rename temporary path
     finally
       if ← temporary.pathExists then IO.FS.removeFile temporary
@@ -273,17 +298,18 @@ def runQdf (p : Parsed) : IO UInt32 := jsonCommand do
   return .mkObj [("path", .str path.toString), ("hash", .str hash)]
 def qdfCmd : Cmd := `[Cli|
   qdf VIA runQdf; "Write an editable QDF rendering (normalized, uncompressed) to the cache; print its path."
+  FLAGS:
+    output : String; "Write it to this file instead of the cache."
+    "password-stdin"; "Read the password that opens the document from standard input; needs --output."
   ARGS:
     file : String; "Document."
 ]
 
-/-- A flag's text, if it was given. -/
-def flagText (p : Parsed) (name : String) : Option String := (p.flag? name).map (·.as! String)
-
 def runValidate (p : Parsed) : IO UInt32 := jsonCommand do
   let flavour := (flagText p "flavour").getD "0"
+  let password ← passwordInput p
   Edit.withUnpacked (fileArg p).toString
-    (Validate.run · flavour (profile := flagText p "profile") (policy := flagText p "policy"))
+    (Validate.run · flavour (profile := flagText p "profile") (policy := flagText p "policy") (password := password))
 def validateCmd : Cmd := `[Cli|
   validate VIA runValidate;
   "Validate PDF/A, PDF/UA or WTPDF conformance with veraPDF; print normalized JSON."
@@ -291,30 +317,35 @@ def validateCmd : Cmd := `[Cli|
     f, flavour : String; "0 (detect from metadata), 1a 1b 2a 2b 2u 3a 3b 3u 4 4e 4f ua1 ua2 wt1r wt1a."
     profile : String; "A validation profile of your own (veraPDF's XML format), instead of a flavour."
     policy : String; "Rules of your own about the document, in Schematron (.sch) or XSLT (.xsl)."
+    "password-stdin"; "Read the password that opens the document from standard input."
   ARGS:
     file : String; "Document."
 ]
 
 def runForm (p : Parsed) : IO UInt32 := jsonCommand do
-  let doc ← Native.openDocumentAs (← IO.FS.readBinFile (fileArg p)) (fileArg p).toString ""
+  let doc ← openFile p
   return .mkObj [("fields", ← IO.ofExcept (Json.parse (← Native.formFields doc)))]
 def formCmd : Cmd := `[Cli|
   form VIA runForm; "List form fields: name, type, value, choices; fill them with edit fill-form."
+  FLAGS:
+    "password-stdin"; "Read the password that opens the document from standard input."
   ARGS:
     file : String; "Document."
 ]
 
 def runSignatures (p : Parsed) : IO UInt32 := jsonCommand do
-  let doc ← Native.openDocumentAs (← IO.FS.readBinFile (fileArg p)) (fileArg p).toString ""
+  let doc ← openFile p
   return .mkObj [("signatures", ← IO.ofExcept (Json.parse (← Native.signatures doc)))]
 def signaturesCmd : Cmd := `[Cli|
   signatures VIA runSignatures; "Verify digital signatures: integrity of the signed bytes, trust of the signer."
+  FLAGS:
+    "password-stdin"; "Read the password that opens the document from standard input."
   ARGS:
     file : String; "Document."
 ]
 
 def runAnnotations (p : Parsed) : IO UInt32 := jsonCommand do
-  let doc ← Native.openDocumentAs (← IO.FS.readBinFile (fileArg p)) (fileArg p).toString ""
+  let doc ← openFile p
   let mut pages : Array Json := #[]
   for page in [0:(← Native.pageSizes doc).size] do
     let list ← IO.ofExcept (Json.parse (← Native.annotations doc page.toUInt32))
@@ -323,6 +354,8 @@ def runAnnotations (p : Parsed) : IO UInt32 := jsonCommand do
   return .mkObj [("annotations", .arr pages)]
 def annotationsCmd : Cmd := `[Cli|
   annotations VIA runAnnotations; "List annotations (not links or form fields) with their pages, as JSON."
+  FLAGS:
+    "password-stdin"; "Read the password that opens the document from standard input."
   ARGS:
     file : String; "Document."
 ]
@@ -342,11 +375,6 @@ def batchValidateCmd : Cmd := `[Cli|
   ARGS:
     ...files : String; "Documents."
 ]
-
-/-- The document's password from standard input, if --password-stdin says so. -/
-def passwordInput (p : Parsed) : IO String := do
-  unless p.hasFlag "password-stdin" do return ""
-  return (← (← IO.getStdin).readToEnd).dropEndWhile (· == '\n') |>.toString
 
 def runExtract (p : Parsed) : IO UInt32 := jsonCommand do
   let output := p.positionalArg! "output" |>.as! String

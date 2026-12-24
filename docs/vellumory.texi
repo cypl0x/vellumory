@@ -3840,6 +3840,13 @@ way too.  Vellumory shows the permissions (@code{I}) and does not enforce them.
 While an edit runs@comma{} a decrypted copy lies in the store's directory@comma{} which
 only you can enter; it is deleted when the edit ends.
 
+The syntax view@comma{} validation@comma{} text export and comparison use the password
+the document was opened with.  The syntax of such a document passes through
+a file only you can read@comma{} deleted at once@comma{} and is not kept in the cache.  A
+comparison tries the same password on the earlier version@comma{} so one from
+before you changed the password cannot be compared.  Batch validation in
+Dired asks for no passwords and reports such documents as errors.
+
 Passwords never appear on a command line@comma{} where other users of the machine
 could see them@comma{} and are never recorded in the history.  The reader keeps
 the password of the document you encrypted in memory@comma{} so it can show the
@@ -4799,7 +4806,18 @@ vellumory edit scan.pdf '@{"op":"ocr"@comma{}"languages":"deu+eng"@comma{}"mode"
 echo '@{"op":"encrypt"@comma{}"user":""@comma{}"owner":"secret"@comma{}"print":"full"@comma{}"modify":"none"@comma{}"extract":true@}' | vellumory edit report.pdf -
 @end example
 
-qpdf receives passwords through private files@comma{} never on its command line.
+qpdf and veraPDF receive passwords through private files@comma{} never on their
+command line.
+
+The commands that read a document (@samp{text}@comma{} @samp{info}@comma{} @samp{preflight}@comma{} @samp{validate}@comma{}
+@samp{diff}@comma{} @samp{form}@comma{} @samp{signatures}@comma{} @samp{annotations}@comma{} @samp{qdf}) take its password from
+standard input with @code{--password-stdin}.  @code{qdf} then needs @code{--output} as well@comma{}
+the file to write@comma{} because the cache keeps nothing readable of such a
+document:
+
+@example
+pass show report | vellumory validate --password-stdin -f 2b report.pdf
+@end example
 
 @node Pages in and out
 @section Pages in and out

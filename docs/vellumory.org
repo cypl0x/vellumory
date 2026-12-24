@@ -2500,6 +2500,13 @@ way too.  Vellumory shows the permissions (~I~) and does not enforce them.
 While an edit runs, a decrypted copy lies in the store's directory, which
 only you can enter; it is deleted when the edit ends.
 
+The syntax view, validation, text export and comparison use the password
+the document was opened with.  The syntax of such a document passes through
+a file only you can read, deleted at once, and is not kept in the cache.  A
+comparison tries the same password on the earlier version, so one from
+before you changed the password cannot be compared.  Batch validation in
+Dired asks for no passwords and reports such documents as errors.
+
 Passwords never appear on a command line, where other users of the machine
 could see them, and are never recorded in the history.  The reader keeps
 the password of the document you encrypted in memory, so it can show the
@@ -3176,7 +3183,19 @@ vellumory edit scan.pdf '{"op":"ocr","languages":"deu+eng","mode":"skip"}'
 echo '{"op":"encrypt","user":"","owner":"secret","print":"full","modify":"none","extract":true}' | vellumory edit report.pdf -
 #+end_example
 
-qpdf receives passwords through private files, never on its command line.
+qpdf and veraPDF receive passwords through private files, never on their
+command line.
+
+The commands that read a document (=text=, =info=, =preflight=, =validate=,
+=diff=, =form=, =signatures=, =annotations=, =qdf=) take its password from
+standard input with ~--password-stdin~.  ~qdf~ then needs ~--output~ as well,
+the file to write, because the cache keeps nothing readable of such a
+document:
+
+#+attr_texinfo: :compact t
+#+begin_example
+pass show report | vellumory validate --password-stdin -f 2b report.pdf
+#+end_example
 
 ** Pages in and out
 #+cindex: merging documents

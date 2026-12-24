@@ -155,12 +155,13 @@ exporting never changes it."
                               (mapconcat #'number-to-string pages "_"))
                       (file-name-directory file))))
 
-(defun vellumory--cli-reading (command args callback)
+(defun vellumory--cli-reading (command args callback &optional buffer failure)
   "Run COMMAND with ARGS on this document, with its password if it has one.
-The password goes through standard input.  CALLBACK is as for `vellumory--cli'."
+The password goes through standard input.  CALLBACK, BUFFER and FAILURE are
+as for `vellumory--cli'."
   (if (member vellumory--password '(nil ""))
-      (vellumory--cli (cons command args) callback)
-    (vellumory--cli `(,command "--password-stdin" ,@args) callback nil vellumory--password)))
+      (vellumory--cli (cons command args) callback buffer nil failure)
+    (vellumory--cli `(,command "--password-stdin" ,@args) callback buffer vellumory--password failure)))
 
 (defun vellumory--export (pages output)
   "Write PAGES (one-based) of this document to a new document OUTPUT."
@@ -765,29 +766,35 @@ earlier OCR layer; force rasterizes every page first.  Recorded and undoable."
   "Write the text of every page to OUTPUT (form feeds between pages)."
   (interactive (list (read-file-name "Export text to: " nil nil nil
                                      (concat (file-name-base (vellumory--read-file)) ".txt"))))
-  (let ((output (expand-file-name output)) (file (vellumory--read-file)))
-    (let ((default-directory (vellumory--existing-directory)))
-      (let ((errors (generate-new-buffer " *vellumory-text-errors*")))
-        (set-process-sentinel
-         (make-process
-          :name "vellumory-text" :command (list vellumory-program "text" file) :noquery t
-          :connection-type 'pipe :coding 'utf-8
-          :buffer (generate-new-buffer " *vellumory-text*")
-          ;; Warnings are no part of the text.
-          :stderr errors)
-         (lambda (process _)
-           (unless (process-live-p process)
-             (let ((ok (zerop (process-exit-status process))))
-               (when ok
-                 (with-current-buffer (process-buffer process)
-                   (let ((coding-system-for-write 'utf-8))
-                     (write-region nil nil output nil 'silent))))
-               (kill-buffer (process-buffer process))
-               (when (buffer-live-p errors) (kill-buffer errors))
-               (if ok
-                   (message "Wrote %s" output)
-                 (message "Vellumory: the text could not be extracted; nothing was written"))))))
-        (when-let* ((pipe (get-buffer-process errors))) (set-process-sentinel pipe #'ignore))))))
+  (let ((output (expand-file-name output)) (file (vellumory--read-file))
+        (password (unless (member vellumory--password '(nil "")) vellumory--password)))
+    (let* ((default-directory (vellumory--existing-directory))
+           (errors (generate-new-buffer " *vellumory-text-errors*"))
+           (process
+            (make-process
+             :name "vellumory-text"
+             :command `(,vellumory-program "text" ,@(and password '("--password-stdin")) ,file)
+             :noquery t :connection-type 'pipe :coding 'utf-8
+             :buffer (generate-new-buffer " *vellumory-text*")
+             ;; Warnings are no part of the text.
+             :stderr errors
+             :sentinel
+             (lambda (process _)
+               (unless (process-live-p process)
+                 (let ((ok (zerop (process-exit-status process))))
+                   (when ok
+                     (with-current-buffer (process-buffer process)
+                       (let ((coding-system-for-write 'utf-8))
+                         (write-region nil nil output nil 'silent))))
+                   (kill-buffer (process-buffer process))
+                   (when (buffer-live-p errors) (kill-buffer errors))
+                   (if ok
+                       (message "Wrote %s" output)
+                     (message "Vellumory: the text could not be extracted; nothing was written"))))))))
+      (when-let* ((pipe (get-buffer-process errors))) (set-process-sentinel pipe #'ignore))
+      (when password
+        (process-send-string process password)
+        (process-send-eof process)))))
 
 ;;;; History tree
 

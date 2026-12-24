@@ -31,7 +31,7 @@
 
 (defvar vellumory-program)
 (defvar vellumory--source-file)
-(declare-function vellumory--cli "vellumory-edit" (args callback &optional buffer input failure))
+(declare-function vellumory--cli-reading "vellumory-edit" (command args callback &optional buffer failure))
 (declare-function vellumory-goto-page "vellumory" (page))
 (declare-function vellumory--choose "vellumory-install" (prompt collection))
 
@@ -289,25 +289,25 @@ of rules of your own to check as well, by default
       (vellumory--validation-redraw))
     (display-buffer buffer)
     ;; The checks beyond veraPDF take milliseconds; show them while it works.
-    (vellumory--cli (list "preflight" file)
-                    (lambda (findings)
-                      (with-current-buffer buffer
-                        (setq vellumory--preflight (or findings []))
-                        (vellumory--validation-redraw)))
-                    buffer)
-    (vellumory--cli `("validate" ,@arguments ,file)
-                    (lambda (report)
-                      (with-current-buffer buffer
-                        (setq vellumory--validation-report report)
-                        (vellumory--validation-redraw)
-                        (setq next-error-last-buffer buffer)))
-                    buffer nil
-                    (lambda (said)
-                      (when (buffer-live-p buffer)
-                        (with-current-buffer buffer
-                          (let ((inhibit-read-only t))
-                            (goto-char (point-max))
-                            (insert "\nThe validation did not finish: " said "\n"))))))))
+    (vellumory--cli-reading "preflight" (list file)
+                            (lambda (findings)
+                              (with-current-buffer buffer
+                                (setq vellumory--preflight (or findings []))
+                                (vellumory--validation-redraw)))
+                            buffer)
+    (vellumory--cli-reading "validate" `(,@arguments ,file)
+                            (lambda (report)
+                              (with-current-buffer buffer
+                                (setq vellumory--validation-report report)
+                                (vellumory--validation-redraw)
+                                (setq next-error-last-buffer buffer)))
+                            buffer
+                            (lambda (said)
+                              (when (buffer-live-p buffer)
+                                (with-current-buffer buffer
+                                  (let ((inhibit-read-only t))
+                                    (goto-char (point-max))
+                                    (insert "\nThe validation did not finish: " said "\n"))))))))
 
 (provide 'vellumory-validate)
 ;;; vellumory-validate.el ends here

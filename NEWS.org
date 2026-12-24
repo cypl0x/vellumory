@@ -13,6 +13,11 @@ where the prebuilt archives are.
   can now be edited, exported and split as well, once it is open.  The
   result is encrypted as the document was, with the same passwords and
   permissions.
+- The syntax view, validation, text export and comparison work for a PDF
+  that needs a password, with the one it was opened with; they failed
+  before.  The syntax of such a document is not written to the cache.  On
+  the command line the commands that read a document take
+  ~--password-stdin~.
 - ~e C~ compresses losslessly further than ~e c~, with Zopfli: a 1 MB paper
   became 23% smaller instead of 15%, in 46 seconds instead of less than one.
   It needs a qpdf built with Zopfli, as the Nix build of the worker has.

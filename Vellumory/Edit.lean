@@ -723,6 +723,16 @@ works on a decrypted copy, in the store's private directory and gone
 afterwards, and the document's own encryption is put back on the result:
 the same passwords open it and the same permissions stand. -/
 
+/-- Run ACTION with qpdf's arguments for opening a document with PASSWORD: a
+    file that holds it, in a directory only its owner can enter, gone
+    afterwards. No arguments without a password. -/
+def withPassword (password : String) (action : Array String → IO α) : IO α := do
+  if password.isEmpty then return ← action #[]
+  IO.FS.withTempDir fun dir => do
+    let secret := dir / "password"
+    IO.FS.writeFile secret (password ++ "\n")
+    action #[s!"--password-file={secret}"]
+
 /-- Whether a PDF is encrypted, a password to open it needed or not. -/
 def isEncrypted (file : String) : IO Bool := do
   let result ← Shell.run <| Shell.capture
@@ -765,12 +775,10 @@ def encryptLike (original password plain output : String) (op : Operation) : IO 
 def runQpdfLike (source password : String) (args : Array String) : IO Unit := do
   let args := args.push "--newline-before-endstream"
   if !(← isEncrypted source) then runQpdf (args.push "--deterministic-id")
-  else IO.FS.withTempDir fun dir => do
-    let secret := dir / "password"
-    IO.FS.writeFile secret (password ++ "\n")
+  else withPassword password fun access => IO.FS.withTempDir fun dir => do
     let encryption := dir / "encryption"
     IO.FS.writeFile encryption s!"--copy-encryption={source}\n--encryption-file-password={password}\n"
-    runQpdf (args ++ #[s!"--password-file={secret}", s!"@{encryption}"])
+    runQpdf (args ++ access ++ #[s!"@{encryption}"])
 
 /-- Apply `op` to the document at `path`, recording it in its history.
     `password` opens the document if it needs one; it is not recorded. -/

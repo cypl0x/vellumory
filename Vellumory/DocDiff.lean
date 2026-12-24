@@ -75,9 +75,9 @@ def pageChange (oldPage newPage : Option Nat) (oldWords newWords : Array Native.
      | some (old, new) => [("geometry", .mkObj [("old", old), ("new", new)])]
      | none => [])
 
-def compare (oldPath newPath : String) : IO Json := do
+def compare (oldPath newPath : String) (password : String := "") : IO Json := do
   let open' (path : String) : IO Native.Document := do
-    Native.openDocumentAs (← IO.FS.readBinFile path) path ""
+    Native.openDocumentAs (← IO.FS.readBinFile path) path password
   let oldDoc ← open' oldPath
   let newDoc ← open' newPath
   let oldInfo ← IO.ofExcept (Json.parse (← Native.info oldDoc))

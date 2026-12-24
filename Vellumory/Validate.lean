@@ -205,9 +205,21 @@ def withPolicy (files : Array String) (target : Array String) (policy : Option S
   let result ← validation
   return (result, ← IO.ofExcept (← IO.wait checks))
 
-def run (file : String) (flavour : String) (maxChecks : Nat := 20) (profile policy : Option String := none) :
-    IO Json := do
-  let target ← target flavour profile
+/-- Run ACTION with veraPDF's arguments for a document that PASSWORD opens.
+    veraPDF takes one as an argument only, which every user of the machine
+    could read; but it reads arguments from a file too, one a line. -/
+def withPassword (password : String) (action : Array String → IO α) : IO α := do
+  if password.isEmpty then return ← action #[]
+  IO.FS.withTempDir fun dir => do
+    let arguments := dir / "arguments"
+    IO.FS.writeFile arguments s!"--password\n{password}\n"
+    action #[s!"@{arguments}"]
+
+/-- Validate FILE against FLAVOUR, or PROFILE instead, and check POLICY too.
+    PASSWORD opens the document if it needs one. -/
+def run (file : String) (flavour : String) (maxChecks : Nat := 20) (profile policy : Option String := none)
+    (password : String := "") : IO Json := withPassword password fun access => do
+  let target := (← target flavour profile) ++ access
   let args := #["--format", "json"] ++ target ++ #["--maxfailuresdisplayed", toString maxChecks, file]
   let (report, checks) ← withPolicy #[file] target policy do
     let result ← Shell.run <| Shell.capture { program := ← Shell.locate Tools.verapdf, args }

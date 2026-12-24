@@ -2298,6 +2298,17 @@ to such a document."
   (or vellumory--private-directory vellumory--from-confidential
       (not (member vellumory--password '(nil "")))))
 
+(defun vellumory--make-private-directory ()
+  "Make a directory only its owner can enter, in memory where there is one.
+That is the user's runtime directory, or else the temporary one."
+  (let* ((runtime (getenv "XDG_RUNTIME_DIR"))
+         (temporary-file-directory
+          (if (and runtime (file-directory-p runtime) (file-writable-p runtime))
+              (file-name-as-directory runtime)
+            temporary-file-directory)))
+    ;; `make-temp-file' makes it accessible to its owner alone.
+    (make-temp-file "vellumory-private-" t)))
+
 (defun vellumory--unpack-privately (&optional visited)
   "Write what Emacs reads from the visited file to a file only its owner reads.
 With VISITED the buffer still holds that, and is taken if its bytes are
@@ -2306,13 +2317,7 @@ Return that file.  It is in the user's runtime directory, which is in
 memory on Linux, or else in the temporary one, and is deleted with the
 buffer, on leaving the mode and when Emacs ends."
   (unless vellumory--private-directory
-    (let* ((runtime (getenv "XDG_RUNTIME_DIR"))
-           (temporary-file-directory
-            (if (and runtime (file-directory-p runtime) (file-writable-p runtime))
-                (file-name-as-directory runtime)
-              temporary-file-directory)))
-      ;; `make-temp-file' makes it accessible to its owner alone.
-      (setq vellumory--private-directory (make-temp-file "vellumory-private-" t))))
+    (setq vellumory--private-directory (vellumory--make-private-directory)))
   (let* ((source buffer-file-name)
          (name (file-name-sans-extension (file-name-nondirectory source)))
          (file (expand-file-name (if (file-name-extension name) name (concat name ".pdf"))
