@@ -55,7 +55,22 @@
           inherit system;
           overlays = [
             (_: _: {
-              inherit (nixpkgs-lean.legacyPackages.${system}) lean4;
+              # On macOS Lean is built here, without its own test suite:
+              # cache.nixos.org has no Lean 4.37 for aarch64-darwin, since
+              # Hydra's build of it fails in that suite (12 lake tests and two
+              # others end in "Segmentation fault: 11 ./clean.sh", build
+              # 357865456 of 2026-12-19) after 1 h 40 min.  Vellumory's own
+              # tests then run with this Lean.  Linux takes the cached one.
+              lean4 =
+                let
+                  lean = nixpkgs-lean.legacyPackages.${system}.lean4;
+                in
+                if nixpkgs.lib.hasSuffix "-darwin" system then
+                  lean.overrideAttrs (_: {
+                    doCheck = false;
+                  })
+                else
+                  lean;
               # The compiler Lean was built with: its runtime library needs
               # that compiler's libstdc++ (GCC 16) at link time.
               leanCc = nixpkgs-lean.legacyPackages.${system}.stdenv.cc;
