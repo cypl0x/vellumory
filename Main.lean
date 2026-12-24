@@ -3,6 +3,7 @@ import Vellumory.Pdf
 import Vellumory.Geometry
 import Vellumory.Worker
 import Vellumory.Edit
+import Vellumory.TextLayer
 import Vellumory.Validate
 import Vellumory.DocDiff
 import Vellumory.Preflight
@@ -358,6 +359,18 @@ def runMerge (p : Parsed) : IO UInt32 := jsonCommand do
   -- --file=: a name such as 2-3 given positionally would be a page range.
   Edit.runQpdf (#[Edit.pathArg inputs[0]!, "--pages", "--file=."] ++ (inputs.extract 1 inputs.size).map ("--file=" ++ ·) ++ #["--", Edit.pathArg output, "--deterministic-id", "--newline-before-endstream"])
   return .mkObj [("output", .str output), ("inputs", toJson inputs)]
+/-- The text of a DjVu file for its conversion: ddjvu writes images only. -/
+def runTextLayer (p : Parsed) : IO UInt32 := jsonCommand do
+  let pages ← TextLayer.apply (p.positionalArg! "source" |>.as! String) (fileArg p)
+  return .mkObj [("pages", toJson pages)]
+def textLayerCmd : Cmd := `[Cli|
+  "text-layer" VIA runTextLayer;
+  "Give a PDF converted from a DjVu file that file's text, invisibly, for search and selection."
+  ARGS:
+    source : String; "The DjVu file."
+    file : String; "Its conversion, changed in place."
+]
+
 def mergeCmd : Cmd := `[Cli|
   merge VIA runMerge; "Concatenate documents; document-level data comes from the first."
   ARGS:
@@ -445,6 +458,7 @@ def rootCmd : Cmd := `[Cli|
     extractCmd;
     splitCmd;
     mergeCmd;
+    textLayerCmd;
     composeCmd
 ]
 

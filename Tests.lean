@@ -5,6 +5,7 @@ import Vellumory.Worker
 import Vellumory.Fixtures
 import Vellumory.Scheduler
 import Vellumory.Edit
+import Vellumory.TextLayer
 import Vellumory.Validate
 import Vellumory.DocDiff
 import Vellumory.Metadata
@@ -1949,6 +1950,29 @@ def testWorkerDocuments : IO Unit := do
     ensure ((← child.wait) == 0) "worker exits cleanly"
   IO.println "PASS one worker for many documents: requests by document, close"
 
+/-- The text of a DjVu file as `djvused -e output-txt` prints it, and the
+    PDF of invisible text made of it: read back by MuPDF, word for word. -/
+def testTextLayer : IO Unit := do
+  let script := "select; remove-txt\n# ------------------------- \nselect \"b.djvu\" # page 2\nset-txt\n" ++
+    "(page 0 0 800 1000\n (line 100 900 700 940\n  (word 100 900 300 940 \"Caf\\303\\251\")\n" ++
+    "  (word 320 900 700 940 \"\\\"quoted\\\" (it)\")))\n\n.\n" ++
+    "# ------------------------- \nselect \"c.djvu\" # page 3\nset-txt\n(page 0 0 800 1000 \"\")\n\n.\n"
+  let pages := TextLayer.pages script
+  ensure (pages.size == 2 && pages[0]!.1 == 2) s!"pages of the script: {pages.size}"
+  let words := pages[0]!.2.words
+  ensure (words.map (·.text) == #["Café", "\"quoted\" (it)"]) s!"words: {words.map (·.text)}"
+  -- A word has its own sides, and the bottom and height of its line.
+  ensure (words[1]!.left == 320 && words[1]!.right == 700 && words[1]!.bottom == 900 && words[1]!.height == 40)
+    "box of a word"
+  ensure pages[1]!.2.words.isEmpty "a page with empty text has no words"
+  let bytes := TextLayer.document #[(400, 500), (400, 500), (400, 500)] pages
+  let doc ← Native.openDocument bytes ""
+  ensure ((← Native.pageSizes doc) == #[(400, 500), (400, 500), (400, 500)]) "page sizes of the text document"
+  ensure ((← Native.pageText doc 0).trimAscii.isEmpty) "a page without text is empty"
+  let text ← Native.pageText doc 1
+  ensure ((text.splitOn "Café").length == 2 && (text.splitOn "\"quoted\" (it)").length == 2) s!"text read back: {text}"
+  IO.println "PASS the text of a DjVu file: read from djvused, written invisibly, read back"
+
 def main (args : List String) : IO UInt32 := do
   match args with
   | "--echo-args" :: rest => IO.println (toJson rest).compress; return 0
@@ -1960,6 +1984,7 @@ def main (args : List String) : IO UInt32 := do
   | _ =>
     try
       testJson
+      testTextLayer
       testGeometry
       testShell
       testPdf

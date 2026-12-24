@@ -42,6 +42,7 @@
 (defvar vellumory--original-file)
 (defvar vellumory-cache-directory)
 (defvar vellumory-watch-file)
+(defvar vellumory-program)
 (declare-function vellumory-mode "vellumory" ())
 (declare-function vellumory-reload "vellumory" ())
 
@@ -79,7 +80,9 @@ flows it into pages, as it does an e-book, leaving pictures out."
                     (set-buffer-multibyte nil)
                     (insert-file-contents-literally file)
                     (secure-hash 'sha256 (current-buffer))))
-         (hash (secure-hash 'sha256 (concat content (prin1-to-string (cdr entry))))))
+         ;; A DjVu file's conversion with its text is another than one without.
+         (hash (secure-hash 'sha256 (concat content (prin1-to-string (cdr entry))
+                                            (if (vellumory--djvu-text-p file) "+text" "")))))
     (expand-file-name (format "converted/%s/%s.pdf" (substring hash 0 2) hash) vellumory-cache-directory)))
 
 (defun vellumory--convert (file entry target callback)
@@ -104,13 +107,34 @@ flows it into pages, as it does an e-book, leaving pictures out."
            (let ((failure (cond ((not (zerop (process-exit-status process)))
                                  (format "%s failed: %s" (cadr entry)
                                          (with-current-buffer log (string-trim (buffer-string)))))
-                                ((not (file-exists-p output)) (format "%s wrote no PDF" (cadr entry))))))
-             (unless failure
-               (make-directory (file-name-directory target) t)
-               (rename-file output target t))
+                                ((not (file-exists-p output)) (format "%s wrote no PDF" (cadr entry)))))
+                 (finish (lambda (failure)
+                           (unless failure
+                             (make-directory (file-name-directory target) t)
+                             (rename-file output target t))
+                           (delete-directory directory t)
+                           (funcall callback failure))))
              (kill-buffer log)
-             (delete-directory directory t)
-             (funcall callback failure))))))))
+             (if (or failure (not (vellumory--djvu-text-p file))) (funcall finish failure)
+               ;; ddjvu writes page images: the worker puts the file's text
+               ;; under them.  Without it the pages are still read.
+               (let ((default-directory (vellumory--existing-directory)))
+                 (make-process
+                  :name "vellumory-convert-text" :buffer nil :noquery t :connection-type 'pipe
+                  :command (list vellumory-program "text-layer" (expand-file-name file) output)
+                  :sentinel
+                  (lambda (process _event)
+                    (unless (process-live-p process)
+                      (unless (zerop (process-exit-status process))
+                        (message "Vellumory: the text of %s could not be added; its pages are shown without"
+                                 (file-name-nondirectory file)))
+                      (funcall finish nil)))))))))))))
+
+(defun vellumory--djvu-text-p (file)
+  "Whether FILE is a DjVu file whose text DjVuLibre's djvused can print."
+  (and (member (downcase (or (file-name-extension file) "")) '("djvu" "djv"))
+       (executable-find "djvused")
+       t))
 
 (defun vellumory--show-converted (target file)
   "Read TARGET, the conversion of FILE, in this buffer."

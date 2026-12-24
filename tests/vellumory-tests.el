@@ -3015,7 +3015,7 @@ bytes back when leaving, and a recompiled DVI shown converted anew."
     (skip-unless (and program fixtures (executable-find "dvipdfmx") (executable-find "ps2pdf")
                       (executable-find "ddjvu")))
     (unwind-protect
-        (pcase-dolist (`(,name ,pages ,text) '(("doc.dvi" 2 "Converted") ("doc.ps" 2 "Converted") ("doc.djvu" 1 nil)))
+        (pcase-dolist (`(,name ,pages ,text) '(("doc.dvi" 2 "Converted") ("doc.ps" 2 "Converted") ("doc.djvu" 1 "Hidden café layer")))
           (let* ((file (expand-file-name name directory)) buffer)
             (copy-file (expand-file-name name fixtures) file)
             (set-file-modes file #o644)

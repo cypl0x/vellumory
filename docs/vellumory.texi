@@ -2155,6 +2155,13 @@ are left out.  PostScript is left to @code{ps-mode}@comma{} where it is usually
 edited: read a PostScript file with @code{M-x vellumory-converted-mode}
 (@code{vellumory-converted-not-visited} lists the formats treated this way).
 
+@code{ddjvu} writes a DjVu file's pages as images.  The text such a file carries
+(the hidden layer that OCR leaves in a scan) is put under the converted
+pages as invisible text@comma{} word by word at its place@comma{} read with @code{djvused}
+from the same DjVuLibre.  So a DjVu file with text can be searched@comma{} and
+its text selected and copied@comma{} like a PDF's; one without text stays a
+series of images.
+
 @table @asis
 @item @kbd{M-x vellumory-converted-mode}
 @findex vellumory-converted-mode

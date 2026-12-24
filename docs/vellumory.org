@@ -1381,6 +1381,13 @@ are left out.  PostScript is left to ~ps-mode~, where it is usually
 edited: read a PostScript file with ~M-x vellumory-converted-mode~
 (~vellumory-converted-not-visited~ lists the formats treated this way).
 
+~ddjvu~ writes a DjVu file's pages as images.  The text such a file carries
+(the hidden layer that OCR leaves in a scan) is put under the converted
+pages as invisible text, word by word at its place, read with ~djvused~
+from the same DjVuLibre.  So a DjVu file with text can be searched, and
+its text selected and copied, like a PDF's; one without text stays a
+series of images.
+
 #+attr_texinfo: :compact t
 - Key: M-x vellumory-converted-mode :: Read the file in this buffer
   converted to PDF.

@@ -24,6 +24,7 @@
 (?i)comparepdf
 (?i)dalanicolai
 (?i)ddjvu
+(?i)djvused
 (?i)debounced
 (?i)dev
 (?i)dired

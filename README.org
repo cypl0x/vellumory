@@ -857,6 +857,7 @@ Optional programs, each enabling only what its row says:
 | LuaLaTeX of TeX Live 2025 or newer | Org export through LaTeX                                |
 | Typst 0.14 or newer and ox-typst   | Org export through Typst                                |
 | dvipdfmx, ps2pdf, ddjvu, soffice   | reading DVI, PostScript, DjVu, office files             |
+| djvused (with ddjvu, DjVuLibre)    | a DjVu file's text: search, selection, copying          |
 
 The Nix build compiles the exact paths of qpdf, fix-qdf, veraPDF and
 ocrmypdf into the worker; other builds look for them on =PATH=.
