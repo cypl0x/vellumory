@@ -6,6 +6,11 @@ where the prebuilt archives are.
 
 * Not yet released (on main)
 
+- The text of a note, a comment or text on the page is typed in a window
+  below the document, on as many lines as it takes (~C-c C-c~ takes it,
+  ~C-c C-k~ gives up), in ~text-mode~ or the mode
+  ~vellumory-note-major-mode~ names; ~vellumory-note-input~ brings the
+  minibuffer back.
 - A worker that ends while documents are open is replaced by itself and
   the documents are opened again where they were; after three ends within
   a minute it is left stopped and the header line says so (~r~ tries once

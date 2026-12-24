@@ -73,6 +73,76 @@
   "Points of the text written on pages (`vellumory-add-text'), 4 to 144."
   :type 'number)
 
+(defcustom vellumory-note-input 'buffer
+  "Where the text of a note, a comment or text on the page is typed.
+`buffer': in a window below the document, with as many lines as it
+takes, in `vellumory-note-major-mode'.  `minibuffer': on one line."
+  :type '(choice (const :tag "A buffer below the document" buffer)
+                 (const :tag "The minibuffer" minibuffer)))
+
+(defcustom vellumory-note-major-mode #'text-mode
+  "Major mode of the buffer a note is written in, such as `org-mode'.
+The text goes into the document as typed: nothing there renders markup."
+  :type 'function)
+
+;;;; Typing the text
+
+(defvar vellumory--note-text nil
+  "The text finished with `vellumory-note-edit-done', for its reader.")
+
+(defun vellumory-note-edit-done ()
+  "Take the text of this buffer for the note."
+  (interactive)
+  (setq vellumory--note-text (buffer-substring-no-properties (point-min) (point-max)))
+  (exit-recursive-edit))
+
+(defun vellumory-note-edit-abort ()
+  "Give up the note: nothing is written to the document."
+  (interactive)
+  (abort-recursive-edit))
+
+(defvar-keymap vellumory-note-edit-mode-map
+  :doc "Keys while a note is written in its buffer."
+  "C-c C-c" #'vellumory-note-edit-done
+  "C-x C-s" #'vellumory-note-edit-done
+  "C-c C-k" #'vellumory-note-edit-abort)
+
+(define-minor-mode vellumory-note-edit-mode
+  "Finish or give up the note written in this buffer.
+\\{vellumory-note-edit-mode-map}"
+  :lighter " Note" :interactive nil)
+
+;;;###autoload
+(defun vellumory--read-note (what &optional initial)
+  "Read the text of WHAT, such as \"Note\", from the user; start with INITIAL.
+In a buffer below the document, or in the minibuffer: see
+`vellumory-note-input'.  Giving up quits the command that asked."
+  (if (or noninteractive (eq vellumory-note-input 'minibuffer))
+      (read-string (concat what ": ") initial)
+    (let ((buffer (generate-new-buffer (format "*Vellumory: %s*" (downcase what))))
+          (windows (current-window-configuration)))
+      (setq vellumory--note-text nil)
+      (unwind-protect
+          (progn
+            (with-current-buffer buffer
+              (funcall vellumory-note-major-mode)
+              (when initial (insert initial))
+              (set-buffer-modified-p nil)
+              (setq buffer-undo-list nil)
+              (vellumory-note-edit-mode 1)
+              (setq-local header-line-format
+                          (substitute-command-keys
+                           (format "%s: \\`C-c C-c' takes it, \\`C-c C-k' gives up" what))))
+            (pop-to-buffer buffer '(display-buffer-below-selected (window-height . 8)))
+            ;; Typing is what this buffer is for.
+            (when (and (bound-and-true-p evil-local-mode) (fboundp 'evil-insert-state))
+              (evil-insert-state))
+            (recursive-edit)
+            (unless vellumory--note-text (user-error "%s given up" what))
+            (string-trim-right vellumory--note-text))
+        (when (buffer-live-p buffer) (kill-buffer buffer))
+        (set-window-configuration windows)))))
+
 ;;;; Creating
 
 (defun vellumory--annotation-operation (kind page &rest fields)
@@ -100,7 +170,7 @@ Its contents are COMMENT, or else the marked text."
 
 (defun vellumory--comment (arg)
   "A comment read from the user when ARG, the prefix argument, is non-nil."
-  (and arg (read-string "Comment: ")))
+  (and arg (vellumory--read-note "Comment")))
 
 ;;;###autoload
 (defun vellumory-highlight (&optional comment)
@@ -140,7 +210,7 @@ With a prefix argument, ask for a COMMENT."
 ;;;###autoload
 (defun vellumory-add-note (location contents)
   "Put a note with CONTENTS at LOCATION, (PAGE X Y), chosen by a click."
-  (interactive (list (vellumory--read-click "Click where the note goes") (read-string "Note: ")))
+  (interactive (list (vellumory--read-click "Click where the note goes") (vellumory--read-note "Note")))
   (pcase-let ((`(,page ,x ,y) location))
     (vellumory--edit (vellumory--annotation-operation "Text" page :contents contents :rect (vector x y x y)))))
 
@@ -148,10 +218,10 @@ With a prefix argument, ask for a COMMENT."
 (defun vellumory-add-text (location contents)
   "Write CONTENTS on the page at LOCATION, (PAGE X Y), chosen by a click.
 The text starts there, `vellumory-annotation-text-size' points large and
-in the colour of FreeText in `vellumory-annotation-colors'.  A line break
-typed with \\[quoted-insert] in the prompt starts a new line.  Its font is
-embedded, so PDF/A documents stay PDF/A."
-  (interactive (list (vellumory--read-click "Click where the text goes") (read-string "Text: ")))
+in the colour of FreeText in `vellumory-annotation-colors'.  Each line
+typed is a line on the page.  Its font is embedded, so PDF/A documents
+stay PDF/A."
+  (interactive (list (vellumory--read-click "Click where the text goes") (vellumory--read-note "Text")))
   (when (string-blank-p contents) (user-error "No text to write"))
   (pcase-let ((`(,page ,x ,y) location))
     (vellumory--edit (vellumory--annotation-operation "FreeText" page :contents contents :rect (vector x y x y)))))
@@ -385,7 +455,7 @@ The list is read again once the edit has had time to land."
 
 (defun vellumory-annotation-list-edit (contents)
   "Replace the text of the annotation on this line with CONTENTS."
-  (interactive (list (read-string "Text: " (alist-get 'contents (vellumory--annotation-at-point)))))
+  (interactive (list (vellumory--read-note "Text" (alist-get 'contents (vellumory--annotation-at-point)))))
   (vellumory--annotation-list-change #'vellumory-annotation-set-text contents))
 
 (defun vellumory-annotation-list-color (color)

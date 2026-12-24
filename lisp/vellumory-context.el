@@ -57,6 +57,7 @@
 (declare-function vellumory-sidebar-switch "vellumory-navigation" (&optional event))
 (declare-function vellumory-outline "vellumory-navigation" ())
 (declare-function vellumory-thumbnails "vellumory-thumbnails" ())
+(declare-function vellumory--read-note "vellumory-annotate" (what &optional initial))
 (declare-function vellumory-add-note "vellumory-annotate" (location contents))
 (declare-function vellumory-add-text "vellumory-annotate" (location contents))
 (declare-function vellumory-highlight "vellumory-annotate" (&optional comment))
@@ -223,7 +224,7 @@
       (vellumory-context--item menu "Edit the text…"
                                (lambda () (interactive)
                                  (vellumory-annotation-set-text
-                                  annotation (read-string "Text: " (alist-get 'contents annotation)))))
+                                  annotation (vellumory--read-note "Text" (alist-get 'contents annotation)))))
       (vellumory-context--item menu "Colour…"
                                (lambda () (interactive)
                                  (vellumory-annotation-set-color annotation (vellumory--read-annotation-color annotation))))
@@ -251,9 +252,9 @@
     (when location
       ;; Where the click landed: no second click to choose the place.
       (vellumory-context--item menu "Write text here…"
-                               (lambda () (interactive) (vellumory-add-text location (read-string "Text: "))))
+                               (lambda () (interactive) (vellumory-add-text location (vellumory--read-note "Text"))))
       (vellumory-context--item menu "Add a note here…"
-                               (lambda () (interactive) (vellumory-add-note location (read-string "Note: "))))
+                               (lambda () (interactive) (vellumory-add-note location (vellumory--read-note "Note"))))
       (vellumory-context--separator menu)
       (vellumory-context--page-items menu (current-buffer) (car location)))
     (vellumory-context--common menu)))

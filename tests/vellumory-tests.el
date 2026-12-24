@@ -167,6 +167,32 @@
             (should (string-prefix-p "warning number " (buffer-string))))
         (delete-process pipe)))))
 
+(ert-deftest vellumory-note-is-written-in-a-buffer ()
+  "The text of a note is typed in a buffer of its own, in the major mode
+asked for and with its initial text; C-c C-c takes it without the blank
+end, the buffer is gone afterwards; leaving without it gives the command
+up; the minibuffer serves when that is asked for."
+  (require 'vellumory-annotate)
+  (let ((noninteractive nil) (vellumory-note-input 'buffer) (vellumory-note-major-mode #'text-mode) seen)
+    (save-window-excursion
+      (cl-letf (((symbol-function 'exit-recursive-edit) #'ignore)
+                ((symbol-function 'recursive-edit)
+                 (lambda ()
+                   (setq seen (list major-mode vellumory-note-edit-mode (buffer-string)
+                                    (key-binding (kbd "C-c C-c")) (key-binding (kbd "C-c C-k"))))
+                   (goto-char (point-max))
+                   (insert "\nsecond line\n\n")
+                   (vellumory-note-edit-done))))
+        (should (equal (vellumory--read-note "Note" "first") "first\nsecond line"))
+        (should (equal seen '(text-mode t "first" vellumory-note-edit-done vellumory-note-edit-abort)))
+        (should-not (seq-some (lambda (b) (string-prefix-p "*Vellumory: note" (buffer-name b))) (buffer-list))))
+      (cl-letf (((symbol-function 'recursive-edit) #'ignore))
+        (should-error (vellumory--read-note "Note") :type 'user-error)
+        (should-not (seq-some (lambda (b) (string-prefix-p "*Vellumory: note" (buffer-name b))) (buffer-list))))
+      (let ((vellumory-note-input 'minibuffer))
+        (cl-letf (((symbol-function 'read-string) (lambda (prompt &optional initial &rest _) (list prompt initial))))
+          (should (equal (vellumory--read-note "Comment" "x") '("Comment: " "x"))))))))
+
 (defun vellumory-test--opened-again ()
   "Non-nil once the document of this buffer was opened by a worker again."
   (not (string-match-p "\\`\\(Worker stopped\\|Opening\\)" (or vellumory--status ""))))

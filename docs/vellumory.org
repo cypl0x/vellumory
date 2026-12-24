@@ -1909,6 +1909,16 @@ the same bytes.
 The right-click menu on a page writes text or adds a note where you
 clicked, without a second click.
 
+#+cindex: typing a note
+The text of a note, of a comment and of text on the page is typed in a
+window below the document, on as many lines as it takes: ~C-c C-c~ (or
+~C-x C-s~) takes it, ~C-c C-k~ gives it up and with it the command.
+Editing the text of an annotation opens the same window with the text it
+has.  The buffer is in ~text-mode~; ~vellumory-note-major-mode~ names
+another, such as ~org-mode~ (the text goes into the document as typed:
+PDF notes are plain text).  With ~vellumory-note-input~ set to ~minibuffer~
+the text is asked for on one line in the minibuffer instead.
+
 ** Listing, editing and deleting
 #+cindex: annotation list
 #+findex: vellumory-annotation-list-mode
@@ -3538,6 +3548,11 @@ reason.
   0.0 0.0))~.
 - User Option: vellumory-annotation-text-size :: Points of the text
   ~vellumory-add-text~ writes, 4 to 144.  Default: ~12~.
+- User Option: vellumory-note-input :: Where the text of a note, a comment
+  or text on the page is typed: ~buffer~, a window below the document, or
+  ~minibuffer~.  Default: ~buffer~.
+- User Option: vellumory-note-major-mode :: The major mode of the buffer a
+  note is typed in.  Default: ~text-mode~.
 - User Option: vellumory-annotation-movable-types :: The types of
   annotation that dragging on the page moves.  Default: ~("Text" "FreeText"
   "FileAttachment" "Stamp" "Caret" "Sound")~.

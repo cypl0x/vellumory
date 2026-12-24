@@ -2983,6 +2983,16 @@ Click where the text goes@comma{} then type it:
 The right-click menu on a page writes text or adds a note where you
 clicked@comma{} without a second click.
 
+@cindex typing a note
+The text of a note@comma{} of a comment and of text on the page is typed in a
+window below the document@comma{} on as many lines as it takes: @code{C-c C-c} (or
+@code{C-x C-s}) takes it@comma{} @code{C-c C-k} gives it up and with it the command.
+Editing the text of an annotation opens the same window with the text it
+has.  The buffer is in @code{text-mode}; @code{vellumory-note-major-mode} names
+another@comma{} such as @code{org-mode} (the text goes into the document as typed:
+PDF notes are plain text).  With @code{vellumory-note-input} set to @code{minibuffer}
+the text is asked for on one line in the minibuffer instead.
+
 @node Listing editing and deleting
 @section Listing@comma{} editing and deleting
 
@@ -5451,6 +5461,17 @@ The colour of each kind of
 @defopt vellumory-annotation-text-size
 Points of the text
   @code{vellumory-add-text} writes@comma{} 4 to 144.  Default: @code{12}.
+@end defopt
+
+@defopt vellumory-note-input
+Where the text of a note@comma{} a comment
+  or text on the page is typed: @code{buffer}@comma{} a window below the document@comma{} or
+  @code{minibuffer}.  Default: @code{buffer}.
+@end defopt
+
+@defopt vellumory-note-major-mode
+The major mode of the buffer a
+  note is typed in.  Default: @code{text-mode}.
 @end defopt
 
 @defopt vellumory-annotation-movable-types
