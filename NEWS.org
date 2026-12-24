@@ -26,6 +26,12 @@ where the prebuilt archives are.
 - PDFs encrypted with GnuPG (=paper.pdf.gpg=) and compressed with xz, bzip2
   or zstd open, read only.  The decrypted copy is in a directory only its
   owner can enter, and goes when the document is closed.
+- Finding text: ~RET~ stays at the match shown.  Pressed after the match had
+  come up, it went back to where the search began.
+- ~B~ (~C-o~ with evil) also returns from going to a page, to the first or
+  last one, to a page preview's page and to a match; before, only from
+  links, headings, annotations and the like.  In windows that follow each
+  other it returns to the very view there was.
 - A gzip-compressed PDF (=paper.pdf.gz=) can be edited, exported from and
   validated; it stays compressed, and undo gives back its very bytes.
   ~C-x C-w~ writes the PDF itself, uncompressed.

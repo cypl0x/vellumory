@@ -2682,9 +2682,14 @@ Undo that.
 These are the keys pdf-tools uses too.  They are also @code{[} and @code{]} in the
 command menu@comma{} @code{C-o} and @code{C-i} with evil@comma{} and @code{[} and @code{]} on Doom's localleader.
 
-Following a link within the document (also from its preview)@comma{} an Org
-link@comma{} a register@comma{} a Sync@TeX{} forward search or an entry of the annotation
-list each remember where you were.  Going to a page with @code{g} does not.
+Everything that takes you elsewhere at once remembers where you were:
+following a link within the document (also from its preview)@comma{} an Org link@comma{}
+a register@comma{} a Sync@TeX{} forward search@comma{} an entry of the contents or of the
+annotation list@comma{} going to a page (@code{g}@comma{} @code{<} and @code{>}@comma{} by its label@comma{} by a
+click on its preview; @code{gg} and @code{G} with evil) and finding text.  Going on
+from match to match is one jump@comma{} which returns to where that began.
+Scrolling and turning pages are not jumps.  The last 100 positions are
+kept.
 
 @node Bookmarks and registers
 @section Bookmarks and registers

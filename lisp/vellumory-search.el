@@ -42,6 +42,8 @@
 (declare-function vellumory--refresh "vellumory" (&optional force))
 (declare-function vellumory--reading-position "vellumory" (&optional window))
 (declare-function vellumory--restore-position "vellumory" (position &optional window))
+(declare-function vellumory--place "vellumory-select" ())
+(declare-function vellumory--remember-position "vellumory-select" (&optional place))
 (declare-function vellumory--note-motion "vellumory" (pixels))
 (declare-function vellumory--page-description "vellumory-navigation" (page))
 (declare-function vellumory--lines "vellumory-caret" (page))
@@ -280,13 +282,21 @@ page by page, wrapping around the document."
                 :after (cdr current) :y (or (alist-get 'y position) 0)))
     (vellumory--pump)))
 
+(defun vellumory--search-again (direction)
+  "Visit the next match in DIRECTION, a jump `vellumory-history-back' undoes.
+Going on from match to match is one jump: it returns to where that began."
+  (let ((place (and (not (memq last-command '(vellumory-search-next vellumory-search-previous)))
+                    (vellumory--place))))
+    (vellumory--search-move direction)
+    (when place (vellumory--remember-position place))))
+
 (defun vellumory-search-next ()
   "Visit the next text match, wrapping at the end of the document."
-  (interactive) (vellumory--search-move 1))
+  (interactive) (vellumory--search-again 1))
 
 (defun vellumory-search-previous ()
   "Visit the previous text match, wrapping at the start of the document."
-  (interactive) (vellumory--search-move -1))
+  (interactive) (vellumory--search-again -1))
 
 (defun vellumory-search-quit ()
   "Stop pending PDF search work before quitting the current command."
@@ -362,8 +372,11 @@ for subsequent matches, and \\[vellumory-search-clear] to clear highlights.
 This searches the extracted text (OCR it first for scans)."
   (interactive "P")
   (unless vellumory--pages (user-error "PDF is still opening"))
-  (let* ((source (current-buffer)) (origin (vellumory--reading-position))
-         (sensitive (and sensitive t)) (session (list source sensitive origin regexp)) committed query)
+  (let* ((source (current-buffer)) (origin (vellumory--place))
+         (sensitive (and sensitive t)) (session (list source sensitive origin regexp)) committed query
+         ;; Else Emacs, leaving the minibuffer, scrolls the window back from
+         ;; the match it shows.
+         (read-minibuffer-restore-windows nil))
     (vellumory-search-clear)
     (unwind-protect
         (progn
@@ -391,7 +404,9 @@ This searches the extracted text (OCR it first for scans)."
                   (read-string (format "Find %s%s: " (if regexp "regexp" "text") (if sensitive " (case sensitive)" ""))
                                nil 'vellumory-search-history)))
           (setq committed t)
-          (with-current-buffer source (vellumory--search-begin query sensitive origin (nth 3 session))))
+          (with-current-buffer source
+            (unless (string-empty-p query) (vellumory--remember-position origin))
+            (vellumory--search-begin query sensitive origin (nth 3 session))))
       (when (buffer-live-p source)
         (with-current-buffer source
           (when (timerp vellumory--search-input-timer) (cancel-timer vellumory--search-input-timer))
@@ -590,6 +605,9 @@ at a time.  RET or \\<global-map>\\[next-error] opens a match\\='s document ther
     (pop-to-buffer source)
     ;; The exact matched text, from the top of its page.
     (with-current-buffer source
+      ;; From match to match is one jump, as in `vellumory--search-again'.
+      (unless (memq last-command '(next-error previous-error next-error-no-select previous-error-no-select))
+        (vellumory--remember-position))
       (vellumory-search-clear)
       (vellumory--search-begin (cadr match) t `((page . ,(car match)) (y . 0))))))
 

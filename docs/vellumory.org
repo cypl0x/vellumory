@@ -1744,9 +1744,14 @@ After following a link you will often want to return.
 These are the keys pdf-tools uses too.  They are also ~[~ and ~]~ in the
 command menu, ~C-o~ and ~C-i~ with evil, and ~[~ and ~]~ on Doom's localleader.
 
-Following a link within the document (also from its preview), an Org
-link, a register, a SyncTeX forward search or an entry of the annotation
-list each remember where you were.  Going to a page with ~g~ does not.
+Everything that takes you elsewhere at once remembers where you were:
+following a link within the document (also from its preview), an Org link,
+a register, a SyncTeX forward search, an entry of the contents or of the
+annotation list, going to a page (~g~, ~<~ and ~>~, by its label, by a
+click on its preview; ~gg~ and ~G~ with evil) and finding text.  Going on
+from match to match is one jump, which returns to where that began.
+Scrolling and turning pages are not jumps.  The last 100 positions are
+kept.
 
 ** Bookmarks and registers
 #+cindex: bookmarks

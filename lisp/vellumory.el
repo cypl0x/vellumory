@@ -1726,11 +1726,22 @@ run since the last movement."
 
 ;;;; Navigation commands
 
+(declare-function vellumory--place "vellumory-select" ())
+(declare-function vellumory--at-place-p "vellumory-select" (place))
+(declare-function vellumory--remember-position "vellumory-select" (&optional place))
+
 (defun vellumory-goto-page (page)
-  "Jump to one-based PAGE."
+  "Jump to one-based PAGE; \\<vellumory-mode-map>\\[vellumory-history-back] returns."
   (interactive (list (if (and current-prefix-arg (not (consp current-prefix-arg)))
                          (prefix-numeric-value current-prefix-arg)
                        (read-number "Page: " (1+ (or vellumory--current-page 0))))))
+  (let ((before (vellumory--place)))
+    (vellumory--show-page page)
+    (unless (or (null before) (vellumory--at-place-p before))
+      (vellumory--remember-position before))))
+
+(defun vellumory--show-page (page)
+  "Show one-based PAGE from its top, as turning pages does: not a jump."
   (unless (and vellumory--pages (<= 1 page (length vellumory--pages))) (user-error "Page outside document"))
   (vellumory--stop-animation)
   ;; A jump is not continuous motion: render the destination sharp at once.
@@ -1754,15 +1765,15 @@ run since the last movement."
 
 (defun vellumory-next-page (&optional count)
   "Go forward COUNT pages, or COUNT spreads when pages are side by side." (interactive "p")
-  (vellumory-goto-page (1+ (vellumory--step-page (or vellumory--current-page 0) (or count 1)))))
+  (vellumory--show-page (1+ (vellumory--step-page (or vellumory--current-page 0) (or count 1)))))
 (defun vellumory-previous-page (&optional count)
   "Go back COUNT pages (or spreads), or to the top of the current one.
 The top, when the window is below it and COUNT is 1."
   (interactive "p")
   (let* ((position (vellumory--reading-position))
          (page (car (vellumory--spread-pages (alist-get 'page position)))))
-    (vellumory-goto-page (1+ (if (and (= (or count 1) 1) (> (alist-get 'y position) 1)) page
-                               (vellumory--step-page page (- (or count 1))))))))
+    (vellumory--show-page (1+ (if (and (= (or count 1) 1) (> (alist-get 'y position) 1)) page
+                                (vellumory--step-page page (- (or count 1))))))))
 
 (defun vellumory-cycle-spread ()
   "Lay out single pages, book spreads (first page alone) or pairs, in turn."
@@ -1825,7 +1836,7 @@ Either way the point at the middle of the window stays in place."
          (width (/ (- (vellumory--body-width) 16 (* (1- (vellumory--columns)) vellumory-spread-gap))
                    (float (vellumory--columns)))))
     (vellumory--set-zoom (min 1.0 (/ (/ height ratio) width)))
-    (vellumory-goto-page (1+ page))))
+    (vellumory--show-page (1+ page))))
 
 (defcustom vellumory-content-padding 12
   "Pixels of paper kept on each side when fitting the content to the window."

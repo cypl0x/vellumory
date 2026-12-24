@@ -78,6 +78,7 @@
 (declare-function vellumory-page-text "vellumory" ())
 (declare-function vellumory-extract-pages "vellumory-edit" (spec output))
 (declare-function vellumory-goto-page "vellumory" (page))
+(declare-function vellumory--remember-position "vellumory-select" (&optional place))
 (declare-function vellumory-occur "vellumory-search" (regexp))
 (declare-function vellumory-search "vellumory-search" (&optional sensitive))
 (declare-function vellumory-keep-pages "vellumory-edit" (spec))
@@ -107,6 +108,7 @@
 
 (defun vellumory--show-line (line)
   "Show LINE, (PAGE . TEXT), highlighted from the top of its page."
+  (vellumory--remember-position)
   (vellumory-search-clear)
   (vellumory--search-begin (cdr line) t `((page . ,(car line)) (y . 0))))
 

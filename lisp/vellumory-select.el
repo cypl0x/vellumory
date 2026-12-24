@@ -246,27 +246,67 @@ opened with `browse-url', after asking when
 (defvar-local vellumory--forward nil)
 (declare-function vellumory--reading-position "vellumory" (&optional window))
 
-(defun vellumory--remember-position ()
-  "Record the reading position for `vellumory-history-back'.
-The positions `vellumory-history-forward' would return to are forgotten."
+(defvar vellumory-follow-mode)
+(defconst vellumory--places-kept 100 "Positions kept to return to, the newest.")
+
+(defun vellumory--place ()
+  "The reading position, to return to.
+Of windows that follow each other it also names the one it is of, for the
+same page in another of them is another view."
   (when-let* ((position (vellumory--reading-position)))
-    (push position vellumory--back) (setq vellumory--forward nil)))
+    (if vellumory-follow-mode
+        (cons (cons 'window (get-buffer-window (current-buffer))) position)
+      position)))
+
+(defun vellumory--place-window (place)
+  "The window PLACE is of if that still follows others here, else nil."
+  (let ((window (alist-get 'window place)))
+    (and vellumory-follow-mode (window-live-p window)
+         (eq (window-buffer window) (current-buffer))
+         window)))
+
+(defun vellumory--at-place-p (place)
+  "Non-nil if PLACE is what is shown now, but for rounding."
+  (when-let* ((here (vellumory--reading-position (vellumory--place-window place))))
+    (and (eql (alist-get 'page here) (alist-get 'page place))
+         (< (abs (- (alist-get 'y here) (alist-get 'y place))) 2))))
+
+(defun vellumory--remember-position (&optional place)
+  "Record PLACE, by default the one shown, for `vellumory-history-back'.
+The positions `vellumory-history-forward' would return to are forgotten."
+  (when-let* ((place (or place (vellumory--place))))
+    (setq vellumory--forward nil)
+    (unless (equal place (car vellumory--back))
+      (push place vellumory--back)
+      (when (nthcdr vellumory--places-kept vellumory--back)
+        (setq vellumory--back (take vellumory--places-kept vellumory--back))))))
+
+(defun vellumory--return-to (places)
+  "Show the first of PLACES that is not shown already; return those after it.
+Return the symbol `none' if there is none."
+  (while (and places (vellumory--at-place-p (car places))) (setq places (cdr places)))
+  (if (null places) 'none
+    (vellumory--restore-position (car places) (vellumory--place-window (car places)))
+    (vellumory--refresh t)
+    (cdr places)))
 
 (defun vellumory-history-back ()
-  "Return to the position before the last link or jump."
+  "Return to the position before the last jump.
+Following a link is one, and so is going to a page, a heading or a match;
+turning pages and scrolling are not."
   (interactive)
-  (unless vellumory--back (user-error "No earlier position"))
-  (push (vellumory--reading-position) vellumory--forward)
-  (vellumory--restore-position (pop vellumory--back))
-  (vellumory--refresh t))
+  (let* ((here (vellumory--place)) (left (vellumory--return-to vellumory--back)))
+    (when (eq left 'none) (user-error "No earlier position"))
+    (setq vellumory--back left)
+    (when here (push here vellumory--forward))))
 
 (defun vellumory-history-forward ()
   "Undo `vellumory-history-back'."
   (interactive)
-  (unless vellumory--forward (user-error "No later position"))
-  (push (vellumory--reading-position) vellumory--back)
-  (vellumory--restore-position (pop vellumory--forward))
-  (vellumory--refresh t))
+  (let* ((here (vellumory--place)) (left (vellumory--return-to vellumory--forward)))
+    (when (eq left 'none) (user-error "No later position"))
+    (setq vellumory--forward left)
+    (when here (push here vellumory--back))))
 
 (defun vellumory-follow-link ()
   "Label every visible link and follow the one whose label is typed."
