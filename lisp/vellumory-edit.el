@@ -291,6 +291,105 @@ after `vellumory-download-worker' fell back to an earlier release."
       (concat failure ": this worker program is older than the Lisp.  M-x vellumory-download-worker gets this version's when its release has one for this system; the README says how to build it")
     failure))
 
+;;;; Long runs: shown in the mode line, and stopped on request
+
+(defvar vellumory--runs nil "The processes of `vellumory--cli' now running, newest first.")
+(defvar vellumory--runs-timer nil "Shows the runs' time each second while one is long.")
+(defconst vellumory--run-shown-after 2 "Seconds after which a run is shown.")
+
+(defun vellumory--run-label (args input)
+  "What a run with ARGS and INPUT is doing, in a word or two."
+  (pcase (car args)
+    ("edit" (let ((json (if (equal (nth 2 args) "-") input (nth 2 args))))
+              (pcase (ignore-errors (alist-get 'op (json-parse-string json :object-type 'alist)))
+                ("ocr" "Recognizing text") ("compress" "Compressing") ("linearize" "Linearizing")
+                (_ "Editing"))))
+    ((or "validate" "batch-validate" "preflight") "Validating")
+    ("merge" "Merging") ("split" "Splitting") ("extract" "Extracting pages") ("diff" "Comparing")
+    (_ "Working")))
+
+(defun vellumory--runs-of (buffer)
+  "The runs started for BUFFER, newest first."
+  (seq-filter (lambda (run) (eq (process-get run 'vellumory-buffer) buffer)) vellumory--runs))
+
+(defun vellumory--run-age (run)
+  "Seconds since RUN began."
+  (- (float-time) (process-get run 'vellumory-start)))
+
+(defun vellumory--run-line ()
+  "The mode line's text on this buffer's long runs, or nil without one."
+  (when-let* ((runs (seq-filter (lambda (run) (>= (vellumory--run-age run) vellumory--run-shown-after))
+                                (vellumory--runs-of (current-buffer)))))
+    (concat " " (mapconcat (lambda (run)
+                             (let ((seconds (floor (vellumory--run-age run))))
+                               ;; The time first: a narrow mode line cuts the end.
+                               (format "%d:%02d %s" (/ seconds 60) (% seconds 60)
+                                       (process-get run 'vellumory-label))))
+                           runs ", "))))
+
+(defconst vellumory--run-construct '(:eval (vellumory--run-line)))
+
+(defun vellumory--show-runs ()
+  "Show the runs that have become long, and the time of those that are."
+  (dolist (run vellumory--runs)
+    (let ((buffer (process-get run 'vellumory-buffer)))
+      (when (and (buffer-live-p buffer) (>= (vellumory--run-age run) vellumory--run-shown-after))
+        (with-current-buffer buffer
+          (unless (process-get run 'vellumory-shown)
+            (process-put run 'vellumory-shown t)
+            ;; Quitting Emacs now would lose what the run is about to write.
+            (when (process-get run 'vellumory-writes) (set-process-query-on-exit-flag run t))
+            (unless mode-line-process (setq-local mode-line-process vellumory--run-construct))
+            (unless (active-minibuffer-window)
+              (message "%s…  %s stops it" (process-get run 'vellumory-label)
+                       (substitute-command-keys "\\[vellumory-stop-running]"))))
+          (force-mode-line-update))))))
+
+(defun vellumory--run-began (run buffer args input)
+  "Note that RUN, with ARGS and INPUT, began for BUFFER."
+  (process-put run 'vellumory-buffer buffer)
+  (process-put run 'vellumory-start (float-time))
+  (process-put run 'vellumory-label (vellumory--run-label args input))
+  (process-put run 'vellumory-writes (member (car args) '("edit" "merge" "split" "extract")))
+  (push run vellumory--runs)
+  (unless (timerp vellumory--runs-timer)
+    (setq vellumory--runs-timer (run-with-timer 1 1 #'vellumory--show-runs))))
+
+(defun vellumory--run-ended (run)
+  "Note that RUN ended."
+  (setq vellumory--runs (delq run vellumory--runs))
+  (unless vellumory--runs
+    (when (timerp vellumory--runs-timer) (cancel-timer vellumory--runs-timer))
+    (setq vellumory--runs-timer nil))
+  (let ((buffer (process-get run 'vellumory-buffer)))
+    (when (and (buffer-live-p buffer) (not (vellumory--runs-of buffer)))
+      (with-current-buffer buffer
+        (when (eq mode-line-process vellumory--run-construct)
+          (kill-local-variable 'mode-line-process)
+          (force-mode-line-update))))))
+
+(defun vellumory-stop-running ()
+  "Stop the program running for this document: OCR, validation, an edit.
+Started from elsewhere, choose among all that run.  The programs are
+interrupted, so they remove their temporary files; what does not end
+within 5 seconds is killed.  An edit replaces the document only when it is
+complete: stopped before, it leaves it as it was."
+  (interactive)
+  (let* ((all (seq-filter #'process-live-p vellumory--runs))
+         (runs (or (seq-filter #'process-live-p (vellumory--runs-of (current-buffer))) all)))
+    (unless runs (user-error "Nothing is running"))
+    (let* ((names (mapcar (lambda (run)
+                            (cons (format "%s: %s, %d s" (process-get run 'vellumory-label)
+                                          (buffer-name (process-get run 'vellumory-buffer))
+                                          (vellumory--run-age run))
+                                  run))
+                          runs))
+           (run (if (cdr names) (cdr (assoc (completing-read "Stop: " names nil t) names)) (car runs))))
+      (process-put run 'vellumory-stopped t)
+      (when (process-live-p run)
+        (interrupt-process run)
+        (run-with-timer 5 nil (lambda () (when (process-live-p run) (delete-process run))))))))
+
 (defun vellumory--cli (args callback &optional buffer input failure)
   "Run the worker executable with ARGS; call CALLBACK with its parsed JSON.
 Errors are reported as messages, and to FAILURE when given: a function
@@ -314,6 +413,7 @@ is written to the process's standard input."
              :sentinel
              (lambda (process _event)
                (unless (process-live-p process)
+                 (vellumory--run-ended process)
                  ;; Standard error is a pipe of its own and can end after
                  ;; the program: wait for the rest of what it said.
                  (let ((pipe (get-buffer-process errors-buffer)) (deadline (+ (float-time) 2)))
@@ -332,13 +432,16 @@ is written to the process's standard input."
                    (if ok
                        (when (buffer-live-p source)
                          (with-current-buffer source (funcall callback json)))
-                     (let ((said (vellumory-edit--explain (or (alist-get 'error json) errors text))))
+                     (let ((said (if (process-get process 'vellumory-stopped)
+                                     (concat (process-get process 'vellumory-label) ": stopped")
+                                   (vellumory-edit--explain (or (alist-get 'error json) errors text)))))
                        (message "Vellumory: %s" said)
                        (when (and failure (buffer-live-p source))
                          (with-current-buffer source (funcall failure (format "%s" said)))))))))))))
     ;; Its default sentinel would write "Process … finished" after the
     ;; program's last line, which is the JSON read above.
     (when-let* ((pipe (get-buffer-process errors-buffer))) (set-process-sentinel pipe #'ignore))
+    (vellumory--run-began process source args input)
     (when input
       (process-send-string process input)
       (process-send-eof process))

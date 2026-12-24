@@ -2420,7 +2420,7 @@ Mouse events inside an area arrive prefixed with its id.")
                        ("f" . vellumory-follow-link) ("I" . vellumory-details) ("V" . vellumory-validate) ("C-c C-c" . vellumory-syntax) ("d" . vellumory-diff)
                        ;; Every command in one menu; describe-mode stays on C-h m.
                        ("?" . vellumory-dispatch) ("C-c C-v" . vellumory-dispatch)
-                       ("C-c C-r" . vellumory-reflow)
+                       ("C-c C-r" . vellumory-reflow) ("C-c C-k" . vellumory-stop-running)
                        ;; Back and forth along jumps, as pdf-tools' B and N.
                        ("B" . vellumory-history-back) ("N" . vellumory-history-forward)
                        ("<remap> <write-file>" . vellumory-write-copy)
@@ -2504,6 +2504,7 @@ Mouse events inside an area arrive prefixed with its id.")
     ("Export"
      ["Extract pages…" vellumory-extract-pages] ["Split…" vellumory-split]
      ["Export text…" vellumory-export-text])
+    ["Stop what is running" vellumory-stop-running :active vellumory--runs]
     ["Print…" vellumory-print]
     ["Reload" vellumory-reload] ["Set bookmark…" bookmark-set]
     ["Reading mode (reflowed text)" vellumory-reflow]

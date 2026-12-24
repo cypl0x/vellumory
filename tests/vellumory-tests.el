@@ -227,6 +227,47 @@ runs is whole; those that arrive complete meanwhile are handled in order."
         (should (= (vellumory--body-width) 800))
         (should (string-match-p "text terminal" (vellumory--header-line)))))))
 
+(ert-deftest vellumory-long-runs-are-shown-and-stopped ()
+  "A run is in the mode line once it is long, and an interrupt ends all of it."
+  (let* ((directory (make-temp-file "vellumory-run-" t)) (trace (expand-file-name "trace" directory))
+         (program (expand-file-name "slow" directory)) (vellumory-program program)
+         (vellumory--runs nil) (vellumory--runs-timer nil) (vellumory--run-shown-after 0.1) said)
+    (unwind-protect
+        (progn
+          ;; Like the worker: a program of its own below it, cleaning up when interrupted.
+          (with-temp-file program
+            (insert "#!/bin/sh\n[ \"$1\" = info ] && { echo '{}'; exit 0; }\n"
+                    "/bin/sh -c 'trap \"echo cleaned >> " trace "; exit 1\" INT; echo began >> " trace
+                    "; while :; do sleep 0.1; done'\n"))
+          (set-file-modes program #o700)
+          (should (equal (vellumory--run-label '("edit" "f" "-") "{\"op\":\"ocr\"}") "Recognizing text"))
+          (should (equal (vellumory--run-label '("edit" "f" "{\"op\":\"rotate\"}") nil) "Editing"))
+          (with-temp-buffer
+            (should-error (vellumory-stop-running) :type 'user-error)
+            (let ((run (vellumory--cli '("edit" "f" "-") #'ignore nil "{\"op\":\"ocr\"}" (lambda (text) (setq said text)))))
+              (should-not mode-line-process)
+              (should (vellumory-test--wait (lambda () (file-exists-p trace))))
+              (sleep-for 0.2)
+              (vellumory--show-runs)
+              (should (string-match-p "\\` 0:0[0-9] Recognizing text\\'" (vellumory--run-line)))
+              (should (eq mode-line-process vellumory--run-construct))
+              (should (process-query-on-exit-flag run))
+              (vellumory-stop-running)
+              (should (vellumory-test--wait (lambda () said)))
+              (should (equal said "Recognizing text: stopped"))
+              (should (vellumory-test--wait
+                       (lambda () (string-match-p "cleaned" (with-temp-buffer (insert-file-contents trace) (buffer-string)))))))
+            (should-not mode-line-process)
+            (should-not vellumory--runs)
+            (should-not vellumory--runs-timer)
+            ;; A short one leaves no trace of itself.
+            (let (done)
+              (vellumory--cli '("info" "f") (lambda (_) (setq done t)))
+              (should (vellumory-test--wait (lambda () done)))
+              (should-not vellumory--runs))))
+      (when (timerp vellumory--runs-timer) (cancel-timer vellumory--runs-timer))
+      (delete-directory directory t))))
+
 (ert-deftest vellumory-documents-in-archives-survive-leaving-the-mode ()
   "A document in an archive is read, copied, and never replaced by its layout.
 It has a name but no file: leaving the mode and saving once put the layout's

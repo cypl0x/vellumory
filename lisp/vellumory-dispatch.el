@@ -185,6 +185,7 @@
     ("a" "Annotate…" vellumory-dispatch-annotate)
     ("x" "Export…" vellumory-dispatch-export)
     ("R" "Reload" vellumory-reload)
+    ("k" "Stop what is running" vellumory-stop-running)
     ("M" "The manual" vellumory-info)
     ("!" "Check the setup (doctor)" vellumory-doctor)]
    ["Settings"

@@ -29,6 +29,9 @@ where the prebuilt archives are.
 - A remote document, or one in a zip or tar archive, whose buffer was
   switched to another mode kept the page layout's blank text; saving it then
   replaced the document by that.  The document's own bytes are put back now.
+- Text recognition, validation and other long work is shown in the mode line
+  with its time, and ~C-c C-k~ stops it; the document stays as it was.
+  Quitting Emacs during a long edit asks first.
 - A document opened from an archive can be copied (~C-x C-w~); editing it says
   that it is only read.
 - Finding text: ~RET~ stays at the match shown.  Pressed after the match had

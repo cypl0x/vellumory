@@ -3682,6 +3682,15 @@ Recognize text with ocrmypdf@comma{} adding an
   it more.  A page Tesseract gives up on (after three minutes) stays without
   text: the history entry names it@comma{} and recognizing again with @samp{skip} reads
   only the pages still without text.
+@item @kbd{C-c C-k} (@code{vellumory-stop-running})
+@kindex C-c C-k
+@findex vellumory-stop-running
+Stop what runs for this document:
+  text recognition@comma{} a validation@comma{} any edit.  What takes longer than two
+  seconds is in the mode line with its time@comma{} such as "1:24 Recognizing
+  text".  You can read on meanwhile.  A stopped edit leaves the document as
+  it was.  From another buffer@comma{} such as Dired@comma{} @code{M-x vellumory-stop-running}
+  asks which one when several run.
 @item @kbd{e f}
 @kindex e f
 Fill in the form (see @ref{Filling in forms}).
