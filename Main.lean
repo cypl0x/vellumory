@@ -156,7 +156,10 @@ def textCmd : Cmd := `[Cli|
 def runInfo (p : Parsed) : IO UInt32 := do
   let bytes ← IO.FS.readBinFile (fileArg p)
   let doc ← Native.openDocumentAs bytes (fileArg p).toString ""
-  IO.println (← Native.info doc)
+  -- With the number of signatures, as the worker's own `info` has it: a batch
+  -- edit asks before it invalidates them.
+  let info ← IO.ofExcept (Json.parse (← Native.info doc))
+  IO.println (info.setObjVal! "signed" (toJson (← Native.signedCount doc).toNat)).compress
   return 0
 def infoCmd : Cmd := `[Cli|
   info VIA runInfo; "Print format, structure, metadata, fonts, images and attachments as JSON."

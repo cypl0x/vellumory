@@ -137,45 +137,68 @@ operation NAME would build; running the batch again passes both."
   (let* ((files (or files (vellumory-dired--files)))
          (operation (or operation (funcall (cdr (assoc name vellumory-dired-operations)))))
          (json (json-serialize operation))
-         (rows nil) (pending files))
+         ;; The runs report to a buffer of their own: the batch goes on when
+         ;; the Dired buffer it was started from is killed meanwhile.
+         (home (generate-new-buffer " *vellumory-batch-run*"))
+         (rows nil) (pending nil))
     (cl-labels ((next ()
                   (if (null pending)
-                      (vellumory-batch--show name '(("Result" 50 t)) (nreverse rows)
-                                             (lambda () (vellumory-dired-edit name files operation)))
+                      (progn
+                        (vellumory-batch--show name '(("Result" 50 t)) (nreverse rows)
+                                               (lambda () (vellumory-dired-edit name files operation)))
+                        (kill-buffer home))
                     (let ((file (pop pending)))
                       (message "%s: %s (%d left)" name (file-name-nondirectory file) (length pending))
-                      (vellumory-dired--edit-one file json
+                      (vellumory-dired--edit-one file json home
                                                  (lambda (row) (push row rows) (next)))))))
+      (vellumory-dired--signed
+       files home
+       (lambda (signed)
+         ;; Every edit rewrites the file, which invalidates digital signatures:
+         ;; asked once for the batch, as an edit of one document asks.
+         (if (and signed
+                  (not (yes-or-no-p
+                        (format "%s digitally signed (%s); this edit invalidates the signatures (the signed versions stay in each history).  Edit them too? "
+                                (if (cdr signed) (format "%d of the documents are" (length signed))
+                                  "One of the documents is")
+                                (mapconcat #'file-name-nondirectory (seq-take signed 3) ", ")))))
+             (dolist (file files)
+               (if (member file signed) (push (list file "left alone: digitally signed") rows)
+                 (setq pending (nconc pending (list file)))))
+           (setq pending (copy-sequence files)))
+         (next))))))
+
+(defun vellumory-dired--signed (files home done)
+  "Call DONE with those of FILES that carry a digital signature.
+The runs report to the buffer HOME.  A file that cannot be read counts
+as unsigned: its edit says what is wrong with it."
+  (let ((pending files) (signed nil))
+    (cl-labels ((next ()
+                  (if (null pending) (funcall done (nreverse signed))
+                    (let ((file (pop pending)))
+                      (vellumory--cli (list "info" file)
+                                      (lambda (info)
+                                        ;; A worker older than this question
+                                        ;; reports no number.
+                                        (when (> (or (alist-get 'signed info) 0) 0) (push file signed))
+                                        (next))
+                                      home nil (lambda (_said) (next)))))))
       (next))))
 
-(defun vellumory-dired--edit-one (file json done)
+(defun vellumory-dired--edit-one (file json home done)
   "Run one edit of FILE, the serialized operation JSON.
-Call DONE with its result row, success or not."
-  ;; Standard error apart: MuPDF warnings must not mix with the JSON result.
-  (let ((output (generate-new-buffer " *vellumory-batch*"))
-        (errors (generate-new-buffer " *vellumory-batch-errors*")))
-    (let ((default-directory (vellumory--existing-directory)))
-      (make-process
-       :name "vellumory-batch" :buffer output :command (list vellumory-program "edit" file json)
-       :connection-type 'pipe :noquery t :stderr errors
-       :sentinel
-       (lambda (process _event)
-         (unless (process-live-p process)
-           (let* ((ok (zerop (process-exit-status process)))
-                  (text (with-current-buffer (if ok output errors) (string-trim (buffer-string))))
-                  (result (ignore-errors (json-parse-string (car (last (split-string text "\n" t)))
-                                                            :object-type 'alist :null-object nil
-                                                            :false-object nil))))
-             (kill-buffer output)
-             (when (buffer-live-p errors) (kill-buffer errors))
-             (funcall done
-                      (list file
-                            (cond ((not (zerop (process-exit-status process)))
-                                   (propertize (or (alist-get 'error result) text) 'face 'error))
-                                  ((alist-get 'changed result)
-                                   (let ((node (alist-get 'node result)))
-                                     (format "state %s: %s" (alist-get 'index node) (alist-get 'label node))))
-                                  (t "unchanged")))))))))))
+The run reports to the buffer HOME.  Call DONE with its result row,
+success or not."
+  (vellumory--cli (list "edit" file json)
+                  (lambda (result)
+                    (funcall done
+                             (list file
+                                   (if (alist-get 'changed result)
+                                       (let ((node (alist-get 'node result)))
+                                         (format "state %s: %s" (alist-get 'index node) (alist-get 'label node)))
+                                     "unchanged"))))
+                  home nil
+                  (lambda (said) (funcall done (list file (propertize said 'face 'error))))))
 
 ;;;###autoload
 (defun vellumory-dired-info (&optional files)
