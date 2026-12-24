@@ -3598,6 +3598,19 @@ Compress losslessly: object streams@comma{} and
 Linearize the document ("fast web view")@comma{}
   so that a browser can show the first page before the whole file has
   arrived.
+@item @kbd{e T} (@code{vellumory-transform})
+@kindex e T
+@findex vellumory-transform
+Apply one of qpdf's transformations of
+  the whole document@comma{} chosen by name: flatten annotations and form fields
+  into the pages (the appearances of fields are generated first); turn page
+  rotation into page content; generate the appearances of form fields; join
+  each page's content streams into one; turn inline images into image
+  objects; remove encryption@comma{} signature and permission restrictions; remove
+  the information dictionary@comma{} the XMP metadata@comma{} the interactive form or the
+  structure tree; recompress images as JPEG where that is smaller@comma{} which
+  alone of these loses image quality.  Each is one recorded edit: @code{e u}
+  brings back the document as it was.
 @item @kbd{e E} (@code{vellumory-encrypt})
 @kindex e E
 @findex vellumory-encrypt
@@ -4466,7 +4479,7 @@ edit made in a script can be undone in Emacs@comma{} and the other way round.
 An operation is a JSON object whose @samp{op} field names it.  Pages are
 numbered from 1.
 
-@multitable {aaaaaaaaaaaaaaaaaaa} {aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}
+@multitable {aaaaaaaaaaaaaaaaaaa} {aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}
 @headitem @samp{op}
 @tab Fields
 @item @samp{select}
@@ -4483,6 +4496,8 @@ numbered from 1.
 @tab @samp{specs}: qpdf page-label specifications@comma{} such as @samp{["1:r"@comma{} "5:D"]}
 @item @samp{remove-labels}
 @tab none
+@item @samp{transform}
+@tab @samp{kind}: @samp{flatten-annotations}@comma{} @samp{flatten-rotation}@comma{} @samp{generate-appearances}@comma{} @samp{coalesce-contents}@comma{} @samp{externalize-inline-images}@comma{} @samp{remove-restrictions}@comma{} @samp{remove-info}@comma{} @samp{remove-xmp}@comma{} @samp{remove-form}@comma{} @samp{remove-structure} or @samp{optimize-images}
 @item @samp{attach}
 @tab @samp{file}@comma{} @samp{key}@comma{} optional @samp{description} and @samp{relationship}
 @item @samp{detach}

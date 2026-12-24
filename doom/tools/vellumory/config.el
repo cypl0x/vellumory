@@ -69,6 +69,7 @@
          :desc "Keep or reorder pages"   "k" #'vellumory-keep-pages
          :desc "Append documents"        "a" #'vellumory-append-documents
          :desc "Compress losslessly"     "c" #'vellumory-compress
+         :desc "Transform (flatten, remove…)" "T" #'vellumory-transform
          :desc "Page labels"             "l" #'vellumory-set-page-labels
          :desc "Attach file"             "A" #'vellumory-attach-file
          :desc "Recognize text (OCR)"    "o" #'vellumory-ocr

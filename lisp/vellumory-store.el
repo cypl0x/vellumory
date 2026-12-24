@@ -39,6 +39,9 @@
 (defvar-local vellumory-store--report nil
   "What the worker last said the store holds.")
 
+(defvar vellumory-store--worker nil
+  "The worker program last asked, and whether it has the store commands.")
+
 (defun vellumory-store--size (bytes)
   "BYTES for a person to read."
   (if (numberp bytes) (file-size-human-readable bytes 'iec " ") "?"))
@@ -95,6 +98,13 @@
   (unless (executable-find vellumory-program)
     (user-error "Vellumory's worker program `%s' was not found: M-x vellumory-doctor says how to get it"
                 vellumory-program))
+  ;; The prebuilt worker of 0.1.3 has no store commands.
+  (unless (equal (car vellumory-store--worker) vellumory-program)
+    (setq vellumory-store--worker
+          (cons vellumory-program
+                (eq 0 (ignore-errors (call-process vellumory-program nil nil nil "store" "--help"))))))
+  (unless (cdr vellumory-store--worker)
+    (user-error "This worker program is older than the Lisp and cannot list the store: it needs the worker of a release after 0.1.3, or one built from source"))
   (vellumory--cli args then (current-buffer)))
 
 (defun vellumory-store-refresh (&optional then)

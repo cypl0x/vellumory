@@ -378,7 +378,9 @@ All edits are under =e=: rotate (=e r=, =e R=), delete (=e d=), move
 (=e a=), page labels (=e l=), metadata (=e i=), attachments (=e A=, =e D=),
 stamps and watermarks (=e w=), OCR with ocrmypdf (=e o=), lossless
 compression (=e c=), linearization (=e L=), AES-256 encryption (=e E=) and
-its removal (=e P=).
+its removal (=e P=), and qpdf's transformations of a whole document
+(=e T=): flatten annotations, form fields or page rotation into the pages,
+remove the form, the tags, the metadata or the restrictions, and others.
 
 Every edit goes the same way:
 
@@ -570,7 +572,8 @@ What pdf-tools still does that Vellumory does not is in the next section.
 - *doc-tools* renders every page when a file opens, so its scrolling is
   smooth too: worst step 7.0–9.5 ms against Vellumory's 6.1–6.6 ms.
 - *Vellumory* comes prebuilt only for x86_64 Linux and Apple silicon
-  (elsewhere you build its worker), has been used only on Linux (CI also
+  (elsewhere you build its worker; an aarch64 Linux archive is built and
+  answers in CI, and comes with the release after 0.1.3), has been used only on Linux (CI also
   runs its tests, graphical ones included, on macOS), and is young (0.1.3).
 
 ** Other and upcoming packages
@@ -761,7 +764,13 @@ The method and the reasons, from each reader's source, are in
 - On the pgtk build of Emacs 32 forced onto X11, every Emacs viewer's
   step grew by about 8 ms (Vellumory: median 11.8–13.7 ms, worst
   19.9 ms); the order held, but EAF, outside Emacs, then had the lowest
-  median.  No screen recording was made under Wayland.
+  median.
+- Under Wayland (headless sway, pgtk Emacs 32, three runs on 2026-12-24)
+  every viewer's median step was the same, 15.9–17.4 ms: the display path's
+  floor there.  Vellumory's worst step was the shortest (22.5–22.8 ms;
+  doc-tools 26–32 ms, the others 79–526 ms).  Opening, emacs-reader was
+  ahead of it in one run of three.  The server was busy with other work
+  (load 5 to 11); docs/reader-validation.org has the table.
 - Other documents, with heavier pages, behave differently.  Very long ones
   pay for their length when the layout is made again, on opening, zooming
   or a change of the window's width: on a 5,019-page book (54 MB), byte
@@ -1353,7 +1362,8 @@ can fix it, offers a button.
   not resized.
 - No JavaScript (by design) and no dynamic XFA forms (MuPDF does not render
   them).
-- The edit store only grows (no pruning command yet), and a document's
+- The edit store grows until you prune it (=M-x vellumory-store=, which
+  needs a worker newer than the prebuilt one of 0.1.3), and a document's
   history belongs to its path: after moving a file, its next edit starts a
   new history.
 - Converted documents (DVI, PostScript, DjVu, office), virtual documents,
@@ -1479,6 +1489,11 @@ Doom module builds on [[https://github.com/doomemacs][Doom Emacs]] and nix-doom-
 The test documents include =tracemonkey.pdf= and =alphatrans.pdf= from
 PDF.js' test suite and Adobe's published copy of ISO 32000-1.
 
+Vellumory was written with substantial assistance from Claude, an AI model made by
+Anthropic: most of the code, the tests and this documentation.  Its author
+set the goals, decided what was built and tried it in Doom Emacs.  Judge it
+by what it does on your documents, and please report what it gets wrong.
+
 * Licensing
 :PROPERTIES:
 :CUSTOM_ID: licensing
@@ -1537,7 +1552,7 @@ vellumory synctexback FILE.pdf PAGE X Y     # backward search
 #+end_example
 
 Edit operations: =select=, =rotate=, =append=, =compress=, =linearize=,
-=labels=, =remove-labels=, =attach=, =detach=, =metadata=, =ocr=, =stamp=,
+=labels=, =remove-labels=, =transform=, =attach=, =detach=, =metadata=, =ocr=, =stamp=,
 =encrypt=, =decrypt=, =fill-form=, =annotate=, =annotation-edit=,
 =annotation-style=, =annotation-move=, =annotation-delete= and =syntax=.
 Operations carrying passwords are read from standard input (=vellumory edit

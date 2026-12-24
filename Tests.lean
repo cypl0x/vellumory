@@ -797,6 +797,59 @@ def testBooksAndOffice : IO Unit := do
     s!"DOCX text: {report}"
   IO.println "PASS MOBI and DOCX open through MuPDF, text and pages"
 
+def testTransforms : IO Unit := do
+  let some fixture ← IO.getEnv "VELLUMORY_FORM_FIXTURE"
+    | throw <| IO.userError "VELLUMORY_FORM_FIXTURE is not set (nix develop provides it)"
+  let jsonOf := fun (text : String) => IO.ofExcept (Json.parse text)
+  let fieldCount := fun (path : System.FilePath) => do
+    match ← jsonOf (← Native.formFields (← Native.openDocument (← IO.FS.readBinFile path) "")) with
+    | .arr a => return a.size
+    | _ => return 0
+  withScratchDir fun dir => do
+    let store : Edit.Store := { root := dir / "store" }
+    -- A filled form, flattened: no fields are left and the value is page text.
+    let form := dir / "form.pdf"
+    IO.FS.writeBinFile form (← IO.FS.readBinFile s!"{fixture}/form.pdf")
+    let _ ← Edit.apply store form (.fillForm #[("fullname", "Ada Lovelace")])
+    let filled ← IO.FS.readBinFile form
+    let textOf := fun (path : System.FilePath) => do
+      Native.pageText (← Native.openDocument (← IO.FS.readBinFile path) "") 0
+    ensure ((← fieldCount form) == 4) "the form has its fields before flattening"
+    let flattened ← Edit.apply store form (.transform "flatten-annotations")
+    ensure ((← fieldCount form) == 0) "flattening leaves no form fields"
+    ensure (((← textOf form).splitOn "Ada Lovelace").length > 1) s!"the value is page text: {← textOf form}"
+    ensure ((((flattened.getObjValD "node").getObjValD "operation").getObjValAs? String "kind").toOption ==
+      some "flatten-annotations") s!"the history names the transformation: {flattened.compress}"
+    let _ ← Edit.undo store form
+    ensure ((← IO.FS.readBinFile form) == filled) "undo restores the form, byte for byte"
+    let _ ← Edit.apply store form (.transform "remove-form")
+    ensure ((← fieldCount form) == 0) "removing the form leaves no fields"
+    -- Rotation becomes content: the page keeps its shape, /Rotate is gone.
+    let doc := dir / "doc.pdf"
+    IO.FS.writeBinFile doc Fixtures.reader.toUTF8
+    let _ ← Edit.apply store doc (.rotate #[1] 90)
+    let rotateOf := fun (path : System.FilePath) => do
+      let info ← jsonOf (← Native.pageInfo (← Native.openDocument (← IO.FS.readBinFile path) "") 0)
+      return (info.getObjValAs? Nat "rotate").toOption
+    let sizeOf := fun (path : System.FilePath) => do
+      return (← Native.pageSizes (← Native.openDocument (← IO.FS.readBinFile path) ""))[0]!
+    ensure ((← rotateOf doc) == some 90 && (← sizeOf doc) == (792.0, 612.0)) "rotated by /Rotate"
+    let _ ← Edit.apply store doc (.transform "flatten-rotation")
+    ensure ((← rotateOf doc) == some 0 && (← sizeOf doc) == (792.0, 612.0))
+      s!"rotation flattened: /Rotate {← rotateOf doc}, size {← sizeOf doc}"
+    -- Every transformation yields a document that opens with its pages.
+    for (kind, _) in Edit.transforms do
+      let copy := dir / s!"{kind}.pdf"
+      IO.FS.writeBinFile copy Fixtures.reader.toUTF8
+      let _ ← Edit.apply store copy (.transform kind)
+      let pages := (← Native.pageSizes (← Native.openDocument (← IO.FS.readBinFile copy) "")).size
+      ensure (pages == 3) s!"{kind}: {pages} pages"
+    let before ← IO.FS.readBinFile doc
+    let refused ← (Edit.apply store doc (.transform "bogus")).toBaseIO
+    ensure (match refused with | .error _ => true | .ok _ => false) "an unknown transformation is refused"
+    ensure ((← IO.FS.readBinFile doc) == before) "and leaves the file"
+  IO.println "PASS qpdf's transformations: flatten, remove, undo; unknown ones refused"
+
 def testForms : IO Unit := do
   let some fixture ← IO.getEnv "VELLUMORY_FORM_FIXTURE"
     | throw <| IO.userError "VELLUMORY_FORM_FIXTURE is not set (nix develop provides it)"
@@ -1881,6 +1934,7 @@ def main (args : List String) : IO UInt32 := do
       testBooksAndOffice
       testSignatures
       testForms
+      testTransforms
       return 0
     catch e =>
       -- On stdout too, after everything already printed: stderr is unbuffered.

@@ -1959,7 +1959,7 @@ That is a virtual document's composition (see `vellumory-virtual-mode').")
     (dolist (binding '(("r" . vellumory-rotate-pages) ("R" . vellumory-rotate-pages-counterclockwise)
                        ("d" . vellumory-delete-pages) ("m" . vellumory-move-page)
                        ("k" . vellumory-keep-pages) ("a" . vellumory-append-documents)
-                       ("c" . vellumory-compress) ("L" . vellumory-linearize)
+                       ("c" . vellumory-compress) ("L" . vellumory-linearize) ("T" . vellumory-transform)
                        ("l" . vellumory-set-page-labels) ("A" . vellumory-attach-file)
                        ("D" . vellumory-remove-attachment) ("x" . vellumory-extract-pages)
                        ("s" . vellumory-split) ("t" . vellumory-export-text)
@@ -2086,6 +2086,7 @@ Mouse events inside an area arrive prefixed with its id.")
      ["Delete pages…" vellumory-delete-pages] ["Move page…" vellumory-move-page]
      ["Keep or reorder pages…" vellumory-keep-pages] ["Append documents…" vellumory-append-documents]
      ["Compress losslessly" vellumory-compress] ["Linearize" vellumory-linearize]
+     ["Transform (flatten, remove…)…" vellumory-transform]
      ["Set page labels…" vellumory-set-page-labels] ["Attach file…" vellumory-attach-file]
      ["Remove attachment…" vellumory-remove-attachment] ["Recognize text (OCR)…" vellumory-ocr] "--"
      ["Undo" vellumory-undo] ["Redo" vellumory-redo] ["History tree" vellumory-history])

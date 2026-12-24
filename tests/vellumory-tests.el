@@ -778,6 +778,53 @@
           (kill-buffer buffer))
       (delete-directory directory t))))
 
+(defun vellumory-test--file-bytes (file)
+  "The SHA-256 sum of FILE's bytes."
+  (with-temp-buffer
+    (set-buffer-multibyte nil)
+    (insert-file-contents-literally file)
+    (secure-hash 'sha256 (current-buffer))))
+
+(ert-deftest vellumory-transform-is-a-recorded-edit ()
+  "One of qpdf's transformations, by name: recorded, undone, refused when unknown."
+  (let* ((program (getenv "VELLUMORY_TEST_PROGRAM")) (source (getenv "VELLUMORY_TEST_PDF"))
+         (directory (make-temp-file "vellumory-transform-" t))
+         (file (expand-file-name "doc.pdf" directory))
+         (process-environment (cons (concat "VELLUMORY_STORE=" (expand-file-name "store" directory))
+                                    process-environment))
+         (vellumory-state-directory (expand-file-name "state" directory))
+         (vellumory-program program))
+    (skip-unless (and program source))
+    (copy-file source file)
+    (unwind-protect
+        (let ((buffer (vellumory-open file t)) history (original (vellumory-test--file-bytes file)))
+          (with-current-buffer buffer
+            (should (vellumory-test--wait (lambda () (= (length vellumory--pages) 3))))
+            (should-error (vellumory-transform "no-such-transformation") :type 'user-error)
+            (should (equal (vellumory-test--file-bytes file) original))
+            (vellumory-transform "coalesce-contents")
+            (should (vellumory-test--wait
+                     (lambda () (not (equal (vellumory-test--file-bytes file) original)))))
+            (setq history (vellumory-history)))
+          (with-current-buffer history
+            (should (vellumory-test--wait
+                     (lambda () (string-match-p "● .*join each page's content streams into one"
+                                                (buffer-string))))))
+          (with-current-buffer buffer
+            (vellumory-undo)
+            (should (vellumory-test--wait (lambda () (equal (vellumory-test--file-bytes file) original)))))
+          ;; Every name the Lisp offers is one the worker knows.
+          (dolist (entry vellumory-transformations)
+            (let ((copy (expand-file-name (concat (cdr entry) ".pdf") directory)))
+              (copy-file source copy)
+              (with-temp-buffer
+                (should (zerop (call-process program nil t nil "edit" copy
+                                             (json-encode `((op . "transform") (kind . ,(cdr entry)))))))
+                (should (string-match-p "\"changed\":true" (buffer-string))))))
+          (kill-buffer history)
+          (kill-buffer buffer))
+      (delete-directory directory t))))
+
 (ert-deftest vellumory-autoloads-are-current ()
   "The generated autoloads are current: they autoload what fresh ones would.
 Names, not forms: each Emacs version writes them a little differently."
@@ -3251,13 +3298,17 @@ sum installs nothing and leaves the worker there."
       (delete-directory root t))))
 
 (ert-deftest vellumory-download-only-where-archives-are-and-over-https ()
-  "Archives exist for x86_64 Linux and Apple silicon only, come over HTTPS
+  "Archives exist for x86_64 Linux, Apple silicon and (after 0.1.3) aarch64 Linux, over HTTPS
 only, and a batch Emacs never downloads one."
   (let ((system-type 'gnu/linux) (system-configuration "x86_64-pc-linux-gnu"))
     (should (equal (vellumory--archive-system) "x86_64-linux")))
   (let ((system-type 'darwin) (system-configuration "aarch64-apple-darwin24.1.0"))
     (should (equal (vellumory--archive-system) "aarch64-darwin")))
-  (dolist (configuration '("aarch64-unknown-linux-gnu" "x86_64-w64-mingw32"))
+  ;; aarch64 Linux: from the release after 0.1.3 on.
+  (let ((system-type 'gnu/linux) (system-configuration "aarch64-unknown-linux-gnu"))
+    (let ((vellumory-version "0.1.3")) (should-not (vellumory--archive-system)))
+    (let ((vellumory-version "0.1.4")) (should (equal (vellumory--archive-system) "aarch64-linux"))))
+  (dolist (configuration '("riscv64-unknown-linux-gnu" "x86_64-w64-mingw32"))
     (let ((system-type (if (string-match-p "mingw" configuration) 'windows-nt 'gnu/linux))
           (system-configuration configuration))
       (should-not (vellumory--archive-system))))
@@ -3358,4 +3409,22 @@ only, and a batch Emacs never downloads one."
                   (vellumory-store-forget-missing))
                 (should (vellumory-test--wait (lambda () (alist-get 'forgotten (row "other.pdf")))))))))
       (when (get-buffer "*Vellumory store*") (kill-buffer "*Vellumory store*"))
+      (delete-directory directory t))))
+
+(ert-deftest vellumory-store-says-when-the-worker-is-older ()
+  "A worker without the store commands is named as the reason, not run."
+  (require 'vellumory-store)
+  (let* ((directory (make-temp-file "vellumory-old-worker-" t))
+         (old (expand-file-name "vellumory" directory))
+         (vellumory-store--worker nil)
+         (vellumory-program old))
+    (unwind-protect
+        (progn
+          ;; As the worker of 0.1.3 answers a command it does not know.
+          (with-temp-file old (insert "#!/bin/sh\nexit 1\n"))
+          (set-file-modes old #o755)
+          (with-temp-buffer
+            (let ((err (should-error (vellumory-store-refresh) :type 'user-error)))
+              (should (string-match-p "older than the Lisp" (cadr err)))))
+          (should (equal vellumory-store--worker (cons old nil))))
       (delete-directory directory t))))

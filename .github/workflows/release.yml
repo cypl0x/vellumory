@@ -2,11 +2,15 @@ name: Release
 
 # The prebuilt archives: the worker the Nix build made and tested, its
 # libraries beside it, the Emacs Lisp and the manual (scripts/Build.lean
-# bundle), for x86_64 Linux and Apple silicon. Built by hand (the archives are
+# bundle), for x86_64 and aarch64 Linux and Apple silicon. Built by hand (the archives are
 # kept as the run's artifacts) or when a version tag is pushed, which also
 # attaches them to the tag's GitHub release.
 on:
   workflow_dispatch:
+    inputs:
+      systems:
+        description: Systems to build, separated by spaces
+        default: x86_64-linux aarch64-linux aarch64-darwin
   push:
     tags: ['v*']
 
@@ -14,18 +18,32 @@ permissions:
   contents: read
 
 jobs:
+  # Which archives this run builds: all of them for a tag, those asked for by
+  # hand (one system can be tried without paying for a macOS runner).
+  plan:
+    name: Systems
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.pick.outputs.matrix }}
+    steps:
+      - id: pick
+        env:
+          SYSTEMS: ${{ inputs.systems }}
+        run: |
+          all='[{"system":"x86_64-linux","runner":"ubuntu-latest"},{"system":"aarch64-linux","runner":"ubuntu-24.04-arm"},{"system":"aarch64-darwin","runner":"macos-26"}]'
+          wanted="${SYSTEMS:-x86_64-linux aarch64-linux aarch64-darwin}"
+          echo "matrix=$(jq -c --arg wanted "$wanted" '[.[] | select(.system as $s | ($wanted | split(" ") | index($s)))]' <<< "$all")" >> "$GITHUB_OUTPUT"
+
   archive:
     name: Archive (${{ matrix.system }})
+    needs: plan
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - system: x86_64-linux
-            runner: ubuntu-latest
-          - system: aarch64-darwin
-            runner: macos-26
+        include: ${{ fromJSON(needs.plan.outputs.matrix) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

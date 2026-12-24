@@ -61,6 +61,7 @@
    ["Bytes"
     ("c" "Compress losslessly" vellumory-compress)
     ("L" "Linearize (fast web view)" vellumory-linearize)
+    ("T" "Transform (flatten, remove…)" vellumory-transform)
     ("E" "Encrypt" vellumory-encrypt)
     ("P" "Remove encryption" vellumory-decrypt)]
    ["History"

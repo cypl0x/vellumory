@@ -68,7 +68,30 @@ inductive Operation where
   | annotationMove (page object : Nat) (dx dy : Float) (time : Float)
   /-- Form fields set by fully qualified name; JavaScript triggers never run. -/
   | fillForm (values : Array (String × String))
+  /-- One of qpdf's transformations of the whole document, by name (`transforms`). -/
+  | transform (kind : String)
   deriving Inhabited
+
+/-- qpdf's whole-document transformations: name, what the history says, qpdf's
+    arguments. Annotations are flattened with their appearances generated
+    first, as qpdf's manual advises for form fields without one. -/
+def transforms : Array (String × String × Array String) := #[
+  ("flatten-annotations", "flatten annotations and form fields into the pages",
+    #["--generate-appearances", "--flatten-annotations=all"]),
+  ("flatten-rotation", "turn page rotation into page content", #["--flatten-rotation"]),
+  ("generate-appearances", "generate the appearances of form fields", #["--generate-appearances"]),
+  ("coalesce-contents", "join each page's content streams into one", #["--coalesce-contents"]),
+  ("externalize-inline-images", "turn inline images into image objects", #["--externalize-inline-images"]),
+  ("remove-restrictions", "remove encryption, signature and permission restrictions",
+    #["--remove-restrictions"]),
+  ("remove-info", "remove the information dictionary", #["--remove-info"]),
+  ("remove-xmp", "remove the XMP metadata", #["--remove-metadata"]),
+  ("remove-form", "remove the interactive form", #["--remove-acroform"]),
+  ("remove-structure", "remove the structure tree (tags)", #["--remove-structure"]),
+  ("optimize-images", "recompress images as JPEG where smaller (lossy)", #["--optimize-images"])]
+
+def transformOf (kind : String) : Option (String × Array String) :=
+  (transforms.find? (·.1 == kind)).map (·.2)
 
 def pageList (pages : Array Nat) : String := ",".intercalate (pages.toList.map toString)
 
@@ -100,6 +123,7 @@ def Operation.label : Operation → String
     s!"restyle annotation on page {page} ({", ".intercalate ((if color.isEmpty then [] else ["colour"]) ++ opacity.toList)})"
   | .annotationMove page .. => s!"move annotation on page {page}"
   | .fillForm values => s!"fill form ({", ".intercalate (values.map (·.1)).toList})"
+  | .transform kind => ((transformOf kind).map (·.1)).getD kind
 
 def Operation.toJson : Operation → Json
   | .select pages => .mkObj [("op", .str "select"), ("pages", Vellumory.toJson pages)]
@@ -139,6 +163,7 @@ def Operation.toJson : Operation → Json
       ("page", Vellumory.toJson page), ("object", Vellumory.toJson object), ("dx", .num dx), ("dy", .num dy),
       ("time", .num time)]
   | .fillForm values => .mkObj [("op", .str "fill-form"), ("values", .obj (values.map fun (k, v) => (k, .str v)))]
+  | .transform kind => .mkObj [("op", .str "transform"), ("kind", .str kind)]
 
 def Operation.fromJson (j : Json) : Except String Operation := do
   match ← j.getObjValAs? String "op" with
@@ -153,6 +178,7 @@ def Operation.fromJson (j : Json) : Except String Operation := do
   | "decrypt" => return .decrypt ((j.getObjValAs? String "password").toOption.getD "")
   | "labels" => return .setLabels (← j.getObjValAs? (Array String) "specs")
   | "remove-labels" => return .removeLabels
+  | "transform" => return .transform (← j.getObjValAs? String "kind")
   | "attach" => return .attach (← j.getObjValAs? String "file") (← j.getObjValAs? String "key")
                   ((j.getObjValAs? String "description").toOption.getD "")
                   ((j.getObjValAs? String "relationship").toOption.getD "")
@@ -212,6 +238,10 @@ def Operation.validate (count : Nat) : Operation → Except String Unit
     unless degrees % 90 == 0 && degrees != 0 do throw "rotation must be a nonzero multiple of 90°"
   | .append files => if files.isEmpty then throw "no documents to append" else pure ()
   | .setLabels specs => if specs.isEmpty then throw "no page-label specification" else pure ()
+  | .transform kind =>
+    if (transformOf kind).isNone then
+      throw s!"unknown transformation {kind}; known: {", ".intercalate (transforms.map (·.1)).toList}"
+    else pure ()
   | .attach _ key _ relationship => do
     if key.isEmpty then throw "attachment key is empty"
     -- ISO 32000-2 14.13.2.
@@ -299,6 +329,7 @@ def Operation.qpdfArgs (op : Operation) (input output : String) (pdfa : Option N
   | .decrypt _ => #[input, output, s!"--password-file={output}.password", "--decrypt"] ++ deterministic
   | .setLabels specs => #[input, output, "--set-page-labels"] ++ specs ++ #["--"] ++ deterministic
   | .removeLabels => #[input, output, "--remove-page-labels"] ++ deterministic
+  | .transform kind => #[input, output] ++ ((transformOf kind).map (·.2)).getD #[] ++ deterministic
   -- The update (written by Metadata.dissociate) comes first: qpdf applies it on reading.
   -- PDF/UA-2 requires a description of every embedded file (ISO 14289-2 8.14.1).
   | .attach file key description _ => #[input, s!"--update-from-json={output}.update.json", output,
