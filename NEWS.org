@@ -6,6 +6,9 @@ where the prebuilt archives are.
 
 * Not yet released (on main)
 
+- From this release on the prebuilt archives carry a build attestation:
+  ~gh attestation verify ARCHIVE -R cypl0x/vellumory~ checks that an
+  archive was built by the release workflow from the tagged commit.
 - The text of an annotation the mouse rests on is shown in a small frame
   beside it, with its lines and under its type and author, instead of a
   tooltip (~vellumory-note-preview~).

@@ -122,11 +122,24 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: write
+      # For the attestation: a signing certificate for this run, and leave to
+      # store what it signs.
+      id-token: write
+      attestations: write
+      artifact-metadata: write
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: dist
           merge-multiple: true
+      # A signed statement that these archives were built by this workflow at
+      # this commit (SLSA build provenance), kept by GitHub beside the
+      # repository: `gh attestation verify ARCHIVE -R cypl0x/vellumory` checks
+      # an archive against it. Before the release is made: an archive that
+      # cannot be attested is not released.
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/*.tar.xz
       # A draft first, published when it holds everything: the tag is made by
       # publishing, on the commit this run built, so neither the tag nor the
       # release is seen before the archives are there.
