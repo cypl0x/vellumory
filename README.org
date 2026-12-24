@@ -975,15 +975,9 @@ two.
    ;;pdf             ; Vellumory replaces it: enable one of the two
    vellumory         ; no module flags yet
    #+end_src
-4. In =packages.el=:
-   #+begin_src emacs-lisp
-   (package! vellumory
-     :recipe (:host github :repo "cypl0x/vellumory" :files ("lisp/*.el")))
-   #+end_src
-   This replaces the module's own recipe, which builds from a local
-   checkout: the directory in the environment variable =VELLUMORY_SOURCE=,
-   by default =~/dev/emacs-pdf=.  Setting =VELLUMORY_SOURCE= to your clone
-   instead also works.
+4. Nothing in =packages.el=: the module's own recipe installs the Lisp
+   from GitHub.  (To build it from your clone instead, set the environment
+   variable =VELLUMORY_SOURCE= to the clone's directory.)
 5. In =config.el=, only for a worker you built:
    #+begin_src emacs-lisp
    (setq vellumory-program (expand-file-name "~/src/vellumory/result/bin/vellumory"))
@@ -991,6 +985,19 @@ two.
 6. Run =doom sync=, restart, and run =doom doctor=.  It reports the same
    checks as =M-x vellumory-doctor= and warns if =:tools pdf= is enabled
    too.
+
+What updates what: =doom upgrade= (or =doom sync -u=) updates the Lisp, as
+for any package.  The module is a link into your clone, so =git pull= there
+updates it.  The worker is a separate program and neither of them touches
+it: a downloaded one belongs to a release, and Vellumory offers the next
+release's when the Lisp reaches it; one you built you build again.
+
+Without the module, a =package!= line with the recipe
+=(:host github :repo "cypl0x/vellumory" :files ("lisp/*.el"))= and
+=(require 'vellumory-autoloads) (vellumory-install)= in =config.el= give
+you the reader.  The module adds what is Doom's: the evil keys, the
+=SPC m= keys with their descriptions, popup rules, =ESC=, the modeline
+segment and the =doom doctor= checks.
 
 With [[https://github.com/marienz/nix-doom-emacs-unstraightened][nix-doom-emacs-unstraightened]], the module leaves the package to Nix:
 add the flake's =lisp= output to =extraPackages= and the =default= output
