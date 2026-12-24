@@ -1690,7 +1690,7 @@ THEME is nil (the original colours), `tint' (the Emacs theme's foreground
 and background), `invert' (inverted luminance) or `auto' (inverted while
 the Emacs theme is dark).  Interactively, choose one."
   (interactive
-   (list (car (rassoc (completing-read "Page colours: " (mapcar #'cdr vellumory--themes) nil t)
+   (list (car (rassoc (vellumory--choose "Page colours: " (mapcar #'cdr vellumory--themes))
                       vellumory--themes))))
   (with-current-buffer (vellumory--this-document)
     (when vellumory-night-mode (setq vellumory-night-mode nil))

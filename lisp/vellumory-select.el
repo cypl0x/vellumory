@@ -33,6 +33,7 @@
 (defvar vellumory--visible)
 (defvar vellumory-theme)
 (declare-function vellumory--theme "vellumory" ())
+(declare-function vellumory--choose "vellumory-install" (prompt collection))
 (defvar vellumory--last-motion)
 (declare-function vellumory--rpc "vellumory" (method params callback &optional id))
 (declare-function vellumory--refresh "vellumory" (&optional force))
@@ -291,12 +292,11 @@ The positions `vellumory-history-forward' would return to are forgotten."
                     pages))
       (vellumory--refresh t)
       (unwind-protect
-          (let* ((choice (completing-read
+          (let* ((choice (vellumory--choose
                           "Link: "
                           (mapcar (lambda (entry)
                                     (concat (car entry) "  " (vellumory--link-help (cddr entry))))
-                                  table)
-                          nil t))
+                                  table)))
                  (label (car (split-string choice " "))))
             (when-let* ((entry (assoc label table))) (vellumory--visit-link (cddr entry))))
         (setq vellumory--hints nil)

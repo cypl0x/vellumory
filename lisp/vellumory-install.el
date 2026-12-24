@@ -150,6 +150,15 @@ Processes start there: none can start in a deleted directory (Emacs 29
 refuses outright), and Vellumory passes its programs absolute file names."
   (if (file-accessible-directory-p default-directory) default-directory (expand-file-name "~/")))
 
+;;;###autoload
+(defun vellumory--choose (prompt collection)
+  "Read one of COLLECTION with completion under PROMPT and return it.
+RET on an empty minibuffer chooses nothing: the plain completion returns
+an empty string then, which no caller has an entry for."
+  (let ((answer (completing-read prompt collection nil t)))
+    (when (string-empty-p answer) (user-error "Nothing chosen"))
+    answer))
+
 (defvar vellumory-program)
 
 (defun vellumory-info--file ()

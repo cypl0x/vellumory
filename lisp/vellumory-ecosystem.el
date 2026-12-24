@@ -55,6 +55,7 @@
 (declare-function vellumory--with-document-text "vellumory-search" (callback))
 (declare-function vellumory--page-description "vellumory-navigation" (page))
 (declare-function vellumory--page-string "vellumory" ())
+(declare-function vellumory--choose "vellumory-install" (prompt collection))
 (declare-function vellumory--reading-position "vellumory" (&optional window))
 (declare-function vellumory--restore-position "vellumory" (position &optional window))
 (declare-function vellumory--refresh "vellumory" (&optional force))
@@ -346,7 +347,7 @@ everything back.  Without consult it is an ordinary completion."
                                                                  (vellumory--outline-description entry index))
                                                          buffer vellumory--hash entry))))
                               documents))
-             (choice (cdr (assoc (completing-read "Heading: " choices nil t) choices))))
+             (choice (cdr (assoc (vellumory--choose "Heading: " choices) choices))))
         (unless (get-buffer-window (car choice)) (switch-to-buffer (car choice)))
         (vellumory--follow-outline (car choice) (nth 1 choice) (nth 2 choice))))))
 

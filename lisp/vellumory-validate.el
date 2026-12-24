@@ -33,6 +33,7 @@
 (defvar vellumory--source-file)
 (declare-function vellumory--cli "vellumory-edit" (args callback &optional buffer input failure))
 (declare-function vellumory-goto-page "vellumory" (page))
+(declare-function vellumory--choose "vellumory-install" (prompt collection))
 
 (defconst vellumory-validation-profiles
   '(("auto (from the document's metadata)" . "0")
@@ -196,7 +197,7 @@ RET on a page shows it; \\[next-error] walks checks.
 ;;;###autoload
 (defun vellumory-validate (flavour)
   "Validate against FLAVOUR (a veraPDF profile) and show the report."
-  (interactive (list (cdr (assoc (completing-read "Validate against: " vellumory-validation-profiles nil t)
+  (interactive (list (cdr (assoc (vellumory--choose "Validate against: " vellumory-validation-profiles)
                                  vellumory-validation-profiles))))
   (let* ((file (or vellumory--source-file (user-error "Validation needs a local file")))
          (source (current-buffer))

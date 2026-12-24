@@ -30,7 +30,7 @@
 ;; validation report, `g' runs the batch again.
 
 ;;; Code:
-(declare-function vellumory--existing-directory "vellumory-install" ())
+(declare-function vellumory--choose "vellumory-install" (prompt collection))
 (require 'cl-lib)
 (require 'dired)
 (require 'tabulated-list)
@@ -66,7 +66,7 @@
     ("Remove page labels" . (lambda () '((op . "remove-labels"))))
     ("Transform (flatten, remove…)" .
      (lambda () `((op . "transform")
-                  (kind . ,(cdr (assoc (completing-read "Transform: " vellumory-transformations nil t)
+                  (kind . ,(cdr (assoc (vellumory--choose "Transform: " vellumory-transformations)
                                        vellumory-transformations)))))))
   "Whole-document edits for marked files.
 Each is a name and a function that returns the operation.")
@@ -101,7 +101,7 @@ buffer."
 (defun vellumory-dired-validate (flavour &optional files)
   "Validate the marked FILES against FLAVOUR in one veraPDF run."
   (interactive (progn (require 'vellumory)
-                      (list (cdr (assoc (completing-read "Validate against: " vellumory-validation-profiles nil t)
+                      (list (cdr (assoc (vellumory--choose "Validate against: " vellumory-validation-profiles)
                                         vellumory-validation-profiles)))))
   (require 'vellumory)
   (let ((files (or files (vellumory-dired--files))))
@@ -132,7 +132,7 @@ buffer."
 Every edit is recorded in that document's own history and can be undone there.
 Non-nil FILES replace the marked files, and non-nil OPERATION the
 operation NAME would build; running the batch again passes both."
-  (interactive (list (completing-read "Edit marked documents: " vellumory-dired-operations nil t)))
+  (interactive (list (vellumory--choose "Edit marked documents: " vellumory-dired-operations)))
   (require 'vellumory)
   (let* ((files (or files (vellumory-dired--files)))
          (operation (or operation (funcall (cdr (assoc name vellumory-dired-operations)))))

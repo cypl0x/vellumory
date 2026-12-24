@@ -46,6 +46,7 @@
 (declare-function vellumory--refresh "vellumory" (&optional force))
 (declare-function vellumory-goto-page "vellumory" (page))
 (declare-function vellumory--defer-gc "vellumory" ())
+(declare-function vellumory--choose "vellumory-install" (prompt collection))
 (declare-function vellumory--reset-thumbnails "vellumory-thumbnails" ())
 (declare-function vellumory--show-thumbnails "vellumory-thumbnails" ())
 (defvar vellumory--thumbnail-buffer)
@@ -141,7 +142,7 @@ the one-based entry number."
          (choices (cl-loop for entry across vellumory--outline for index from 0
                            collect (cons (vellumory--outline-description entry index) entry))))
     (unless choices (user-error "This PDF has no document outline"))
-    (let ((choice (completing-read "Heading: " choices nil t)))
+    (let ((choice (vellumory--choose "Heading: " choices)))
       (vellumory--follow-outline source hash (cdr (assoc choice choices))))))
 
 (defun vellumory-goto-page-label ()
@@ -150,7 +151,7 @@ the one-based entry number."
   (unless vellumory--pages (user-error "PDF is still opening"))
   (let* ((choices (cl-loop for page below (length vellumory--pages)
                            collect (cons (format "%s · page %d" (vellumory--page-description page) (1+ page)) page)))
-         (choice (completing-read "Page label: " choices nil t)))
+         (choice (vellumory--choose "Page label: " choices)))
     (vellumory-goto-page (1+ (cdr (assoc choice choices))))))
 
 (defun vellumory--imenu-jump (_name _position entry hash)

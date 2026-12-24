@@ -36,6 +36,7 @@
 (defvar vellumory--password)
 (defvar vellumory--signed)
 (declare-function vellumory-reload "vellumory" ())
+(declare-function vellumory--choose "vellumory-install" (prompt collection))
 (declare-function vellumory-open "vellumory" (file &optional no-select))
 (declare-function vellumory-diff "vellumory-diff" (old))
 
@@ -488,7 +489,7 @@ form, the tags, the metadata or the restrictions, and others (see
 `vellumory-transformations').  Like every edit it is recorded, and undo
 brings back the document as it was."
   (interactive
-   (list (cdr (assoc (completing-read "Transform: " vellumory-transformations nil t)
+   (list (cdr (assoc (vellumory--choose "Transform: " vellumory-transformations)
                      vellumory-transformations))))
   (unless (rassoc kind vellumory-transformations) (user-error "No transformation named %s" kind))
   (vellumory--edit `((op . "transform") (kind . ,kind))))
@@ -518,7 +519,7 @@ documents get Unspecified without one."
                  (list file (read-string "Attachment name: " (file-name-nondirectory file))
                        (read-string "Description: ")
                        (and current-prefix-arg
-                            (completing-read "Relationship to the document: " vellumory--relationships nil t)))))
+                            (vellumory--choose "Relationship to the document: " vellumory--relationships)))))
   (vellumory--edit `((op . "attach") (file . ,(expand-file-name file)) (key . ,key)
                      (description . ,description) (relationship . ,(or relationship "")))))
 

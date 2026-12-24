@@ -52,6 +52,7 @@
 (declare-function vellumory--window-size "vellumory" (window))
 (declare-function vellumory--theme "vellumory" ())
 (declare-function vellumory--this-document "vellumory" ())
+(declare-function vellumory--choose "vellumory-install" (prompt collection))
 (declare-function vellumory--page-description "vellumory-navigation" (page))
 
 (defgroup vellumory-reflow nil "Reading documents reflowed to the window." :group 'vellumory)
@@ -669,7 +670,7 @@ for being narrow, to give it back to the pages when it widens."
                                                 (alist-get 'title entry))
                                         (cons page (alist-get 'y entry))))))
     (unless choices (user-error "This document has no contents"))
-    (pcase-let ((`(,page . ,y) (cdr (assoc (completing-read "Heading: " choices nil t) choices))))
+    (pcase-let ((`(,page . ,y) (cdr (assoc (vellumory--choose "Heading: " choices) choices))))
       (vellumory-reflow-goto-page (1+ page))
       (when-let* ((height (alist-get 'height (aref (buffer-local-value 'vellumory--pages vellumory-reflow--source)
                                                     page))))
@@ -713,7 +714,7 @@ for being narrow, to give it back to the pages when it widens."
 
 (defun vellumory-reflow-set-colours (colours)
   "Read in COLOURS, a value of `vellumory-reflow-colours'; interactively, choose."
-  (interactive (list (car (rassoc (completing-read "Colours: " (mapcar #'cdr vellumory-reflow--colour-names) nil t)
+  (interactive (list (car (rassoc (vellumory--choose "Colours: " (mapcar #'cdr vellumory-reflow--colour-names))
                                   vellumory-reflow--colour-names))))
   (let ((was (vellumory-reflow--dark-p)))
     (setq-local vellumory-reflow-colours colours)
