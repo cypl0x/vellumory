@@ -13,6 +13,11 @@ where the prebuilt archives are.
   can now be edited, exported and split as well, once it is open.  The
   result is encrypted as the document was, with the same passwords and
   permissions.
+- More of qpdf as recorded edits: copy all attachments of another document
+  (~e Y~), encrypt as another document is (~e e~), recompress images with a
+  quality and a smallest size of your choice (~e j~, loses detail), and set
+  the PDF version (~e v~).  ~C-u e E~ encrypts but leaves the metadata
+  readable, so that searches find the document.
 - The syntax view, validation, text export and comparison work for a PDF
   that needs a password, with the one it was opened with; they failed
   before.  The syntax of such a document is not written to the cache.  On

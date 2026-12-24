@@ -2417,6 +2417,13 @@ property, including the PDF/A and PDF/UA identification, stays.  PDF 2.0
 documents get no Info dictionary added.
 
 #+attr_texinfo: :compact t
+- Key: e Y (vellumory-copy-attachments) :: Copy all files attached to
+  another document into this one.  A name both have gets the other
+  document's name before it; with a prefix argument you say what to put
+  before all of them.  If the other document needs a password, you are
+  asked for it.  Files that name their relationship to the document are
+  associated files in this one too, and PDF/A's rules for attachments are
+  kept.
 - Key: e A (vellumory-attach-file) :: Embed a file in the document, under a
   name and with a description.  With a prefix argument, also say how it
   relates to the document (Source, Data, Alternative, Supplement,
@@ -2485,11 +2492,24 @@ removed attachment leaves nothing behind in the file.
   structure tree; recompress images as JPEG where that is smaller, which
   alone of these loses image quality.  Each is one recorded edit: ~e u~
   brings back the document as it was.
+- Key: e j (vellumory-recompress-images) :: Recompress images as JPEG where
+  that is smaller.  You give the quality (0 to 100) and the smallest width
+  and height in pixels an image must have.  This loses detail, also in
+  images that are JPEG already.
+- Key: e v (vellumory-set-version) :: Set the version of PDF the document
+  says it is, from 1.0 to 2.0.  A feature that came later than the version
+  stays in the document.  A version that the document's encryption or its
+  PDF/A part does not allow is refused.
 - Key: e E (vellumory-encrypt) :: Encrypt with AES-256.  You give a password
   to open the document (empty for none), a password to change its
   permissions, and the permissions: printing (full, low resolution or
   none), changes (all, annotations only, forms only, assembly only, or
   none), and whether text and images may be copied.
+  With a prefix argument the XMP metadata stay readable without the
+  password, so that a search can find the title.
+- Key: e e (vellumory-copy-encryption) :: Encrypt as another document is:
+  the same passwords, permissions and method.  You give the password that
+  opens the other one.
 - Key: e P (vellumory-decrypt) :: Remove the encryption, given the password.
 
 An encrypted document is edited like any other, whether it needs a password
@@ -3156,7 +3176,11 @@ numbered from 1.
 | =metadata=          | =set= (an object), =remove= (a list), =date= (ISO 8601)                          |
 | =ocr=               | =languages= (default =eng=), =mode= (=skip=, =redo= or =force=)                  |
 | =stamp=             | =file=, =under= (default false), =pages= (default =1-z=)                         |
-| =encrypt=           | =user=, =owner=, =print= (=full=, =low=, =none=), =modify=, =extract=            |
+| =encrypt=           | =user=, =owner=, =print= (=full=, =low=, =none=), =modify=, =extract=, =readable-metadata= |
+| =copy-encryption=   | =file=, optional =file-password= |
+| =copy-attachments=  | =file=, optional =file-password= and =prefix= |
+| =recompress-images= | =quality=, optional =smallest= (default 128) |
+| =version=           | =version=, such as =1.7= |
 | =decrypt=           | =password=                                                                       |
 | =fill-form=         | =values=: an object of field names and values                                    |
 | =annotate=          | =page=, =kind=, =quads= or =rect=, =color=, =contents=, =author=, =time=, =size= |

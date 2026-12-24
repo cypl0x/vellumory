@@ -510,7 +510,7 @@ error's text in the document's buffer should the edit fail."
                              (file-name-nondirectory file)
                              (if (= vellumory--signed 1) "its signature" (format "its %d signatures" vellumory--signed))))))
       (user-error "Not edited"))
-    (if (seq-some (lambda (key) (assq key operation)) '(user owner password))
+    (if (seq-some (lambda (key) (assq key operation)) '(user owner password file-password))
         (vellumory--cli (list "edit" file "-") #'vellumory--after-edit nil json failure)
       (vellumory--cli (list "edit" file json) #'vellumory--after-edit nil nil failure))))
 
@@ -526,28 +526,47 @@ watermark behind the text)."
                      (pages . ,pages))))
 
 ;;;###autoload
-(defun vellumory-encrypt (user owner print modify extract)
+(defun vellumory-encrypt (user owner print modify extract &optional readable-metadata)
   "Encrypt with AES-256.  USER opens the document (empty: no password to open);
 OWNER is needed to change the permissions PRINT, MODIFY and EXTRACT.
-Neither password is recorded in the history."
+Neither password is recorded in the history.
+With a prefix argument, READABLE-METADATA, the title and the other metadata
+in XMP stay readable without the password, so that a search can find them."
   (interactive (list (read-passwd "Password to open (empty for none): " t)
                      (read-passwd "Password to change permissions: " t)
                      (completing-read "Printing: " '("full" "low" "none") nil t nil nil "full")
                      (completing-read "Changes allowed: " '("all" "annotate" "form" "assembly" "none")
                                       nil t nil nil "all")
-                     (y-or-n-p "Allow copying text and images? ")))
+                     (y-or-n-p "Allow copying text and images? ")
+                     current-prefix-arg))
+  (vellumory--edit-password user
+                            `((op . "encrypt") (user . ,user) (owner . ,owner) (print . ,print)
+                              (modify . ,modify) (extract . ,(if extract t :false))
+                              (readable-metadata . ,(if readable-metadata t :false)))))
+
+;;;###autoload
+(defun vellumory-copy-encryption (file password)
+  "Encrypt this document as FILE is, which PASSWORD opens.
+It gets the same passwords, permissions and method; PASSWORD, which is not
+recorded, opens it from then on."
+  (interactive (let ((file (read-file-name "Encrypt as this document is: " nil nil t)))
+                 (list file (read-passwd (format "Password of %s (empty for none): " (file-name-nondirectory file))))))
+  (vellumory--edit-password password
+                            `((op . "copy-encryption") (file . ,(expand-file-name file))
+                              (file-password . ,password))))
+
+(defun vellumory--edit-password (password operation)
+  "Apply OPERATION, after which PASSWORD opens the document (empty for none)."
   ;; The reader reopens the result with the password, which it has before
   ;; the edit ends: the changed file may be noticed first.  Should the edit
   ;; be refused or fail, the document keeps the one it had.
   (let* ((before vellumory--password) (buffer (current-buffer)) done
-         (new (and (not (string-empty-p user)) user)))
+         (new (and (not (string-empty-p password)) password)))
     (setq vellumory--password new)
     (unwind-protect
         (progn
-          (vellumory--edit `((op . "encrypt") (user . ,user) (owner . ,owner) (print . ,print)
-                             (modify . ,modify) (extract . ,(if extract t :false))
-                             ;; What opens the document as it is now.
-                             (password . ,(or before "")))
+          ;; With what opens the document as it is now.
+          (vellumory--edit (append operation `((password . ,(or before ""))))
                            (lambda (_said)
                              (when (equal vellumory--password new) (setq vellumory--password before))))
           (setq done t))
@@ -686,6 +705,33 @@ brings back the document as it was."
   (vellumory--edit `((op . "transform") (kind . ,kind))))
 
 ;;;###autoload
+(defun vellumory-recompress-images (quality smallest)
+  "Recompress images as JPEG of QUALITY, 0 to 100, where that is smaller.
+Images narrower or lower than SMALLEST pixels stay as they are.  This loses
+detail, also in images that are JPEG already; undo brings it back."
+  (interactive (vellumory--read-image-quality))
+  (vellumory--edit `((op . "recompress-images") (quality . ,quality) (smallest . ,smallest))))
+
+(defun vellumory--read-image-quality ()
+  "Read the arguments of `vellumory-recompress-images'."
+  (let ((quality (read-number "JPEG quality (0 to 100): " 75)))
+    (unless (and (natnump quality) (<= quality 100)) (user-error "The quality is a whole number from 0 to 100"))
+    (let ((smallest (read-number "Leave images smaller than this many pixels: " 128)))
+      (unless (natnump smallest) (user-error "The size is a whole number of pixels"))
+      (list quality smallest))))
+
+(defconst vellumory-pdf-versions '("2.0" "1.7" "1.6" "1.5" "1.4" "1.3" "1.2" "1.1" "1.0")
+  "The versions of PDF.")
+
+;;;###autoload
+(defun vellumory-set-version (version)
+  "Make the document say it is PDF VERSION, such as 1.7.
+Only what it says changes: a feature that came later than VERSION stays in
+the document, and a program that goes by the version may not show it."
+  (interactive (list (vellumory--choose "PDF version: " vellumory-pdf-versions)))
+  (vellumory--edit `((op . "version") (version . ,version))))
+
+;;;###autoload
 (defun vellumory-linearize ()
   "Linearize the document for fast incremental loading over a network."
   (interactive) (vellumory--edit '((op . "linearize"))))
@@ -713,6 +759,29 @@ documents get Unspecified without one."
                             (vellumory--choose "Relationship to the document: " vellumory--relationships)))))
   (vellumory--edit `((op . "attach") (file . ,(expand-file-name file)) (key . ,key)
                      (description . ,description) (relationship . ,(or relationship "")))))
+
+;;;###autoload
+(defun vellumory-copy-attachments (file &optional prefix password)
+  "Copy all files attached to the document FILE into this one.
+Names both have get the name of FILE before them; with a prefix argument,
+read a PREFIX for all of them.  PASSWORD, which is not recorded, opens FILE;
+it is asked for when FILE needs one."
+  (interactive (list (read-file-name "Copy the attachments of: " nil nil t)
+                     (and current-prefix-arg (read-string "Put before their names: "))))
+  (let ((file (expand-file-name file)) (reader (current-buffer)))
+    (vellumory--edit `((op . "copy-attachments") (file . ,file) (prefix . ,(or prefix ""))
+                       ,@(and password `((file-password . ,password))))
+                     (lambda (said)
+                       (when (and (null password) (string-search "invalid password" said))
+                         ;; Not from within the process's sentinel.
+                         (run-at-time
+                          0 nil
+                          (lambda ()
+                            (when (buffer-live-p reader)
+                              (with-current-buffer reader
+                                (vellumory-copy-attachments
+                                 file prefix
+                                 (read-passwd (format "Password of %s: " (file-name-nondirectory file)))))))))))))
 
 ;;;###autoload
 (defun vellumory-remove-attachment (key)

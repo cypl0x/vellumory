@@ -71,16 +71,20 @@
          :desc "Interleave with a document" "I" #'vellumory-interleave-documents
          :desc "Compress losslessly"     "c" #'vellumory-compress
          :desc "Compress further (slow)" "C" #'vellumory-compress-more
+         :desc "Recompress images (lossy)" "j" #'vellumory-recompress-images
          :desc "Linearize (fast web view)" "L" #'vellumory-linearize
+         :desc "PDF version"             "v" #'vellumory-set-version
          :desc "Transform (flatten, remove…)" "T" #'vellumory-transform
          :desc "Page labels"             "l" #'vellumory-set-page-labels
          :desc "Attach file"             "A" #'vellumory-attach-file
+         :desc "Copy a document's attachments" "Y" #'vellumory-copy-attachments
          :desc "Remove attachment"       "D" #'vellumory-remove-attachment
          :desc "Recognize text (OCR)"    "o" #'vellumory-ocr
          :desc "Edit metadata"           "i" #'vellumory-edit-metadata
          :desc "Fill in form"            "f" #'vellumory-fill-form
          :desc "Stamp or watermark"      "w" #'vellumory-stamp
          :desc "Encrypt"                 "E" #'vellumory-encrypt
+         :desc "Encrypt as another document" "e" #'vellumory-copy-encryption
          :desc "Remove encryption"       "P" #'vellumory-decrypt
          :desc "Undo"                    "u" #'vellumory-undo
          :desc "Redo"                    "U" #'vellumory-redo

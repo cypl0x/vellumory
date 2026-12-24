@@ -622,6 +622,121 @@ def testAssociatedFiles : IO Unit := do
       "PDF/A-2b with a PDF/A-1 attachment"
   IO.println "PASS associated files: relationship, MIME type, /AF; replaced and removed files leave nothing behind; PDF/A-4f and PDF/UA-2 kept; PDF/A-1 and -2 refuse non-PDF/A attachments"
 
+/-- What qpdf offers for whole documents beyond its transformations: copying
+    attachments and encryption, the size and quality of images, the version. -/
+def testCopiesImagesVersion : IO Unit := do
+  withScratchDir fun dir => do
+    let some fixture ← IO.getEnv "VELLUMORY_PDFA4_FIXTURE"
+      | throw <| IO.userError "VELLUMORY_PDFA4_FIXTURE is not set (nix develop provides it)"
+    let store : Edit.Store := { root := dir / "store" }
+    let fresh := fun (name : String) => do
+      IO.FS.writeFile (dir / name) Fixtures.reader
+      return dir / name
+    let refusal := fun (path : System.FilePath) (op : Edit.Operation) (password : String) => do
+      let kept ← IO.FS.readBinFile path
+      let said ← try let _ ← Edit.apply store path op password; pure "" catch e => pure e.toString
+      ensure (!said.isEmpty && (← IO.FS.readBinFile path) == kept) s!"{op.label} is refused and leaves the file"
+      return said
+    let says := fun (text part : String) => decide ((text.splitOn part).length > 1)
+    let infoOf := fun (path : System.FilePath) (password : String) => do
+      IO.ofExcept (Json.parse (← Native.info (← Native.openDocument (← IO.FS.readBinFile path) password)))
+    let keys := fun (path : System.FilePath) => do
+      return (((← infoOf path "").getObjValAs? (Array Json) "attachments").toOption.getD #[]).filterMap
+        fun a => (a.getObjValAs? String "key").toOption
+    -- Attachments, from a document that needs a password, twice: the second
+    -- time their names are taken and get the name of the file they come from.
+    let source ← fresh "source.pdf"
+    let target ← fresh "target.pdf"
+    let note := dir / "note.txt"
+    IO.FS.writeFile note "A note\n"
+    ensure (says (← refusal target (.copyAttachments source.toString "" "") "") "has no attachments") "nothing to copy"
+    let _ ← Edit.apply store source (.attach note.toString "note.txt" "" "")
+    let _ ← Edit.apply store source (.attach note.toString "data.txt" "" "Data")
+    let _ ← Edit.apply store source (.encrypt "s3cret-user" "s3cret-owner" "low" "none" false true)
+    let _ ← refusal target (.copyAttachments source.toString "wrong" "") ""
+    let _ ← Edit.apply store target (.copyAttachments source.toString "s3cret-user" "")
+    ensure ((← keys target).size == 2) s!"both copied: {← keys target}"
+    let _ ← Edit.apply store target (.copyAttachments source.toString "s3cret-user" "")
+    ensure ((← keys target).contains "source-note.txt" && (← keys target).size == 4)
+      s!"copied again under other names: {← keys target}"
+    let _ ← refusal target (.copyAttachments source.toString "s3cret-user" "source-") ""
+    let associated := (((← infoOf target "").getObjValAs? (Array Json) "attachments").toOption.getD #[]).filter
+      fun a => (a.getObjValAs? Bool "associated").toOption == some true
+    ensure (associated.size == 2) s!"what named a relationship is associated: {associated.size}"
+    -- Into PDF/A-4f, where each needs a relationship.
+    let modern := dir / "a4.pdf"
+    IO.FS.writeBinFile modern (← IO.FS.readBinFile s!"{fixture}/doc.pdf")
+    let _ ← Edit.apply store modern (.copyAttachments source.toString "s3cret-user" "")
+    ensure (((← Validate.run modern.toString "4f").getObjValAs? Bool "compliant").toOption == some true)
+      "PDF/A-4f with copied attachments"
+    ensure (says (← refusal modern (.setVersion "1.7") "") "PDF 2.0") "PDF/A-4 stays PDF 2.0"
+    -- The encryption of another document: its password, permissions, and the
+    -- metadata it leaves readable.
+    let encryption := fun (path : System.FilePath) (password : String) => do
+      let out ← IO.Process.output { cmd := Tools.qpdf, args := #[s!"--password={password}", "--show-encryption", path.toString] }
+      return out.stdout
+    let _ ← Edit.apply store target (.copyEncryption source.toString "s3cret-user")
+    ensure ((← encryption target "s3cret-user") == (← encryption source "s3cret-user") &&
+      says (← encryption target "s3cret-user") "R = 6") "encrypted as the other document"
+    let readable := fun (path : System.FilePath) => do
+      -- The encryption dictionary itself is never encrypted or compressed.
+      let bytes ← IO.FS.readBinFile path
+      return says (String.ofList (bytes.toList.map fun b => Char.ofNat b.toNat)) "/EncryptMetadata false"
+    ensure ((← readable source) && (← readable target)) "the metadata stay readable"
+    let bare ← fresh "bare.pdf"
+    ensure (says (← refusal target (.copyEncryption bare.toString "") "s3cret-user") "is not encrypted")
+      "copying no encryption does not remove any"
+    -- A version the encryption is too new for: refused, neither ignored nor decrypted.
+    ensure (says (← refusal target (.setVersion "1.4") "s3cret-user") "encryption") "too early for the encryption"
+    let mut recorded := ""
+    for entry in ← (dir / "store" / "history").readDir do recorded := recorded ++ (← IO.FS.readFile entry.path)
+    ensure (!says recorded "s3cret") "no password in the history"
+    ensure ((← (dir / "store" / "tmp").readDir).isEmpty) "no secret files left behind"
+    -- The version, down and up, though the catalog names another one.
+    let plain := dir / "version.pdf"
+    IO.FS.writeFile plain (Fixtures.reader.replace "/Type /Catalog" "/Type /Catalog /Version /1.7")
+    for version in ["1.4", "2.0", "1.0", "1.7"] do
+      let _ ← Edit.apply store plain (.setVersion version)
+      let said := ((← infoOf plain "").getObjValAs? String "version").toOption
+      ensure (said == some version) s!"version {version}: {said}"
+    ensure (match Edit.Operation.validate 3 (.setVersion "abc") with | .error _ => true | .ok _ => false)
+      "a version that is none"
+    -- Images: smaller with less quality, untouched below the smallest size.
+    let image := dir / "image.pdf"
+    let hex := "0123456789abcdef".toList.toArray
+    let pixels := String.ofList <| (List.range (200 * 200)).flatMap fun i =>
+      let value := (i % 200 + i / 200 + (i * 7919 % 13)) % 256
+      [hex[value / 16]!, hex[value % 16]!]
+    IO.FS.writeFile image s!"%PDF-1.4
+1 0 obj <</Type /Catalog /Pages 2 0 R>> endobj
+2 0 obj <</Type /Pages /Kids [3 0 R] /Count 1>> endobj
+3 0 obj <</Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Contents 4 0 R /Resources <</XObject <</I 5 0 R>>>>>> endobj
+4 0 obj <</Length 26>> stream
+200 0 0 200 0 0 cm /I Do
+endstream endobj
+5 0 obj <</Type /XObject /Subtype /Image /Width 200 /Height 200 /BitsPerComponent 8 /ColorSpace /DeviceGray /Filter /ASCIIHexDecode /Length {pixels.length}>> stream
+{pixels}
+endstream endobj
+trailer <</Root 1 0 R /Size 6>>
+startxref
+0
+%%EOF
+"
+    let sizeWith := fun (quality smallest : Nat) => do
+      let copy := dir / s!"image-{quality}-{smallest}.pdf"
+      IO.FS.writeBinFile copy (← IO.FS.readBinFile image)
+      let _ ← Edit.apply store copy (.recompressImages quality smallest)
+      let jpeg := says (← IO.Process.output
+        { cmd := Tools.qpdf, args := #["--json", "--json-key=qpdf", "--json-stream-data=none", copy.toString] }).stdout
+        "/DCTDecode"
+      return ((← IO.FS.readBinFile copy).size, jpeg)
+    let (low, lowJpeg) ← sizeWith 20 128
+    let (high, highJpeg) ← sizeWith 90 128
+    let (_, small) ← sizeWith 20 201
+    ensure (lowJpeg && highJpeg && low < high) s!"quality 20: {low} bytes, 90: {high}"
+    ensure (!small) "an image below the smallest size is left alone"
+  IO.println "PASS copied attachments and encryption, readable metadata, image quality and size, PDF version; what would silently decrypt or do nothing is refused"
+
 def testStampAndEncryption : IO Unit := do
   withScratchDir fun dir => do
     let store : Edit.Store := { root := dir / "store" }
@@ -2299,6 +2414,7 @@ def main (args : List String) : IO UInt32 := do
       testSignatures
       testForms
       testTransforms
+      testCopiesImagesVersion
       return 0
     catch e =>
       -- On stdout too, after everything already printed: stderr is unbuffered.

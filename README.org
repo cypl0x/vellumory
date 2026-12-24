@@ -412,10 +412,10 @@ pages on, previewed over the page./
 All edits are under =e=: rotate (=e r=, =e R=), delete (=e d=), move
 (=e m=), keep or reorder pages (=e k=, e.g. =3,1-2=), append documents
 (=e a=) or interleave them (=e I=, for the two passes of a duplex scan),
-page labels (=e l=), metadata (=e i=), attachments (=e A=, =e D=), stamps
+page labels (=e l=), metadata (=e i=), attachments (=e A=, =e D=; =e Y= copies another document's), stamps
 and watermarks (=e w=), OCR with ocrmypdf (=e o=), lossless
-compression (=e c=; =e C= smaller and slowly, with Zopfli), linearization (=e L=), AES-256 encryption (=e E=) and
-its removal (=e P=), and qpdf's transformations of a whole document
+compression (=e c=; =e C= smaller and slowly, with Zopfli), linearization (=e L=), AES-256 encryption (=e E=, or =e e= as another document has it) and
+its removal (=e P=), images as smaller JPEG (=e j=, lossy), the PDF version (=e v=), and qpdf's transformations of a whole document
 (=e T=): flatten annotations, form fields or page rotation into the pages,
 remove the form, the tags, the metadata or the restrictions, and others.
 
@@ -1635,7 +1635,8 @@ vellumory synctexback FILE.pdf PAGE X Y     # backward search
 
 Edit operations: =select=, =rotate=, =append=, =interleave=, =compress=, =compress-more=,
 =linearize=, =labels=, =remove-labels=, =transform=, =attach=, =detach=,
-=metadata=, =ocr=, =stamp=, =encrypt=, =decrypt=, =fill-form=, =annotate=,
+=metadata=, =ocr=, =stamp=, =encrypt=, =copy-encryption=, =decrypt=,
+=copy-attachments=, =recompress-images=, =version=, =fill-form=, =annotate=,
 =annotation-edit=, =annotation-style=, =annotation-move=,
 =annotation-delete= and =syntax=.
 Operations carrying passwords are read from standard input (=vellumory edit

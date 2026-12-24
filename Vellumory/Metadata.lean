@@ -310,9 +310,9 @@ def pdfaConformance (input : String) : IO (Option String) := do
 /-- Refuse to attach FILE where INPUT's PDF/A claim forbids it: PDF/A-1 allows
     no embedded files (ISO 19005-1 6.1.11), PDF/A-2 only PDF/A-1 and -2 files
     (ISO 19005-2 6.8), base PDF/A-4 only PDF/A-1, -2 and -4 files (veraPDF rule
-    6.9-3; PDF/A-4e and -4f allow any). -/
-def checkAttachable (input file : String) : IO Unit := do
-  let name := (System.FilePath.mk file).fileName.getD file
+    6.9-3; PDF/A-4e and -4f allow any). NAME is what to call it. -/
+def checkAttachable (input file : String) (name : Option String := none) : IO Unit := do
+  let name := name.getD ((System.FilePath.mk file).fileName.getD file)
   match ← pdfaPart input with
   | some 1 => throw <| IO.userError "PDF/A-1 allows no attached files; the document would no longer be PDF/A-1"
   | some 2 =>
@@ -330,24 +330,38 @@ def hasObjectStreams (input : String) : IO Bool := do
     throw <| IO.userError s!"qpdf failed ({out.exitCode}): {out.stderr.trimAscii}"
   return (out.stdout.splitOn ": compressed;").length > 1
 
-/-- The file specification of attachment KEY in INPUT, if it has one. -/
-private def attachmentSpec (input key : String) : IO (Option (Nat × Nat)) := do
-  let out ← IO.Process.output { cmd := ← Shell.locate Tools.qpdf, args := #["--json-output", "--json-key=attachments", input, "-"] }
+/-- INPUT's attachments by key, as qpdf describes them; ACCESS are its
+    arguments for a password. -/
+def attachments (input : String) (access : Array String := #[]) : IO (Array (String × Json)) := do
+  let out ← IO.Process.output
+    { cmd := ← Shell.locate Tools.qpdf, args := #["--json-output", "--json-key=attachments"] ++ access ++ #[input, "-"] }
   unless out.exitCode == 0 || out.exitCode == 3 do
     throw <| IO.userError s!"qpdf failed ({out.exitCode}): {out.stderr.trimAscii}"
-  let attachments := (← IO.ofExcept (Json.parse out.stdout)).getObjValD "attachments"
-  return ref? ((attachments.getObjValD key).getObjValD "filespec")
+  return fieldsOf ((← IO.ofExcept (Json.parse out.stdout)).getObjValD "attachments")
+
+/-- Write the file attached to INPUT as KEY to OUTPUT. -/
+private def extractAttachment (input : String) (access : Array String) (key output : String) : IO Unit := do
+  let child ← IO.Process.spawn
+    { cmd := ← Shell.locate Tools.qpdf, args := #[input] ++ access ++ #[s!"--show-attachment={key}"],
+      stdout := .piped, stderr := .null }
+  IO.FS.writeBinFile output (← child.stdout.readBinToEnd)
+  let status ← child.wait
+  unless status == 0 || status == 3 do throw <| IO.userError s!"the attachment {key} could not be read"
+
+/-- The file specification of attachment KEY in INPUT, if it has one. -/
+private def attachmentSpec (input key : String) : IO (Option (Nat × Nat)) := do
+  return ((← attachments input).find? (·.1 == key)).bind fun (_, value) => ref? (value.getObjValD "filespec")
 
 /-- The qpdf JSON update of INPUT, written to JSON, that takes DROP out of the
     document's associated files (the catalog's /AF) and puts ADD in, its file
     specification naming RELATIONSHIP. Nothing to change writes an empty update. -/
-private def updateAssociated (input json : String) (drop add : Option (Nat × Nat)) (relationship : String) :
-    IO Unit := do
+private def updateAssociated (input json : String) (drop : Option (Nat × Nat))
+    (add : Array ((Nat × Nat) × String)) : IO Unit := do
   let (_, trailerObjects) ← qpdfJson #["--json-object=trailer", input, "-"]
   let trailer := (trailerObjects.getObjValD "trailer").getObjValD "value"
   let some root := ref? (trailer.getObjValD "/Root") | throw <| IO.userError "the trailer has no catalog"
   let selection := #[s!"--json-object={root.1},{root.2}"] ++
-    (add.map (fun s => #[s!"--json-object={s.1},{s.2}"]) |>.getD #[])
+    add.map fun (s, _) => s!"--json-object={s.1},{s.2}"
   let (_, objects) ← qpdfJson (selection ++ #["--json-stream-data=none", input, "-"])
   let catalog := fieldsOf ((objects.getObjValD (refKey root)).getObjValD "value")
   -- /AF may be an array object of its own (LaTeX writes one): it is read and
@@ -365,16 +379,15 @@ private def updateAssociated (input json : String) (drop add : Option (Nat × Na
   let kept := match drop with
     | some d => listed.filter (· != refValue d)
     | none => listed
-  let files := match add with
-    | some s => if kept.contains (refValue s) then kept else kept.push (refValue s)
-    | none => kept
+  let files := add.foldl (init := kept) fun files (s, _) =>
+    if files.contains (refValue s) then files else files.push (refValue s)
   let mut update : Array (String × Json) := #[]
   if files != listed then
     update := update.push <| match afRef with
       | some r => (refKey r, .mkObj [("value", .arr files)])
       | none => (refKey root,
         .mkObj [("value", .obj (put catalog "/AF" (if files.isEmpty then none else some (.arr files))))])
-  if let some s := add then
+  for (s, relationship) in add do
     let filespec := fieldsOf ((objects.getObjValD (refKey s)).getObjValD "value")
     update := update.push (refKey s,
       .mkObj [("value", .obj (put filespec "/AFRelationship" (some (.str s!"/{relationship}"))))])
@@ -384,14 +397,66 @@ private def updateAssociated (input json : String) (drop add : Option (Nat × Na
     that takes it out of the document's associated files. qpdf otherwise keeps
     a replaced file reachable through /AF, and a removed one becomes null there. -/
 def dissociate (input key json : String) : IO Unit := do
-  updateAssociated input json (← attachmentSpec input key) none ""
+  updateAssociated input json (← attachmentSpec input key) #[]
 
 /-- After attachment KEY was added to INPUT: the update (to JSON) that makes it an
     associated file of the document (PDF/A-3, PDF/A-4f) with RELATIONSHIP; without
     one, an empty update. -/
 def associate (input key relationship json : String) : IO Unit := do
-  if relationship.isEmpty then return (← updateAssociated input json none none "")
+  if relationship.isEmpty then return (← updateAssociated input json none #[])
   let some spec ← attachmentSpec input key | throw <| IO.userError s!"no attachment {key}"
-  updateAssociated input json none (some spec) relationship
+  updateAssociated input json none #[(spec, relationship)]
+
+/-- Before all attachments of SOURCE are copied to INPUT: check that they may
+    be, and write qpdf's arguments for it to ARGUMENTS. PASSWORD opens SOURCE;
+    it goes through the file SECRET. Names both documents have get PREFIX, or
+    without one the name of SOURCE's file. EXTRACTED is a file to use. -/
+def prepareCopy (input source password namePrefix arguments secret extracted : String) : IO Unit := do
+  let name := (System.FilePath.mk source).fileName.getD source
+  IO.FS.writeFile secret (password ++ "\n")
+  let access := if password.isEmpty then #[] else #[s!"--password-file={secret}"]
+  let keys := (← attachments source access).map (·.1)
+  if keys.isEmpty then throw <| IO.userError s!"{name} has no attachments to copy"
+  let present := (← attachments input).map (·.1)
+  let clash := fun (start : String) => keys.find? (present.contains <| start ++ ·)
+  let start := if namePrefix.isEmpty && (clash "").isSome then
+    s!"{(System.FilePath.mk source).fileStem.getD "copy"}-" else namePrefix
+  if let some key := clash start then
+    throw <| IO.userError s!"the document already has an attachment {start ++ key}; give another prefix for the names"
+  -- What each file must be, where the document's PDF/A claim restricts them.
+  if [some 1, some 2, some 4].contains (← pdfaPart input) then
+    for key in keys do
+      extractAttachment source access key extracted
+      checkAttachable input extracted (some key)
+  let options := [source] ++ (if password.isEmpty then [] else [s!"--password={password}"]) ++
+    (if start.isEmpty then [] else [s!"--prefix={start}"])
+  IO.FS.writeFile arguments ("\n".intercalate (["--copy-attachments-from"] ++ options ++ ["--"]) ++ "\n")
+
+/-- After attachments were copied from another document to BEFORE, giving
+    INPUT: the update (to JSON) that makes those associated files of the document
+    that name a relationship, or all of them, with RELATIONSHIP, if that is given. -/
+def associateCopied (before input relationship json : String) : IO Unit := do
+  let present := (← attachments before).map (·.1)
+  let copied := ((← attachments input).filter fun (key, _) => !present.contains key).filterMap fun (_, value) =>
+    ref? (value.getObjValD "filespec")
+  let (_, objects) ← qpdfJson ((copied.map fun s => s!"--json-object={s.1},{s.2}") ++
+    #["--json-object=trailer", "--json-stream-data=none", input, "-"])
+  updateAssociated input json none <| copied.filterMap fun spec =>
+    let own := match ((objects.getObjValD (refKey spec)).getObjValD "value").getObjValD "/AFRelationship" with
+      | .str s => (s.drop 1).toString
+      | _ => relationship
+    if own.isEmpty then none else some (spec, own)
+
+/-- The update (to JSON) that takes the catalog's /Version out of INPUT: it
+    overrides an earlier one in the file's header (ISO 32000-2 7.5.2). -/
+def dropVersion (input json : String) : IO Unit := do
+  let (_, trailerObjects) ← qpdfJson #["--json-object=trailer", input, "-"]
+  let trailer := (trailerObjects.getObjValD "trailer").getObjValD "value"
+  let some root := ref? (trailer.getObjValD "/Root") | throw <| IO.userError "the trailer has no catalog"
+  let (_, objects) ← qpdfJson #[s!"--json-object={root.1},{root.2}", "--json-stream-data=none", input, "-"]
+  let catalog := fieldsOf ((objects.getObjValD (refKey root)).getObjValD "value")
+  let update := if (catalog.find? (·.1 == "/Version")).isNone then #[] else
+    #[(refKey root, .mkObj [("value", .obj (put catalog "/Version" none))])]
+  IO.FS.writeFile json (Json.mkObj [("qpdf", .arr #[.mkObj [("jsonversion", .num 2)], .obj update])]).compress
 
 end Vellumory.Metadata

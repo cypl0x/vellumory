@@ -40,6 +40,8 @@
 (declare-function vellumory--read-validation-profile "vellumory-validate" ())
 (declare-function vellumory--validation-arguments "vellumory-validate" (flavour policy))
 (defvar vellumory-transformations)
+(defvar vellumory-pdf-versions)
+(declare-function vellumory--read-image-quality "vellumory-edit" ())
 (declare-function vellumory--cli "vellumory-edit" (args callback &optional buffer input failure))
 (declare-function vellumory-open "vellumory" (file &optional no-select))
 (declare-function vellumory-occur-documents "vellumory-search" (regexp files))
@@ -54,6 +56,11 @@
 (defconst vellumory-dired-operations
   '(("Compress losslessly" . (lambda () '((op . "compress"))))
     ("Compress further (Zopfli, slow)" . (lambda () '((op . "compress-more"))))
+    ("Recompress images (lossy)" .
+     (lambda () (pcase-let ((`(,quality ,smallest) (vellumory--read-image-quality)))
+                  `((op . "recompress-images") (quality . ,quality) (smallest . ,smallest)))))
+    ("Set the PDF version" .
+     (lambda () `((op . "version") (version . ,(vellumory--choose "PDF version: " vellumory-pdf-versions)))))
     ("Linearize (fast web view)" . (lambda () '((op . "linearize"))))
     ("Recognize text (OCR)" .
      (lambda () `((op . "ocr") (languages . ,(read-string "Tesseract languages: " "eng")) (mode . "skip"))))

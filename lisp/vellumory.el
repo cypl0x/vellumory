@@ -2379,6 +2379,8 @@ buffer, on leaving the mode and when Emacs ends."
                        ("s" . vellumory-split) ("t" . vellumory-export-text)
                        ("o" . vellumory-ocr) ("i" . vellumory-edit-metadata) ("w" . vellumory-stamp) ("f" . vellumory-fill-form)
                        ("E" . vellumory-encrypt) ("P" . vellumory-decrypt)
+                       ("e" . vellumory-copy-encryption) ("Y" . vellumory-copy-attachments)
+                       ("j" . vellumory-recompress-images) ("v" . vellumory-set-version)
                        ("u" . vellumory-undo) ("U" . vellumory-redo) ("h" . vellumory-history)))
       (keymap-set map (car binding) (cdr binding)))
     map)
@@ -2496,16 +2498,19 @@ Mouse events inside an area arrive prefixed with its id.")
     ("Edit (reversible)"
      ["Edit metadata (title, author, language…)" vellumory-edit-metadata]
      ["Fill in form…" vellumory-fill-form]
-     ["Stamp or watermark pages…" vellumory-stamp] ["Encrypt…" vellumory-encrypt] ["Remove encryption…" vellumory-decrypt]
+     ["Stamp or watermark pages…" vellumory-stamp] ["Encrypt…" vellumory-encrypt]
+     ["Encrypt as another document…" vellumory-copy-encryption] ["Remove encryption…" vellumory-decrypt]
      ["Rotate pages clockwise" vellumory-rotate-pages]
      ["Rotate counterclockwise" vellumory-rotate-pages-counterclockwise]
      ["Delete pages…" vellumory-delete-pages] ["Move page…" vellumory-move-page]
      ["Keep or reorder pages…" vellumory-keep-pages] ["Append documents…" vellumory-append-documents]
      ["Interleave with a document…" vellumory-interleave-documents]
      ["Compress losslessly" vellumory-compress] ["Compress further (slow)" vellumory-compress-more]
-     ["Linearize" vellumory-linearize]
+     ["Recompress images (lossy)…" vellumory-recompress-images]
+     ["Linearize" vellumory-linearize] ["Set the PDF version…" vellumory-set-version]
      ["Transform (flatten, remove…)…" vellumory-transform]
      ["Set page labels…" vellumory-set-page-labels] ["Attach file…" vellumory-attach-file]
+     ["Copy attachments of a document…" vellumory-copy-attachments]
      ["Remove attachment…" vellumory-remove-attachment] ["Recognize text (OCR)…" vellumory-ocr] "--"
      ["Undo" vellumory-undo] ["Redo" vellumory-redo] ["History tree" vellumory-history])
     ("Export"

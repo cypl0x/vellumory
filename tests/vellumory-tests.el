@@ -2171,6 +2171,51 @@ its position names: the layout counts positions, inserting the text once."
             (kill-buffer reader)))
       (delete-directory directory t))))
 
+(ert-deftest vellumory-copies-attachments-and-encryption-of-another-document ()
+  "Both ask for the other document's password, and the reader goes on with the new one."
+  (let* ((program (getenv "VELLUMORY_TEST_PROGRAM")) (source (getenv "VELLUMORY_TEST_PDF"))
+         (directory (make-temp-file "vellumory-copies-" t))
+         (file (expand-file-name "doc.pdf" directory)) (other (expand-file-name "other.pdf" directory))
+         (process-environment (cons (concat "VELLUMORY_STORE=" (expand-file-name "store" directory))
+                                    process-environment))
+         (vellumory-state-directory (expand-file-name "state" directory))
+         (vellumory-program program) (began (symbol-function 'vellumory--run-began)) commands asked done)
+    (skip-unless (and program source))
+    (copy-file source file)
+    (copy-file source other)
+    (dolist (operation `(((op . "attach") (file . ,source) (key . "a.pdf"))
+                         ((op . "encrypt") (user . "s3cret") (owner . "s3-owner"))))
+      (setq done nil)
+      (vellumory--cli (list "edit" other "-") (lambda (_) (setq done t)) nil (json-serialize operation))
+      (should (vellumory-test--wait (lambda () done) 30)))
+    (unwind-protect
+        (cl-letf (((symbol-function 'read-passwd) (lambda (prompt &rest _) (push prompt asked) "s3cret"))
+                  ((symbol-function 'vellumory--run-began)
+                   (lambda (process &rest rest) (push (process-command process) commands)
+                     (apply began process rest))))
+          (let ((reader (vellumory-open file t)))
+            (with-current-buffer reader
+              (should (vellumory-test--wait (lambda () vellumory--pages) 20))
+              (vellumory-copy-attachments other)
+              ;; Refused without the password, asked for, and done with it.
+              (should (vellumory-test--wait
+                       (lambda () (and asked (null vellumory--runs))) 30))
+              (should (equal asked '("Password of other.pdf: ")))
+              (should (string-search "\"key\":\"a.pdf\""
+                                     (with-output-to-string
+                                       (call-process program nil (list standard-output nil) nil "info" file))))
+              (vellumory-copy-encryption other "s3cret")
+              (should (vellumory-test--wait (lambda () (null vellumory--runs)) 30))
+              (should (equal vellumory--password "s3cret"))
+              (should-not (zerop (call-process program nil nil nil "text" file)))
+              ;; Asked for nothing more: the reader has the password.
+              (vellumory-rotate-pages)
+              (should (vellumory-test--wait (lambda () (null vellumory--runs)) 30))
+              (should (= (length asked) 1)))
+            (should-not (cl-some (lambda (command) (string-search "s3cret" (string-join command " "))) commands))
+            (kill-buffer reader)))
+      (delete-directory directory t))))
+
 (ert-deftest vellumory-locked-document-is-read-by-every-command ()
   "Syntax, validation, text and comparison of a PDF that needs a password.
 Nothing readable of it stays in a file, and no command line has the password."

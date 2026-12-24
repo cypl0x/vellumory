@@ -55,7 +55,18 @@ inductive Operation where
   | stamp (file : String) (under : Bool) (pages : String)
   /-- AES-256 encryption. Passwords are never recorded; PRINT is full, low or
       none, MODIFY all, annotate, form, assembly or none. -/
-  | encrypt (user owner : String) (print modify : String) (extract : Bool)
+  | encrypt (user owner : String) (print modify : String) (extract : Bool) (readableMetadata : Bool := false)
+  /-- The encryption of FILE: its passwords and permissions. PASSWORD opens
+      FILE; it is not recorded. -/
+  | copyEncryption (file password : String)
+  /-- All attachments of FILE, their names after PREFIX. PASSWORD opens FILE;
+      it is not recorded. -/
+  | copyAttachments (file password namePrefix : String)
+  /-- Images recompressed as JPEG of QUALITY (0 to 100) where that is smaller;
+      not those narrower or lower than SMALLEST pixels. -/
+  | recompressImages (quality smallest : Nat)
+  /-- The PDF version the document says it is, such as 1.7 or 2.0. -/
+  | setVersion (version : String)
   /-- A KIND annotation (Highlight, Underline, StrikeOut, Squiggly on QUADS, 8 numbers
       each; Text at RECT; FreeText from RECT's corner, its text SIZE points) on
       one-based PAGE, dated TIME (seconds since 1970). -/
@@ -120,8 +131,13 @@ def Operation.label : Operation → String
   | .metadata set remove _ => s!"set metadata ({", ".intercalate ((set.map (·.1) ++ remove).toList)})"
   | .stamp file under pages =>
     s!"{if under then "underlay" else "stamp"} {(FilePath.mk file).fileName.getD file} on pages {pages}"
-  | .encrypt user _ print modify extract =>
-    s!"encrypt (AES-256{if user.isEmpty then "" else ", password to open"}; print {print}, modify {modify}{if extract then "" else ", no copying"})"
+  | .encrypt user _ print modify extract readable =>
+    s!"encrypt (AES-256{if user.isEmpty then "" else ", password to open"}; print {print}, modify {modify}{if extract then "" else ", no copying"}{if readable then ", metadata readable" else ""})"
+  | .copyEncryption file _ => s!"encrypt as {(FilePath.mk file).fileName.getD file}"
+  | .copyAttachments file .. => s!"copy the attachments of {(FilePath.mk file).fileName.getD file}"
+  | .recompressImages quality smallest =>
+    s!"recompress images as JPEG where smaller (lossy; quality {quality}{if smallest == 0 then "" else s!", from {smallest} pixels"})"
+  | .setVersion version => s!"set the PDF version to {version}"
   | .annotate page kind .. =>
     s!"{if kind == "Text" then "note" else if kind == "FreeText" then "text" else kind.toLower} on page {page}"
   | .annotationEdit page .. => s!"edit annotation on page {page}"
@@ -156,8 +172,14 @@ def Operation.toJson : Operation → Json
   | .stamp file under pages => .mkObj [("op", .str "stamp"), ("file", .str file), ("under", .bool under),
       ("pages", .str pages)]
   -- Neither password is ever recorded.
-  | .encrypt _ _ print modify extract => .mkObj [("op", .str "encrypt"), ("print", .str print),
-      ("modify", .str modify), ("extract", .bool extract)]
+  | .encrypt _ _ print modify extract readable => .mkObj [("op", .str "encrypt"), ("print", .str print),
+      ("modify", .str modify), ("extract", .bool extract), ("readable-metadata", .bool readable)]
+  | .copyEncryption file _ => .mkObj [("op", .str "copy-encryption"), ("file", .str file)]
+  | .copyAttachments file _ namePrefix => .mkObj [("op", .str "copy-attachments"), ("file", .str file),
+      ("prefix", .str namePrefix)]
+  | .recompressImages quality smallest => .mkObj [("op", .str "recompress-images"),
+      ("quality", Vellumory.toJson quality), ("smallest", Vellumory.toJson smallest)]
+  | .setVersion version => .mkObj [("op", .str "version"), ("version", .str version)]
   | .annotate page kind quads rect color contents author time size => .mkObj [("op", .str "annotate"),
       ("page", Vellumory.toJson page), ("kind", .str kind), ("quads", .arr (quads.map .num)),
       ("rect", .arr (rect.map .num)), ("color", .arr (color.map .num)), ("contents", .str contents),
@@ -242,10 +264,22 @@ def Operation.fromJson (j : Json) : Except String Operation := do
                   ((j.getObjValAs? String "print").toOption.getD "full")
                   ((j.getObjValAs? String "modify").toOption.getD "all")
                   ((j.getObjValAs? Bool "extract").toOption.getD true)
+                  ((j.getObjValAs? Bool "readable-metadata").toOption.getD false)
+  | "copy-encryption" =>
+    return .copyEncryption (← j.getObjValAs? String "file") ((j.getObjValAs? String "file-password").toOption.getD "")
+  | "copy-attachments" =>
+    return .copyAttachments (← j.getObjValAs? String "file") ((j.getObjValAs? String "file-password").toOption.getD "")
+      ((j.getObjValAs? String "prefix").toOption.getD "")
+  | "recompress-images" =>
+    return .recompressImages (← j.getObjValAs? Nat "quality") ((j.getObjValAs? Nat "smallest").toOption.getD 128)
+  | "version" => return .setVersion (← j.getObjValAs? String "version")
   | other => throw s!"unknown operation {other}"
 
+/-- The versions of PDF there are (ISO 32000-2 lists them in its introduction). -/
+def versions : Array String := #["1.0", "1.1", "1.2", "1.3", "1.4", "1.5", "1.6", "1.7", "2.0"]
+
 /-- Reject operations that cannot apply to a document with `count` pages. -/
-def Operation.validate (count : Nat) : Operation → Except String Unit
+def Operation.validate (count : Nat) (op : Operation) : Except String Unit := match op with
   | .select pages => do
     if pages.isEmpty then throw "a document needs at least one page"
     unless pages.all (fun p => 1 ≤ p && p ≤ count) do throw s!"pages must be within 1–{count}"
@@ -313,7 +347,18 @@ def Operation.validate (count : Nat) : Operation → Except String Unit
     unless dx.isFinite && dy.isFinite do throw "a move is two finite distances"
     if dx == 0 && dy == 0 then throw "the annotation would not move"
   | .fillForm values => if values.isEmpty then throw "no form fields to fill" else pure ()
-  | .encrypt user owner print modify _ => do
+  | .copyEncryption file password | .copyAttachments file password _ => do
+    if file.isEmpty then throw "no document to copy from"
+    -- Both go to qpdf in a file of arguments, one a line.
+    if (file ++ password).any (· == '\n') then throw "file names and passwords cannot contain line breaks here"
+    if let .copyAttachments _ _ namePrefix := op then
+      if namePrefix.any (· == '\n') then throw "a prefix cannot contain line breaks"
+  | .recompressImages quality _ =>
+    if quality > 100 then throw "JPEG quality is 0 to 100" else pure ()
+  | .setVersion version =>
+    -- qpdf itself takes any text and exits 0.
+    unless versions.contains version do throw s!"PDF versions are {", ".intercalate versions.toList}"
+  | .encrypt user owner print modify .. => do
     if owner.isEmpty then throw "an owner password is required to keep the permissions"
     if user == owner then throw "the passwords to open and to change permissions must differ"
     if (user ++ owner).any (· == '\n') then throw "passwords cannot contain line breaks"
@@ -383,7 +428,13 @@ def Operation.qpdfArgs (op : Operation) (input output : String) (pdfa : Option N
       deterministic
   | .stamp file under pages => #[input, output, if under then "--underlay" else "--overlay", s!"--file={file}",
       s!"--to={pages}", "--from=1", "--repeat=1", "--"] ++ deterministic
-  | .encrypt .. => #[input, output, s!"@{output}.args", "--newline-before-endstream"]
+  | .encrypt .. | .copyEncryption .. => #[input, output, s!"@{output}.args", "--newline-before-endstream"]
+  | .copyAttachments .. => #[input, output, s!"@{output}.args"] ++ deterministic
+  | .recompressImages quality smallest => #[input, output, "--optimize-images", s!"--jpeg-quality={quality}",
+      s!"--oi-min-width={smallest}", s!"--oi-min-height={smallest}", s!"--oi-min-area={smallest * smallest}"] ++
+      deterministic
+  | .setVersion version => #[input, s!"--update-from-json={output}.update.json", output,
+      s!"--force-version={version}"] ++ deterministic
   -- MuPDF writes the annotation beside the output; qpdf rewrites it like any edit.
   | .annotate .. | .annotationEdit .. | .annotationDelete .. | .annotationStyle .. | .annotationMove ..
   | .fillForm .. =>
@@ -404,7 +455,7 @@ inductive Step where
     removed after the edit). -/
 def sideFiles (output : String) : Array String :=
   #[s!"{output}.update.json", s!"{output}.xmp", s!"{output}.args", s!"{output}.password", s!"{output}.annotated",
-    s!"{output}.stage.pdf", s!"{output}.stage.pdf.update.json"]
+    s!"{output}.stage.pdf", s!"{output}.stage.pdf.update.json", s!"{output}.stage.pdf.args", s!"{output}.attachment"]
 
 /-- qpdf can lose a JSON update of an object inside an object stream: a PDF/A-4f
     document's /AF array kept its old value, and qpdf exited 0 (qpdf 12.3.2). As
@@ -419,9 +470,29 @@ def streamArguments (input : String) (pdfa : Option Nat) (file : String) : IO Un
   IO.FS.writeFile file s!"--object-streams={if regenerate then "generate" else "disable"}\n"
 
 /-- The qpdf argument file of an encryption: one argument per line. -/
-def encryptionArguments (user owner print modify : String) (extract : Bool) : String :=
-  "\n".intercalate ["--encrypt", s!"--user-password={user}", s!"--owner-password={owner}", "--bits=256",
-    s!"--print={print}", s!"--modify={modify}", s!"--extract={if extract then "y" else "n"}", "--"] ++ "\n"
+def encryptionArguments (user owner print modify : String) (extract : Bool) (readableMetadata : Bool := false) :
+    String :=
+  "\n".intercalate (["--encrypt", s!"--user-password={user}", s!"--owner-password={owner}", "--bits=256",
+    s!"--print={print}", s!"--modify={modify}", s!"--extract={if extract then "y" else "n"}"] ++
+    (if readableMetadata then ["--cleartext-metadata"] else []) ++ ["--"]) ++ "\n"
+
+/-- The qpdf argument file that gives a document the encryption of FILE, which
+    PASSWORD opens: one argument per line. -/
+def copiedEncryption (file password : String) : String :=
+  s!"--copy-encryption={file}\n--encryption-file-password={password}\n"
+
+/-- Whether a PDF is encrypted, a password to open it needed or not. -/
+def isEncrypted (file : String) : IO Bool := do
+  let result ← Shell.run <| Shell.capture
+    { program := ← Shell.locate Tools.qpdf, args := #["--is-encrypted", pathArg file] }
+  return result.exitCode == 0
+
+/-- Refuse a VERSION that INPUT's PDF/A claim, of PART, forbids: parts 1 to 3
+    are PDF 1, part 4 is PDF 2.0 (ISO 19005-4 6.1.2). -/
+def checkVersion (version : String) (part : Option Nat) : IO Unit := do
+  let some part := part | return
+  if (part == 4) != (version == "2.0") then
+    throw <| IO.userError s!"PDF/A-{part} must be {if part == 4 then "PDF 2.0" else "a version of PDF 1"}"
 
 /-- The subtype of annotation OBJECT on one-based PAGE of FILE, if it is there. -/
 def annotationType (file : String) (page object : Nat) : IO (Option String) := do
@@ -459,9 +530,32 @@ def Operation.steps (op : Operation) (input output scratch : String) (pdfa : Opt
     #[.native (streamArguments input pdfa s!"{output}.args"), .tool Tools.qpdf (flatten input scratch),
       .native (Metadata.dissociate scratch key s!"{output}.update.json"),
       .tool Tools.qpdf (op.qpdfArgs scratch output pdfa)]
-  | .encrypt user owner print modify extract =>
-    #[.native (IO.FS.writeFile s!"{output}.args" (encryptionArguments user owner print modify extract)),
+  | .encrypt user owner print modify extract readable =>
+    #[.native (IO.FS.writeFile s!"{output}.args" (encryptionArguments user owner print modify extract readable)),
       .tool Tools.qpdf (op.qpdfArgs input output pdfa)]
+  | .copyEncryption file password =>
+    #[.native do
+        -- qpdf would write the document unencrypted, and exit 0.
+        unless ← isEncrypted file do
+          throw <| IO.userError s!"{(FilePath.mk file).fileName.getD file} is not encrypted"
+        IO.FS.writeFile s!"{output}.args" (copiedEncryption file password),
+      .tool Tools.qpdf (op.qpdfArgs input output pdfa)]
+  | .copyAttachments file password namePrefix =>
+    let stage := s!"{output}.stage.pdf"
+    let relationship := if pdfa == some 3 || pdfa == some 4 then "Unspecified" else ""
+    #[.native (Metadata.prepareCopy input (pathArg file) password namePrefix s!"{stage}.args" s!"{output}.password"
+        s!"{output}.attachment"),
+      .native (streamArguments input pdfa s!"{output}.args"), .tool Tools.qpdf (flatten input scratch),
+      .tool Tools.qpdf (op.qpdfArgs scratch stage pdfa |>.push "--object-streams=disable"),
+      .native (Metadata.associateCopied input stage relationship s!"{output}.update.json"),
+      .tool Tools.qpdf ((Operation.metadata #[] #[] "").qpdfArgs stage output pdfa)]
+  | .setVersion version =>
+    #[.native (checkVersion version pdfa), .tool Tools.qpdf (flatten input scratch),
+      .native (Metadata.dropVersion scratch s!"{output}.update.json"),
+      .tool Tools.qpdf ((op.qpdfArgs scratch output pdfa).push
+        -- Object streams came with PDF 1.5; PDF/A-1 allows none.
+        s!"--object-streams={if pdfa == some 1 || ["1.0", "1.1", "1.2", "1.3", "1.4"].contains version then "disable"
+          else "generate"}")]
   | .decrypt password =>
     #[.native (IO.FS.writeFile s!"{output}.password" (password ++ "\n")), .tool Tools.qpdf (op.qpdfArgs input output pdfa)]
   | .annotate page kind quads rect color contents author time size =>
@@ -733,15 +827,9 @@ def withPassword (password : String) (action : Array String → IO α) : IO α :
     IO.FS.writeFile secret (password ++ "\n")
     action #[s!"--password-file={secret}"]
 
-/-- Whether a PDF is encrypted, a password to open it needed or not. -/
-def isEncrypted (file : String) : IO Bool := do
-  let result ← Shell.run <| Shell.capture
-    { program := ← Shell.locate Tools.qpdf, args := #["--is-encrypted", pathArg file] }
-  return result.exitCode == 0
-
 /-- Whether the result of an edit gets the document's encryption back. -/
 def Operation.keepsEncryption : Operation → Bool
-  | .encrypt .. | .decrypt _ | .transform "remove-restrictions" => false
+  | .encrypt .. | .copyEncryption .. | .decrypt _ | .transform "remove-restrictions" => false
   | _ => true
 
 /-- Write INPUT, opened with PASSWORD, decrypted to OUTPUT. The password goes
@@ -759,7 +847,7 @@ def decryptTo (input output password : String) : IO Unit := do
 def encryptLike (original password plain output : String) (op : Operation) : IO Unit := do
   let arguments := s!"{output}.args"
   try
-    IO.FS.writeFile arguments s!"--copy-encryption={original}\n--encryption-file-password={password}\n"
+    IO.FS.writeFile arguments (copiedEncryption original password)
     runQpdf (zopfli := op matches .compressMore) <|
       #[plain, output, s!"@{arguments}", "--newline-before-endstream"] ++
       match op with
@@ -777,7 +865,7 @@ def runQpdfLike (source password : String) (args : Array String) : IO Unit := do
   if !(← isEncrypted source) then runQpdf (args.push "--deterministic-id")
   else withPassword password fun access => IO.FS.withTempDir fun dir => do
     let encryption := dir / "encryption"
-    IO.FS.writeFile encryption s!"--copy-encryption={source}\n--encryption-file-password={password}\n"
+    IO.FS.writeFile encryption (copiedEncryption source password)
     runQpdf (args ++ access ++ #[s!"@{encryption}"])
 
 /-- Apply `op` to the document at `path`, recording it in its history.
@@ -826,14 +914,21 @@ def apply (s : Store) (path : FilePath) (op : Operation) (password : String := "
           if ← FilePath.pathExists file then IO.FS.removeFile file
       let result ← IO.FS.readBinFile output
       -- The result must open and have pages before it may replace the file.
-      let pages ← pageCount result (match op with | .encrypt user .. => user | _ => password)
+      let pages ← pageCount result
+        (match op with | .encrypt user .. => user | .copyEncryption _ password => password | _ => password)
+      -- Encryption needs the version it came with: the result would say another
+      -- than the one asked for, or, forced to say it, not be encrypted.
+      if let .setVersion version := op then
+        unless result.extract 0 8 == s!"%PDF-{version}".toUTF8 do
+          throw <| IO.userError s!"the document's encryption needs a later version than PDF {version}; \
+            remove the encryption first"
       -- Unpacked, as another program's gzip packs the same bytes differently.
       if result == bytes then return summary h false
       let stored ← if packed then Native.gzip result else pure result
       let hash ← s.put stored
       let skipped ← skipped.get
       let label := match op with
-        | .compress | .compressMore => s!"{op.label} ({bytes.size} → {result.size} bytes)"
+        | .compress | .compressMore | .recompressImages .. => s!"{op.label} ({bytes.size} → {result.size} bytes)"
         -- Kept, and said: recognizing again in skip mode retries only those pages.
         | .ocr .. => if skipped.isEmpty then s!"{op.label} ({History.pagesText pages})" else
           s!"{op.label} ({History.pagesText pages}; {if skipped.size == 1 then "page" else "pages"} \

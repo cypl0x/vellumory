@@ -3717,6 +3717,16 @@ property@comma{} including the PDF/A and PDF/UA identification@comma{} stays.  P
 documents get no Info dictionary added.
 
 @table @asis
+@item @kbd{e Y} (@code{vellumory-copy-attachments})
+@kindex e Y
+@findex vellumory-copy-attachments
+Copy all files attached to
+  another document into this one.  A name both have gets the other
+  document's name before it; with a prefix argument you say what to put
+  before all of them.  If the other document needs a password@comma{} you are
+  asked for it.  Files that name their relationship to the document are
+  associated files in this one too@comma{} and PDF/A's rules for attachments are
+  kept.
 @item @kbd{e A} (@code{vellumory-attach-file})
 @kindex e A
 @findex vellumory-attach-file
@@ -3818,6 +3828,20 @@ Apply one of qpdf's transformations of
   structure tree; recompress images as JPEG where that is smaller@comma{} which
   alone of these loses image quality.  Each is one recorded edit: @code{e u}
   brings back the document as it was.
+@item @kbd{e j} (@code{vellumory-recompress-images})
+@kindex e j
+@findex vellumory-recompress-images
+Recompress images as JPEG where
+  that is smaller.  You give the quality (0 to 100) and the smallest width
+  and height in pixels an image must have.  This loses detail@comma{} also in
+  images that are JPEG already.
+@item @kbd{e v} (@code{vellumory-set-version})
+@kindex e v
+@findex vellumory-set-version
+Set the version of PDF the document
+  says it is@comma{} from 1.0 to 2.0.  A feature that came later than the version
+  stays in the document.  A version that the document's encryption or its
+  PDF/A part does not allow is refused.
 @item @kbd{e E} (@code{vellumory-encrypt})
 @kindex e E
 @findex vellumory-encrypt
@@ -3826,6 +3850,14 @@ Encrypt with AES-256.  You give a password
   permissions@comma{} and the permissions: printing (full@comma{} low resolution or
   none)@comma{} changes (all@comma{} annotations only@comma{} forms only@comma{} assembly only@comma{} or
   none)@comma{} and whether text and images may be copied.
+  With a prefix argument the XMP metadata stay readable without the
+  password@comma{} so that a search can find the title.
+@item @kbd{e e} (@code{vellumory-copy-encryption})
+@kindex e e
+@findex vellumory-copy-encryption
+Encrypt as another document is:
+  the same passwords@comma{} permissions and method.  You give the password that
+  opens the other one.
 @item @kbd{e P} (@code{vellumory-decrypt})
 @kindex e P
 @findex vellumory-decrypt
@@ -4770,7 +4802,15 @@ numbered from 1.
 @item @samp{stamp}
 @tab @samp{file}@comma{} @samp{under} (default false)@comma{} @samp{pages} (default @samp{1-z})
 @item @samp{encrypt}
-@tab @samp{user}@comma{} @samp{owner}@comma{} @samp{print} (@samp{full}@comma{} @samp{low}@comma{} @samp{none})@comma{} @samp{modify}@comma{} @samp{extract}
+@tab @samp{user}@comma{} @samp{owner}@comma{} @samp{print} (@samp{full}@comma{} @samp{low}@comma{} @samp{none})@comma{} @samp{modify}@comma{} @samp{extract}@comma{} @samp{readable-metadata}
+@item @samp{copy-encryption}
+@tab @samp{file}@comma{} optional @samp{file-password}
+@item @samp{copy-attachments}
+@tab @samp{file}@comma{} optional @samp{file-password} and @samp{prefix}
+@item @samp{recompress-images}
+@tab @samp{quality}@comma{} optional @samp{smallest} (default 128)
+@item @samp{version}
+@tab @samp{version}@comma{} such as @samp{1.7}
 @item @samp{decrypt}
 @tab @samp{password}
 @item @samp{fill-form}

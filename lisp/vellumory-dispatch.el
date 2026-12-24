@@ -55,6 +55,7 @@
    ["Document"
     ("i" "Metadata" vellumory-edit-metadata)
     ("A" "Attach a file" vellumory-attach-file)
+    ("Y" "Copy a document's attachments" vellumory-copy-attachments)
     ("D" "Remove an attachment" vellumory-remove-attachment)
     ("f" "Fill in the form" vellumory-fill-form)
     ("w" "Stamp or watermark" vellumory-stamp)
@@ -62,9 +63,12 @@
    ["Bytes"
     ("c" "Compress losslessly" vellumory-compress)
     ("C" "Compress further (slow)" vellumory-compress-more)
+    ("j" "Recompress images (lossy)" vellumory-recompress-images)
     ("L" "Linearize (fast web view)" vellumory-linearize)
+    ("v" "PDF version" vellumory-set-version)
     ("T" "Transform (flatten, remove…)" vellumory-transform)
     ("E" "Encrypt" vellumory-encrypt)
+    ("e" "Encrypt as another document" vellumory-copy-encryption)
     ("P" "Remove encryption" vellumory-decrypt)]
    ["History"
     ("u" "Undo" vellumory-undo)

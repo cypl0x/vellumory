@@ -396,11 +396,15 @@ form and structure tree, optimize images (lossy).  Found by comparing
 ** DONE Lossless compression with Zopfli (=e C=, 2026-12-24): tracemonkey.pdf
 1,016,315 bytes to 781,689 in 46 s (=e c=: 866,677 in under 1 s), all 14 pages
 pixel-identical at 100 dpi, encrypted too; the flake builds qpdf with it
-** TODO What a second comparison with qpdf 12.3.2 left (2026-12-24)
-Of 139 options, those a user would miss: copying attachments or the
-encryption of another document, metadata left readable in an encrypted one,
-the JPEG quality and smallest size for recompressed images, and a PDF version
-of one's choice.  The others not passed are for scripts (job files,
+** DONE What a second comparison with qpdf 12.3.2 left (2026-12-24)
+Of 139 options, those a user would miss: copying attachments (=e Y=) or the
+encryption (=e e=) of another document, metadata left readable in an encrypted
+one (=C-u e E=), the JPEG quality and smallest size for recompressed images
+(=e j=), and a PDF version of one's choice (=e v=).  Built and tested, with
+what qpdf does silently: it takes any text as a version, leaves a later
+/Version in the catalog, which overrides the header, and writes the document
+without encryption when the version is too early or the other document has no
+encryption.  The others not passed are for scripts (job files,
 completion, warnings), for debugging qpdf, or limits and defaults to keep.
 ** DONE Interleave documents (=e I=, qpdf's collate): pages in turn, the other
 document's from its last page with a prefix argument (two-pass duplex scans)
