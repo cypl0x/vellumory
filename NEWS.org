@@ -39,6 +39,8 @@ where the prebuilt archives are.
 - DjVu: in many scans a word found or selected was marked in the wrong place
   (0.1.5 to 0.1.7), as the box around a page's text was taken for the page.
   Such files are converted again when next opened.
+- DjVu files keep their table of contents and their links.
+- A table of contents under one entry, a book's title, opens unfolded.
 - DjVu files convert three to five times as fast, on several cores (a scanned
   book of 557 pages in 11 seconds instead of 49), and the buffer counts the
   pages done.

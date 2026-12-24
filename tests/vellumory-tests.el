@@ -882,6 +882,28 @@ at once in batch; it is asked for once only."
           (when (buffer-live-p (buffer-local-value 'vellumory--outline-buffer source))
             (kill-buffer (buffer-local-value 'vellumory--outline-buffer source))))))))
 
+(ert-deftest vellumory-outline-single-root-is-open ()
+  "Contents under one entry, a book's title, show its chapters at once; the
+sections under them stay folded."
+  (with-temp-buffer
+    (let ((contents (generate-new-buffer " *contents-test*")))
+      (setq vellumory--hash "snapshot" vellumory--navigation-state 'ready
+            vellumory--outline [((title . "Book") (depth . 0) (page) (uri . "") (expanded))
+                                ((title . "Chapter") (depth . 1) (page . 1) (uri . "#page=2") (expanded))
+                                ((title . "Section") (depth . 2) (page . 2) (uri . "#page=3") (expanded))]
+            vellumory--outline-buffer contents)
+      (unwind-protect
+          (progn
+            (with-current-buffer contents (vellumory-outline-mode))
+            (vellumory--update-outline-buffer)
+            (with-current-buffer contents
+              (goto-char (point-min))
+              (search-forward "Chapter")
+              (should-not (invisible-p (1- (point))))
+              (search-forward "Section")
+              (should (invisible-p (1- (point))))))
+        (kill-buffer contents)))))
+
 (ert-deftest vellumory-navigation-stale-replies-and-actions ()
   (with-temp-buffer
     (let (callbacks visited)

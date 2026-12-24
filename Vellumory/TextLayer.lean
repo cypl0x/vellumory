@@ -132,11 +132,11 @@ def pageOf (zone : Sexp) : Option Page :=
     | _ => none
   | _ => none
 
-/-- The pages of `djvused -e output-txt`, by one-based page number: each
-    text follows a line `select … # page N` and ends at a line with a dot.
-    Pages without text do not occur. -/
-def pages (script : String) : Array (Nat × Page) := Id.run do
-  let mut found : Array (Nat × Page) := #[]
+/-- What a script of `djvused` (`-e output-txt`, `-e output-ant`) sets for each
+    page, by one-based page number: it follows a line `select … # page N` and
+    the command, and ends at a line with a dot. Pages without any do not occur. -/
+def sections (script : String) : Array (Nat × String) := Id.run do
+  let mut found : Array (Nat × String) := #[]
   let mut page : Option Nat := none
   let mut text := ""
   for line in script.splitOn "\n" do
@@ -144,13 +144,17 @@ def pages (script : String) : Array (Nat × Page) := Id.run do
       page := (line.splitOn "# page ").getLast?.bind (·.trimAscii.toString.toNat?)
       text := ""
     else if line.trimAscii.toString == "." then
-      if let some number := page then
-        if let some (zone, _) := parse text.toUTF8 0 then
-          if let some read := pageOf zone then found := found.push (number, read)
+      if let some number := page then found := found.push (number, text)
       page := none
-    else if page.isSome && !line.startsWith "set-txt" then
+    else if page.isSome && !line.startsWith "set-txt" && !line.startsWith "set-ant" then
       text := text ++ line ++ "\n"
   return found
+
+/-- The pages of `djvused -e output-txt` with their text. -/
+def pages (script : String) : Array (Nat × Page) :=
+  (sections script).filterMap fun (number, text) => do
+    let (zone, _) ← parse text.toUTF8 0
+    return (number, ← pageOf zone)
 
 /-- The texts with their pages' sizes and turns as `djvused -e 'select; size'`
     prints them, a line for each page: `width=1169 height=1705`, and
@@ -274,20 +278,137 @@ def document (sizes : Array (Float × Float)) (texts : Array (Nat × Page)) : By
   for offset in offsets do table := table ++ s!"{pad offset} 00000 n \n"
   return out ++ (table ++ s!"trailer\n<< /Size {objects.size + 1} /Root 1 0 R >>\nstartxref\n{start}\n%%EOF\n").toUTF8
 
-/-- Give `pdf`, converted from the DjVu file `djvu`, that file's text.
-    Returns the number of pages that got text; a file without text is left
-    as it is. -/
+/-- The names of the pages, in order, from what `djvused -e ls` prints: a line
+    `   3 P     6895  p0003.djvu` for each, with ` F=…` and ` T=…` after the name
+    when the file or the title is called something else. -/
+def pageNames (listing : String) : Array String :=
+  ((listing.splitOn "\n").filterMap fun line =>
+    match (line.splitOn " ").filter (!·.isEmpty) with
+    | number :: "P" :: _size :: name =>
+      if number.isNat then
+        let name := " ".intercalate name
+        some (((name.splitOn " F=").head!.splitOn " T=").head!)
+      else none
+    | _ => none).toArray
+
+/-- Where an outline entry or a link leads: `#` and a page's name or number is
+    that page, a number with a sign counts from the page `here` (one-based) the
+    link is on; any other address stays; `none` for nothing, or a page there is
+    not. -/
+def target (names : Array String) (address : String) (here : Nat := 0) : Option String :=
+  if address.isEmpty || address.startsWith "?" then none
+  else if address.startsWith "#" then
+    let page := (address.drop 1).toString
+    let byNumber : Option Int :=
+      if page.startsWith "+" || page.startsWith "-" then
+        if here == 0 then none
+        else (page.drop 1).toString.toNat?.map fun n => if page.startsWith "+" then (here : Int) + n else (here : Int) - n
+      else page.toNat?.map Int.ofNat
+    let number := ((names.findIdx? (· == page)).map fun i => (i : Int) + 1).orElse fun _ => byNumber
+    number.bind fun n => if 1 ≤ n && n ≤ names.size then some s!"#page={n}" else none
+  else some address
+
+/-- The links among a page's annotations: `(maparea address "comment" area …)`,
+    the address a string or `(url "address" "frame")`; each with the box around
+    its area, in the page's pixels: left, bottom, right, top. -/
+partial def links (annotations : String) : Array (String × Float × Float × Float × Float) :=
+  read annotations.toUTF8 0 #[]
+where
+  read (bytes : ByteArray) (at_ : Nat) (found : Array (String × Float × Float × Float × Float)) :=
+    match parse bytes at_ with
+    | some (item, next) => if next ≤ at_ then found else read bytes next ((link item).elim found found.push)
+    | none => found
+  link (item : Sexp) : Option (String × Float × Float × Float × Float) := do
+    let .list items := item | none
+    let some (Sexp.atom "maparea") := items[0]? | none
+    let address ← match items[1]? with
+      | some (Sexp.str address) => some address
+      | some (Sexp.list parts) => match parts[1]? with | some (Sexp.str address) => some address | _ => none
+      | _ => none
+    let some (Sexp.list area) := items[3]? | none
+    let some (Sexp.atom shape) := area[0]? | none
+    let numbers := (area.extract 1 area.size).filterMap number
+    if shape == "poly" || shape == "line" then
+      let xs := (Array.range (numbers.size / 2)).map fun i => numbers[2 * i]!
+      let ys := (Array.range (numbers.size / 2)).map fun i => numbers[2 * i + 1]!
+      let (x, y) := (← xs[0]?, ← ys[0]?)
+      return (address, xs.foldl min x, ys.foldl min y, xs.foldl max x, ys.foldl max y)
+    else match numbers with
+      | #[x, y, width, height] => return (address, x, y, x + width, y + height)
+      | _ => none
+
+/-- An entry of an outline: its title, where it leads and how deep it lies. -/
+abbrev Entry := String × String × UInt8
+
+/-- The entries of `(bookmarks ("title" "#address" …) …)`, each before those
+    within it. -/
+partial def entries (names : Array String) (items : Array Sexp) (depth : Nat) (found : Array Entry) : Array Entry :=
+  items.foldl (init := found) fun found item =>
+    match item with
+    | .list inner =>
+      match inner[0]?, inner[1]? with
+      | some (Sexp.str title), some (Sexp.str address) =>
+        -- Deeper than any book's: such entries join the deepest level.
+        entries names (inner.extract 2 inner.size) (min 200 (depth + 1))
+          (found.push (title, (target names address).getD "", UInt8.ofNat depth))
+      | _, _ => found
+    | _ => found
+
+/-- The outline as `djvused -e print-outline` prints it. -/
+def outline (names : Array String) (printed : String) : Array Entry :=
+  match parse printed.toUTF8 0 with
+  | some (.list items, _) => entries names (items.extract 1 items.size) 0 #[]
+  | _ => #[]
+
+/-- What `djvused` prints for `commands`. -/
+private def djvused (djvu : FilePath) (commands : String) : IO String := do
+  let printed ← IO.Process.output { cmd := "djvused", args := #[Edit.pathArg djvu.toString, "-e", commands] }
+  if printed.exitCode != 0 then
+    throw <| IO.userError s!"djvused failed ({printed.exitCode}): {printed.stderr.trimAscii}"
+  return printed.stdout
+
+/-- The links of all pages for `Native.addNavigation`: where each leads, and
+    its page and box, in points from the top left of the page as it is shown.
+    `annotations` and `sizes` are what `djvused -e output-ant` and
+    `-e 'select; size'` print, `shown` the PDF's page sizes. -/
+def pageLinks (names : Array String) (annotations sizes : String) (shown : Array (Float × Float)) :
+    Except String (Array String × FloatArray) := do
+  let found := ((sections annotations).map fun (number, text) => (number, links text)).filter (!·.2.isEmpty)
+  let measured ← sized (found.map fun (number, _) => (number, { words := #[] })) sizes
+  let mut addresses := #[]
+  let mut numbers := FloatArray.empty
+  for (number, links) in found, (_, page) in measured do
+    let some (width, height) := shown[number - 1]? | continue
+    let across := page.turns % 2 == 1
+    let toX := width / (if across then page.height else page.width)
+    let toY := height / (if across then page.width else page.height)
+    for (address, left, bottom, right, top) in links do
+      let some address := target names address number | continue
+      let (x0, y0) := turned page.turns page.width page.height left bottom
+      let (x1, y1) := turned page.turns page.width page.height right top
+      addresses := addresses.push address
+      for value in [(number - 1).toFloat, min x0 x1 * toX, height - max y0 y1 * toY,
+          max x0 x1 * toX, height - min y0 y1 * toY] do
+        numbers := numbers.push value
+  return (addresses, numbers)
+
+/-- Give `pdf`, converted from the DjVu file `djvu`, that file's text, outline
+    and links. Returns the number of pages that got text. -/
 def apply (djvu pdf : FilePath) : IO Nat := do
-  let printed ← IO.Process.output { cmd := "djvused", args := #[Edit.pathArg djvu.toString, "-e", "output-txt"] }
-  if printed.exitCode != 0 then
-    throw <| IO.userError s!"djvused failed ({printed.exitCode}): {printed.stderr.trimAscii}"
-  let texts := (pages printed.stdout).filter (!·.2.words.isEmpty)
-  if texts.isEmpty then return 0
-  let printed ← IO.Process.output { cmd := "djvused", args := #[Edit.pathArg djvu.toString, "-e", "select; size"] }
-  if printed.exitCode != 0 then
-    throw <| IO.userError s!"djvused failed ({printed.exitCode}): {printed.stderr.trimAscii}"
-  let texts ← IO.ofExcept (sized texts printed.stdout)
-  let sizes ← Native.pageSizes (← Native.openDocument (← IO.FS.readBinFile pdf) "")
+  let texts := (pages (← djvused djvu "output-txt")).filter (!·.2.words.isEmpty)
+  let annotations ← djvused djvu "output-ant"
+  let names := pageNames (← djvused djvu "ls")
+  let entries := outline names (← djvused djvu "print-outline")
+  let linked := (annotations.splitOn "(maparea").length > 1
+  unless !texts.isEmpty || !entries.isEmpty || linked do return 0
+  let sizes ← djvused djvu "select; size"
+  let shown ← Native.pageSizes (← Native.openDocument (← IO.FS.readBinFile pdf) "")
+  unless texts.isEmpty do layText pdf (← IO.ofExcept (sized texts sizes)) shown
+  let (addresses, numbers) ← IO.ofExcept (pageLinks names annotations sizes shown)
+  unless entries.isEmpty && addresses.isEmpty do
+    Native.addNavigation pdf.toString (entries.map (·.1)) (entries.map (·.2.1)) ⟨entries.map (·.2.2)⟩ addresses numbers
+  return texts.size
+where layText (pdf : FilePath) (texts : Array (Nat × Page)) (sizes : Array (Float × Float)) : IO Unit := do
   let layer := FilePath.mk s!"{pdf}.text-{← Edit.nonce}.pdf"
   let merged := FilePath.mk s!"{pdf}.merged-{← Edit.nonce}.pdf"
   try
@@ -297,7 +418,6 @@ def apply (djvu pdf : FilePath) : IO Nat := do
   finally
     for file in [layer, merged] do
       if ← file.pathExists then IO.FS.removeFile file
-  return texts.size
 
 /-- `count` pages in runs of at most `size`, first and last page of each,
     counted from 1. -/

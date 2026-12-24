@@ -449,6 +449,16 @@ opaque contentBox (doc : @& Document) (page : UInt32) : IO String
 @[extern "vellumory_native_compose"]
 opaque compose (files : @& Array String) (numbers : @& FloatArray) (out : @& String) : IO UInt32
 
+/-- Append an outline to the PDF FILE, which has none, and links, in place.
+    Outline entry i has its title, where it leads ("#page=N", an address, or ""
+    for nowhere) and its depth, at most one more than that of the entry before
+    (0 for the first). Link i leads to LINKS[i] from the area NUMBERS[5i..5i+4]:
+    zero-based page, then left, top, right and bottom in points from the page's
+    top left; the links of a page follow each other. -/
+@[extern "vellumory_native_add_navigation"]
+opaque addNavigation (file : @& String) (titles uris : @& Array String) (depths : @& ByteArray)
+  (links : @& Array String) (numbers : @& FloatArray) : IO Unit
+
 /-- Bytes free for unprivileged writers on the filesystem holding the path (0: unknown). -/
 @[extern "vellumory_native_free_bytes"]
 opaque freeBytes (path : @& String) : IO UInt64

@@ -2100,7 +2100,42 @@ def testTextLayer : IO Unit := do
   ensure ((← Native.pageText doc 0).trimAscii.isEmpty) "a page without text is empty"
   let text ← Native.pageText doc 1
   ensure ((text.splitOn "Café").length == 2 && (text.splitOn "\"quoted\" (it)").length == 2) s!"text read back: {text}"
-  IO.println "PASS the text of a DjVu file: read from djvused, written invisibly, read back"
+  -- Its outline: pages by name and by number, an address, and entries that
+  -- lead nowhere; read back by MuPDF with their levels.
+  let names := TextLayer.pageNames
+    "     I     8630  dict.iff\n   1 P    16000  a.djvu\n   2 P     7019  2nd page.djvu T=Two\n   3 P     6895  1\n"
+  ensure (names == #["a.djvu", "2nd page.djvu", "1"]) s!"page names: {names}"
+  let entries := TextLayer.outline names <|
+    "(bookmarks\n (\"Caf\\303\\251\" \"\"\n  (\"by name\" \"#2nd page.djvu\" (\"deep\" \"#2\"))\n  (\"named 1\" \"#1\"))\n" ++
+    " (\"gone\" \"#9\") (\"web\" \"https://example.org/\"))\n"
+  ensure (entries == #[("Café", "", 0), ("by name", "#page=2", 1), ("deep", "#page=2", 2), ("named 1", "#page=3", 1),
+    ("gone", "", 0), ("web", "https://example.org/", 0)]) s!"outline: {repr entries}"
+  ensure (TextLayer.outline names "" == #[]) "no outline"
+  IO.FS.withTempDir fun directory => do
+    let file := directory / "outline.pdf"
+    IO.FS.writeBinFile file bytes
+    -- Links: a box to a page by name, a polygon to an address, one to the next
+    -- page; page 3 of 700 by 900 pixels is shown turned, 400 by 500 points.
+    let areas := "(background #FFFFFF)\n(maparea \"#a.djvu\" \"say \\\"so\\\"\" (rect 80 100 160 200) (none))\n" ++
+      "(maparea (url \"https://example.org/\" \"_blank\") \"\" (poly 400 500 800 500 600 1000) (xor))\n" ++
+      "(maparea \"#+1\" \"\" (oval 0 0 80 100))\n(maparea \"\" \"a note\" (rect 1 1 5 5))\n"
+    let annotations := "select; remove-ant\nselect \"x\" # page 2\nset-ant\n" ++ areas ++
+      "\n.\nselect \"y\" # page 3\nset-ant\n(maparea \"#-2\" \"\" (rect 70 90 70 90))\n\n.\n"
+    let (addresses, numbers) ← IO.ofExcept <| TextLayer.pageLinks names annotations
+      "width=10 height=10\nwidth=800 height=1000\nwidth=700 height=900 rotation=1\n" #[(400, 500), (400, 500), (900, 700)]
+    ensure (addresses == #["#page=1", "https://example.org/", "#page=3", "#page=1"]) s!"links: {addresses}"
+    ensure (numbers.toList == [1, 40, 350, 120, 450, 1, 200, 0, 400, 250, 1, 0, 450, 40, 500, 2, 720, 560, 810, 630])
+      s!"areas: {numbers.toList}"
+    Native.addNavigation file.toString (entries.map (·.1)) (entries.map (·.2.1)) ⟨entries.map (·.2.2)⟩
+      addresses.pop (numbers.toList.take 15).toFloatArray
+    let linked ← Native.pageLinks (← Native.openDocument (← IO.FS.readBinFile file) "") 1
+    ensure (linked.map (fun l => (l.page, l.external)) == #[(some 0, false), (none, true), (some 2, false)] &&
+      (linked.map (·.x0)) == #[40, 200, 0] && (linked.map (·.y1)) == #[450, 250, 500]) s!"links read back: {(toJson linked).compress}"
+    let read ← Native.outline (← Native.openDocument (← IO.FS.readBinFile file) "")
+    ensure (read.map (fun e => (e.title, e.depth, e.page)) == #[("Café", 0, none), ("by name", 1, some 1),
+      ("deep", 2, some 1), ("named 1", 1, some 2), ("gone", 0, none), ("web", 0, none)])
+      s!"outline read back: {(toJson read).compress}"
+  IO.println "PASS the text and outline of a DjVu file: read from djvused, written, read back"
 
 def main (args : List String) : IO UInt32 := do
   match args with

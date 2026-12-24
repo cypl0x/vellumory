@@ -3987,6 +3987,79 @@ lean_obj_res vellumory_native_compose(b_lean_obj_arg files, b_lean_obj_arg numbe
     return lean_io_result_mk_ok(lean_box_uint32((uint32_t)total));
 }
 
+/* Append an outline to the PDF FILE, which has none, and links, in place.
+   Outline entry i has TITLES[i], leads to URIS[i] ("#page=N", an address, or
+   "" for nowhere) and lies DEPTHS[i] levels deep, at most one deeper than the
+   entry before. Link i leads to LINKS[i] from the area NUMBERS[5i..5i+4]:
+   zero-based page, then left, top, right, bottom in points from the page's
+   top left. */
+lean_obj_res vellumory_native_add_navigation(b_lean_obj_arg file, b_lean_obj_arg titles, b_lean_obj_arg uris,
+                                             b_lean_obj_arg depths, b_lean_obj_arg links, b_lean_obj_arg numbers,
+                                             lean_obj_arg world) {
+    (void)world;
+    size_t count = lean_array_size(titles), areas = lean_array_size(links);
+    if (lean_array_size(uris) != count || lean_sarray_size(depths) != count) return failure("Outline parts mismatch");
+    if (lean_sarray_size(numbers) != 5 * areas) return failure("Link parts mismatch");
+    const uint8_t *depth = lean_sarray_cptr(depths);
+    const double *n = lean_float_array_cptr(numbers);
+    pdf_page *page = NULL;
+    fz_context *ctx = fz_new_context(NULL, NULL, FZ_STORE_DEFAULT);
+    if (!ctx) return failure("Cannot create MuPDF context");
+    pdf_document *doc = NULL;
+    fz_outline_iterator *at = NULL;
+    char message[512] = "";
+    fz_var(doc); fz_var(at); fz_var(page);
+    fz_try(ctx) {
+        const char *path = lean_string_cstr(file);
+        doc = pdf_open_document(ctx, path);
+        for (size_t i = 0; i < areas; ++i) {
+            /* Links come page by page. */
+            if (i == 0 || n[5 * i] != n[5 * (i - 1)]) {
+                fz_drop_page(ctx, (fz_page *)page);
+                page = NULL;
+                page = pdf_load_page(ctx, doc, (int)n[5 * i]);
+            }
+            fz_rect area = {(float)n[5 * i + 1], (float)n[5 * i + 2], (float)n[5 * i + 3], (float)n[5 * i + 4]};
+            fz_drop_link(ctx, pdf_create_link(ctx, page, area, lean_string_cstr(lean_array_get_core(links, i))));
+        }
+        at = fz_new_outline_iterator(ctx, (fz_document *)doc);
+        int level = 0;
+        for (size_t i = 0; i < count; ++i) {
+            if (depth[i] > level + (i > 0)) fz_throw(ctx, FZ_ERROR_ARGUMENT, "Outline entry %d is too deep", (int)i);
+            if (depth[i] > level) {
+                /* Into the entry just made: what is inserted goes before the
+                   current point, so that entry is the one before it. */
+                fz_outline_iterator_prev(ctx, at);
+                if (fz_outline_iterator_down(ctx, at) < 0) fz_throw(ctx, FZ_ERROR_GENERIC, "Cannot nest an outline entry");
+                ++level;
+            }
+            for (; level > depth[i]; --level) {
+                fz_outline_iterator_up(ctx, at);
+                fz_outline_iterator_next(ctx, at);
+            }
+            const char *uri = lean_string_cstr(lean_array_get_core(uris, i));
+            fz_outline_item item = {0};
+            item.title = (char *)lean_string_cstr(lean_array_get_core(titles, i));
+            item.uri = *uri ? (char *)uri : NULL;
+            fz_outline_iterator_insert(ctx, at, &item);
+        }
+        fz_drop_outline_iterator(ctx, at);
+        at = NULL;
+        pdf_write_options options = pdf_default_write_options;
+        options.do_incremental = 1;
+        pdf_save_document(ctx, doc, path, &options);
+    }
+    fz_always(ctx) {
+        fz_drop_outline_iterator(ctx, at);
+        fz_drop_page(ctx, (fz_page *)page);
+        pdf_drop_document(ctx, doc);
+    }
+    fz_catch(ctx) snprintf(message, sizeof message, "%s", fz_convert_error(ctx, NULL));
+    fz_drop_context(ctx);
+    if (*message) return failure(message);
+    return lean_io_result_mk_ok(lean_box(0));
+}
+
 /* Whether the document reflows (EPUB, FB2, XHTML): its pages are a layout. */
 lean_obj_res vellumory_native_reflowable(b_lean_obj_arg handle, lean_obj_arg world) {
     (void)world;

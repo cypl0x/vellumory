@@ -173,7 +173,8 @@ the one-based entry number."
           (state vellumory--navigation-state) (buffer vellumory--outline-buffer)
           (labels vellumory--labels))
       (with-current-buffer buffer
-        (let ((inhibit-read-only t) (old-point (point)) folded)
+        (let ((inhibit-read-only t) (old-point (point)) folded
+              (single (= 1 (cl-count-if (lambda (entry) (eq 0 (alist-get 'depth entry))) entries))))
           (erase-buffer)
           (setq vellumory--outline-source source)
           (cond
@@ -198,7 +199,10 @@ the one-based entry number."
                          (insert (propertize (format "  %s" (if (< page (length labels)) (aref labels page) (1+ page)))
                                              'face 'shadow)))
                        (insert "\n")
-                       (when (and has-children (not (alist-get 'expanded entry))) (push start folded))))
+                       ;; One entry over all others (a book's title) is never
+                       ;; folded: the contents would be that one line.
+                       (when (and has-children (not (alist-get 'expanded entry)) (not (and (= index 0) single)))
+                         (push start folded))))
             (dolist (position folded) (goto-char position) (outline-hide-subtree))))
           (goto-char (min old-point (point-max)))
           (set-buffer-modified-p nil))))))

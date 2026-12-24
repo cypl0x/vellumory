@@ -1438,7 +1438,8 @@ edited: read a PostScript file with ~M-x vellumory-converted-mode~
 pages as invisible text, word by word at its place, read with ~djvused~
 from the same DjVuLibre.  So a DjVu file with text can be searched, and
 its text selected and copied, like a PDF's; one without text stays a
-series of images.  With qpdf installed the worker runs ~ddjvu~ on several
+series of images.  The file's table of contents and its links are kept
+as well.  With qpdf installed the worker runs ~ddjvu~ on several
 parts of the file at once, and the buffer counts the pages done: a scanned
 book of 557 pages took 12 seconds to open the first time, on six cores.
 That needs the entry for DjVu in ~vellumory-converters~ as it comes; one you
@@ -3134,11 +3135,11 @@ qpdf receives passwords through private files, never on its command line.
   =region= of four fractions (left, top, right, bottom), and prints the path
   of the cached result.
 - ~vellumory djvu SOURCE FILE~ :: Convert the DjVu file SOURCE to the PDF
-  FILE, with its text, on several cores at once.  It prints a line of JSON
+  FILE, with its text, contents and links, on several cores at once.  It prints a line of JSON
   with the pages done after each part, and needs DjVuLibre and qpdf.
 - ~vellumory text-layer SOURCE FILE~ :: Give FILE, a PDF converted from the
   DjVu file SOURCE, that file's text, invisibly, so that it can be searched
-  and selected.
+  and selected, and its contents and links.
 
 These leave their inputs unchanged, except ~text-layer~, which changes FILE
 in place.
