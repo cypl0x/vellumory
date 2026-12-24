@@ -6,6 +6,11 @@ where the prebuilt archives are.
 
 * Not yet released (on main)
 
+- The first document of a session opens sooner where Emacs compiles
+  natively: the advice around ~recenter~ is put on a second later, when
+  Emacs rests, instead of loading the native compiler while the document
+  opens (first change on the screen after 6–17 ms instead of 59–89 ms,
+  measured with Emacs 31.1).
 - The conversions of DjVu, DVI, PostScript and office documents kept in the
   cache keep to a limit (~vellumory-conversion-cache-limit~, 1024 MB): those
   shown longest ago go first, none that a buffer shows.

@@ -732,9 +732,13 @@ His branch jumps three to four times as fast as the pdf-tools of MELPA and
 halves its worst step or better; it takes longer to open, more so on the
 long document.  An ordinary step is as quick in all four.  Vellumory's own
 opening came out slower here than in October (143–209 ms against 64–72 ms
-on the paper; the first change still comes after 63–89 ms).  A recording
-shows the first page arriving in two strips, the lower one first; why that
-takes longer than it did has not been found yet.
+on the paper).  One cause was found and removed the same day: the first
+document of a session loaded Emacs's native compiler, for a trampoline
+around =recenter=.  Measured again without it, three runs: the first change
+after 6–17 ms and settled after 99–127 ms on the paper, 9–13 ms and
+115–134 ms on the standard.  What remains above October's figure has not
+been found yet; a recording shows the first page arriving in two strips,
+the lower one first.
 
 The same paper against desktop readers, measured 2026-10-30 with the same
 input for all (five runs; Vellumory in the X11 Emacs 31.1):

@@ -167,6 +167,21 @@
             (should (string-prefix-p "warning number " (buffer-string))))
         (delete-process pipe)))))
 
+(ert-deftest vellumory-recenter-is-advised-when-emacs-rests ()
+  "The advice around the primitive `recenter' waits for a timer where
+there is idle time (advising it loads the native compiler), and is put on
+at once in batch; it is asked for once only."
+  (let ((vellumory--recenter-advice-due nil) (timers 0) (advised 0))
+    (cl-letf (((symbol-function 'run-with-timer) (lambda (&rest _) (cl-incf timers)))
+              ((symbol-function 'advice-add) (lambda (&rest _) (cl-incf advised))))
+      (let ((noninteractive nil))
+        (vellumory--advise-recenter)
+        (vellumory--advise-recenter))
+      (should (equal (list timers advised) '(1 0)))
+      (setq vellumory--recenter-advice-due nil)
+      (let ((noninteractive t)) (vellumory--advise-recenter))
+      (should (equal (list timers advised) '(1 1))))))
+
 (ert-deftest vellumory-wheel-is-the-reader-s-under-pixel-scroll-precision-mode ()
   "The global mode's keymap would take the vertical wheel from the reader."
   (require 'pixel-scroll)

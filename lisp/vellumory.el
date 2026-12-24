@@ -1239,6 +1239,24 @@ window splits, which recenter (`+evil-window-split-a'), and on evil's zz."
   (unless (and (eq (window-buffer) (current-buffer)) (derived-mode-p 'vellumory-mode))
     (apply fn args)))
 
+(defvar vellumory--recenter-advice-due nil
+  "Non-nil once the advice on `recenter' is installed or on its way.")
+
+(defun vellumory--advise-recenter ()
+  "Put `vellumory--recenter-advice' around `recenter', once Emacs rests.
+`recenter' is a primitive: where Emacs compiles natively, advising it
+loads the native compiler for a trampoline, which a first document
+would otherwise wait for (some 55 ms of loading and garbage collection,
+measured with Emacs 31.1).  That is a second from now at the earliest:
+Emacs may count as idle already, when no key opened the document.
+Without idle time, in batch, at once."
+  (unless vellumory--recenter-advice-due
+    (setq vellumory--recenter-advice-due t)
+    (let ((install (lambda () (advice-add 'recenter :around #'vellumory--recenter-advice))))
+      (if noninteractive
+          (funcall install)
+        (run-with-timer 1 nil (lambda () (run-with-idle-timer 0.5 nil install)))))))
+
 (defun vellumory--window-buffer-changed (window)
   "Buffer-local `window-buffer-change-functions' entry for WINDOW."
   (when (buffer-live-p (window-buffer window))
@@ -2309,7 +2327,7 @@ old entry is dropped when it is next closed."
   (add-hook 'window-buffer-change-functions #'vellumory--window-buffer-changed nil t)
   (add-hook 'window-buffer-change-functions #'vellumory--narrow-window-reflow nil t)
   (add-hook 'window-size-change-functions #'vellumory--narrow-window-reflow nil t)
-  (advice-add 'recenter :around #'vellumory--recenter-advice)
+  (vellumory--advise-recenter)
   ;; Frame-wide: a sidebar closes once its document leaves the frame.
   (add-hook 'window-buffer-change-functions #'vellumory--sidebar-follow)
   ;; Pages coloured after the theme follow it when it changes.
