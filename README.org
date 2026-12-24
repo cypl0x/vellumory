@@ -696,7 +696,10 @@ ISO 32000-1:2008 (756 pages, 22 MB), Emacs 32.0.50 pgtk, measured
 
 Opening is level with emacs-reader (the ranges overlap) while laying out
 all 756 pages; a jump blocks input for under 5 ms; the worst reading step
-is below the others' 95th percentile.  On the 14-page tracemonkey paper,
+is below the others' 95th percentile.  emacs-reader was driven through its
+synchronous commands, as its queued ones return before the work is done: its
+blocking figures are the time until the page shows, not what a key costs
+in its everyday use.  On the 14-page tracemonkey paper,
 pdf-tools' roll mode opened as fast (71–86 ms against 77–90 ms).
 
 ** Results on the screen
@@ -749,14 +752,15 @@ after 89–131 ms on the paper and 121–162 ms on the standard.
 The same paper against desktop readers, measured 2026-10-30 with the same
 input for all (five runs; Vellumory in the X11 Emacs 31.1):
 
-| Viewer    | Open, settled | Jump, settled | Down, first change | CPU, 60 steps |
-|-----------+---------------+---------------+--------------------+---------------|
-| Vellumory | 131–166 ms    | 20–25 ms      | 3.1–4.9 ms         | 160–330 ms    |
-| Evince    | 348–413 ms    | 21–41 ms      | 3.9–5.0 ms         | 180–210 ms    |
-| Papers    | 395–455 ms    | 35–54 ms      | 35–42 ms           | 4300–5160 ms  |
-| Okular    | 327–375 ms    | 53–57 ms      | 20–21 ms           | 820–1030 ms   |
+| Viewer    | Open, settled | Jump, settled | Down, first change | Down, worst | CPU, 60 steps |
+|-----------+---------------+---------------+--------------------+-------------+---------------|
+| Vellumory | 131–166 ms    | 20–25 ms      | 3.1–4.9 ms         | 6.2–23.6 ms | 160–330 ms    |
+| Evince    | 348–413 ms    | 21–41 ms      | 3.9–5.0 ms         | 5.9–15.2 ms | 180–210 ms    |
+| Papers    | 395–455 ms    | 35–54 ms      | 35–42 ms           | 41–49 ms    | 4300–5160 ms  |
+| Okular    | 327–375 ms    | 53–57 ms      | 20–21 ms           | 23–24 ms    | 820–1030 ms   |
 
-Steps and jumps are level with Evince.  Papers and Okular animate a step
+Steps and jumps are level with Evince, whose worst step was the shorter in
+its worst run.  Papers and Okular animate a step
 (for 200 and 100 ms) by design, and Papers drew on the CPU, as the server
 has no GPU.
 
