@@ -426,7 +426,7 @@ def composeCmd : Cmd := `[Cli|
 ]
 
 def rootCmd : Cmd := `[Cli|
-  vellumory NOOP; ["0.1.4"]
+  vellumory NOOP; ["0.1.5"]
   "Lean PDF tooling. Native shell DSL, generated CLI, explicit proof boundaries."
   SUBCOMMANDS:
     checkCmd;
