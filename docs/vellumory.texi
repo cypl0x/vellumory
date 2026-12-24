@@ -5117,6 +5117,13 @@ How other formats become PDF: a list
   doc@comma{} docx@comma{} xls@comma{} xlsx@comma{} ppt@comma{} pptx and rtf with LibreOffice's soffice.
 @end defopt
 
+@defopt vellumory-conversion-cache-limit
+Megabytes of conversions
+  kept in the cache@comma{} or @code{nil} for no limit.  Past it@comma{} the conversions shown
+  longest ago are removed@comma{} except those a buffer shows; a removed one is
+  made again when its document is next opened.  Default: 1024.
+@end defopt
+
 @defopt vellumory-native-office-extensions
 Office formats MuPDF
   reads itself when no converter for them is installed.  Default: @code{("docx"

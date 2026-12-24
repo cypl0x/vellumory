@@ -3358,6 +3358,10 @@ A small example:
   program is not installed is skipped.  Default: DVI with dvipdfmx,
   PostScript and EPS with ps2pdf, DjVu with ddjvu, and odt, ods, odp, odg,
   doc, docx, xls, xlsx, ppt, pptx and rtf with LibreOffice's soffice.
+- User Option: vellumory-conversion-cache-limit :: Megabytes of conversions
+  kept in the cache, or ~nil~ for no limit.  Past it, the conversions shown
+  longest ago are removed, except those a buffer shows; a removed one is
+  made again when its document is next opened.  Default: 1024.
 - User Option: vellumory-native-office-extensions :: Office formats MuPDF
   reads itself when no converter for them is installed.  Default: ~("docx"
   "xlsx" "pptx" "hwpx")~.

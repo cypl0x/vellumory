@@ -3101,6 +3101,36 @@ installed, MuPDF reading them itself."
               (kill-buffer buffer))))
       (delete-directory directory t))))
 
+(ert-deftest vellumory-conversions-are-kept-to-a-limit ()
+  (require 'vellumory-convert)
+  (let* ((vellumory-cache-directory (make-temp-file "vellumory-cache-" t))
+         (vellumory-conversion-cache-limit 2)
+         (megabyte (make-string 1048576 ?x))
+         (file (lambda (name age)
+                 (let ((path (expand-file-name (format "converted/ab/%s.pdf" name) vellumory-cache-directory)))
+                   (make-directory (file-name-directory path) t)
+                   (write-region megabyte nil path nil 'silent)
+                   (set-file-times path (time-subtract nil age))
+                   path))))
+    (unwind-protect
+        (let ((oldest (funcall file "oldest" 300)) (shown (funcall file "shown" 200))
+              (recent (funcall file "recent" 100)) (new (funcall file "new" 0)))
+          (write-region "stamp" nil (concat oldest ".no-text") nil 'silent)
+          (with-temp-buffer
+            (setq vellumory--file shown)
+            (vellumory--trim-conversions new)
+            ;; Four megabytes, two allowed: the oldest goes, with its marker;
+            ;; then the next oldest that no buffer shows.
+            (should-not (file-exists-p oldest))
+            (should-not (file-exists-p (concat oldest ".no-text")))
+            (should (file-exists-p shown))
+            (should-not (file-exists-p recent))
+            (should (file-exists-p new)))
+          (let ((vellumory-conversion-cache-limit nil) (again (funcall file "again" 400)))
+            (vellumory--trim-conversions new)
+            (should (file-exists-p again))))
+      (delete-directory vellumory-cache-directory t))))
+
 (ert-deftest vellumory-converted-formats ()
   "DVI, PostScript and DjVu, as DocView reads them, through a conversion to PDF:
 read like any document, the conversion cached, edits refused, the original's

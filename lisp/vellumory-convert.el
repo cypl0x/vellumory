@@ -85,6 +85,37 @@ flows it into pages, as it does an e-book, leaving pictures out."
                                             (if (vellumory--djvu-text-p file) "+text" "")))))
     (expand-file-name (format "converted/%s/%s.pdf" (substring hash 0 2) hash) vellumory-cache-directory)))
 
+(defcustom vellumory-conversion-cache-limit 1024
+  "Megabytes of conversions kept in the cache, or nil for no limit.
+A document read through a conversion to PDF (DjVu, DVI, PostScript, an
+office document) is converted once and kept under
+`vellumory-cache-directory'.  Past this size the conversions shown longest
+ago are removed; one that a buffer shows is kept, and a removed one is
+made again when its document is next opened."
+  :type '(choice (const :tag "No limit" nil) (natnum :tag "Megabytes"))
+  :group 'vellumory)
+
+(defun vellumory--trim-conversions (kept)
+  "Keep the cache of conversions within `vellumory-conversion-cache-limit'.
+KEPT, the conversion just made, stays, and so does what a buffer shows."
+  (when vellumory-conversion-cache-limit
+    (let* ((root (expand-file-name "converted" vellumory-cache-directory))
+           (shown (cons kept (delq nil (mapcar (lambda (buffer) (buffer-local-value 'vellumory--file buffer))
+                                               (buffer-list)))))
+           (files (and (file-directory-p root)
+                       (mapcar (lambda (file) (cons file (file-attributes file)))
+                               (directory-files-recursively root "\\.pdf\\'"))))
+           (excess (- (apply #'+ (mapcar (lambda (entry) (file-attribute-size (cdr entry))) files))
+                      (* vellumory-conversion-cache-limit 1048576))))
+      (dolist (entry (sort files (lambda (a b)
+                                   (time-less-p (file-attribute-modification-time (cdr a))
+                                                (file-attribute-modification-time (cdr b))))))
+        (when (and (> excess 0) (not (member (car entry) shown)))
+          (ignore-errors
+            (delete-file (car entry))
+            (when (file-exists-p (concat (car entry) ".no-text")) (delete-file (concat (car entry) ".no-text")))
+            (setq excess (- excess (file-attribute-size (cdr entry))))))))))
+
 (defun vellumory--convert (file entry target callback)
   "Convert FILE with ENTRY into TARGET; then CALLBACK with nil, or what failed."
   (let* ((directory (make-temp-file "vellumory-convert-" t))
@@ -111,7 +142,8 @@ flows it into pages, as it does an e-book, leaving pictures out."
                  (finish (lambda (failure)
                            (unless failure
                              (make-directory (file-name-directory target) t)
-                             (rename-file output target t))
+                             (rename-file output target t)
+                             (vellumory--trim-conversions target))
                            (delete-directory directory t)
                            (funcall callback failure))))
              (kill-buffer log)
@@ -162,6 +194,8 @@ the one that could not add it."
 (defun vellumory--show-converted (target file)
   "Read TARGET, the conversion of FILE, in this buffer."
   (remove-overlays (point-min) (point-max) 'vellumory-converting t)
+  ;; Shown now: the conversions shown longest ago go first.
+  (ignore-errors (set-file-times target))
   (let ((vellumory--materialized target)) (vellumory-mode))
   (setq vellumory--original-file file)
   (setq-local mode-name (format "Vellumory %s" (upcase (or (file-name-extension file) ""))))
