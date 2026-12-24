@@ -616,6 +616,25 @@ def withKeyLock (s : Store) (key : String) (action : IO α) : IO α := withStore
   handle.lock
   try action finally handle.unlock
 
+/-- Run `action` on `path`, or on an unpacked copy of its own if the file is
+    gzip-compressed: qpdf and veraPDF read none. The copy, readable by its
+    owner alone, is gone afterwards. -/
+def withUnpacked (path : String) (action : String → IO α) : IO α := do
+  let start ← try IO.FS.withFile path .read (·.read 3) catch _ => pure .empty
+  if Native.isGzip start then
+    IO.FS.withTempDir fun dir => do
+      let name := (FilePath.mk path).fileName.getD "document.pdf"
+      let plain := dir / (if name.endsWith ".gz" then (name.dropEnd 3).toString else name)
+      IO.FS.writeBinFile plain (← Native.gunzip (← IO.FS.readBinFile path))
+      action plain.toString
+  else action path
+
+/-- `withUnpacked` for several documents. -/
+def withAllUnpacked (paths : List String) (action : List String → IO α) : IO α :=
+  match paths with
+  | [] => action []
+  | path :: rest => withUnpacked path fun plain => withAllUnpacked rest fun plains => action (plain :: plains)
+
 /-- Serialize all history changes for one document across processes. -/
 def withLock (s : Store) (path : FilePath) (action : IO α) : IO α := do
   withKeyLock s (← historyKey path) action
@@ -696,11 +715,17 @@ def apply (s : Store) (path : FilePath) (op : Operation) : IO Json := do
     IO.ofExcept (op.validate (← pageCount bytes password))
     privateDirectory (s.root / "tmp")
     let output := s.root / "tmp" / s!"edit-{← nonce}.pdf"
+    -- A gzip-compressed document is edited unpacked and written packed again;
+    -- the history keeps the file as it is on disk, packed.
+    let packed := Native.isGzip bytes
+    let unpacked := s.root / "tmp" / s!"unpacked-{← nonce}.pdf"
+    let bytes ← if packed then Native.gunzip bytes else pure bytes
     let skipped ← IO.mkRef (#[] : Array Nat)
     try
       let scratch := s.root / "tmp" / s!"scratch-{← nonce}.pdf"
       try
-        let input := (s.object head.hash).toString
+        if packed then atomicWrite unpacked bytes
+        let input := (if packed then unpacked else s.object head.hash).toString
         for step in op.steps input output.toString scratch.toString (← Metadata.pdfaPart input) do
           match step with
           | .tool program args =>
@@ -708,13 +733,15 @@ def apply (s : Store) (path : FilePath) (op : Operation) : IO Json := do
             if program == Tools.ocrmypdf then skipped.modify (· ++ ocrSkipped result.stderr)
           | .native run => run
       finally
-        for file in #[scratch.toString] ++ sideFiles output.toString do
+        for file in #[scratch.toString, unpacked.toString] ++ sideFiles output.toString do
           if ← FilePath.pathExists file then IO.FS.removeFile file
       let result ← IO.FS.readBinFile output
       -- The result must open and have pages before it may replace the file.
       let pages ← pageCount result (match op with | .encrypt user .. => user | _ => "")
-      let hash ← s.put result
-      if hash == head.hash then return summary h false
+      -- Unpacked, as another program's gzip packs the same bytes differently.
+      if result == bytes then return summary h false
+      let stored ← if packed then Native.gzip result else pure result
+      let hash ← s.put stored
       let skipped ← skipped.get
       let label := match op with
         | .compress => s!"{op.label} ({bytes.size} → {result.size} bytes)"
@@ -729,7 +756,7 @@ def apply (s : Store) (path : FilePath) (op : Operation) : IO Json := do
         throw <| IO.userError "The file changed while the edit ran: it was left as it is now, run the edit again"
       let h := h.commit hash op.toJson (← nowMs) label
       saveHistory s h
-      atomicWrite path result
+      atomicWrite path stored
       return summary h true
     finally
       if ← output.pathExists then IO.FS.removeFile output

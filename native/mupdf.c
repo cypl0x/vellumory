@@ -945,6 +945,96 @@ lean_obj_res vellumory_native_sha256(b_lean_obj_arg bytes, lean_obj_arg world) {
     return lean_io_result_mk_ok(lean_mk_string(hex));
 }
 
+/* CRC-32 as in RFC 1952, section 8. */
+static uint32_t gzip_crc(const uint8_t *data, size_t length) {
+    uint32_t table[256], crc = 0xffffffffu;
+    for (uint32_t i = 0; i < 256; ++i) {
+        uint32_t c = i;
+        for (int k = 0; k < 8; ++k) c = c & 1 ? 0xedb88320u ^ (c >> 1) : c >> 1;
+        table[i] = c;
+    }
+    for (size_t i = 0; i < length; ++i) crc = table[(crc ^ data[i]) & 0xff] ^ (crc >> 8);
+    return crc ^ 0xffffffffu;
+}
+
+static uint32_t little_endian(const uint8_t *p) {
+    return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
+}
+
+static void put_little_endian(uint8_t *p, uint32_t value) {
+    for (int i = 0; i < 4; ++i) p[i] = (uint8_t)(value >> (8 * i));
+}
+
+/* The contents of a gzip file. MuPDF's filter only warns about damaged or
+   missing data and returns what it has; the sum and size at the file's end
+   tell. A file of several members fails that check too: MuPDF reads the
+   first alone. */
+lean_obj_res vellumory_native_gunzip(b_lean_obj_arg bytes, lean_obj_arg world) {
+    (void)world;
+    const uint8_t *data = lean_sarray_cptr(bytes);
+    size_t size = lean_sarray_size(bytes);
+    if (size < 18 || data[0] != 0x1f || data[1] != 0x8b) return failure("Not a gzip file");
+    fz_context *ctx = fz_new_context(NULL, NULL, FZ_STORE_DEFAULT);
+    if (!ctx) return failure("MuPDF context failed");
+    fz_stream *packed = NULL, *plain = NULL;
+    fz_buffer *buffer = NULL;
+    lean_object *result = NULL;
+    fz_var(packed); fz_var(plain); fz_var(buffer); fz_var(result);
+    fz_try(ctx) {
+        packed = fz_open_memory(ctx, data, size);
+        plain = fz_open_flated(ctx, packed, 15 + 16);   /* 16: a gzip header, zlib.h */
+        buffer = fz_read_all(ctx, plain, size * 2);
+        uint8_t *out;
+        size_t length = fz_buffer_storage(ctx, buffer, &out);
+        if (little_endian(data + size - 4) != (uint32_t)length
+            || little_endian(data + size - 8) != gzip_crc(out, length))
+            fz_throw(ctx, FZ_ERROR_FORMAT, "The gzip file is damaged or has several parts");
+        lean_object *array = lean_alloc_sarray(1, length, length);
+        memcpy(lean_sarray_cptr(array), out, length);
+        result = lean_io_result_mk_ok(array);
+    }
+    fz_always(ctx) {
+        fz_drop_buffer(ctx, buffer);
+        fz_drop_stream(ctx, plain);
+        fz_drop_stream(ctx, packed);
+    }
+    fz_catch(ctx) result = caught_failure(ctx);
+    fz_drop_context(ctx);
+    return result;
+}
+
+/* A gzip file of BYTES, without name and time: the same bytes give the same
+   file, which the store keeps by its sum. */
+lean_obj_res vellumory_native_gzip(b_lean_obj_arg bytes, lean_obj_arg world) {
+    (void)world;
+    static const uint8_t header[10] = { 0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 255 };
+    const uint8_t *data = lean_sarray_cptr(bytes);
+    size_t size = lean_sarray_size(bytes);
+    fz_context *ctx = fz_new_context(NULL, NULL, FZ_STORE_DEFAULT);
+    if (!ctx) return failure("MuPDF context failed");
+    unsigned char *packed = NULL;
+    lean_object *result = NULL;
+    fz_var(packed); fz_var(result);
+    fz_try(ctx) {
+        size_t length = 0;
+        packed = fz_new_deflated_data(ctx, &length, data, size, FZ_DEFLATE_DEFAULT);
+        if (length < 6) fz_throw(ctx, FZ_ERROR_LIBRARY, "Compressing failed");
+        /* The zlib form: two bytes before the data, four of its own sum after. */
+        size_t body = length - 6;
+        lean_object *array = lean_alloc_sarray(1, body + 18, body + 18);
+        uint8_t *out = lean_sarray_cptr(array);
+        memcpy(out, header, 10);
+        memcpy(out + 10, packed + 2, body);
+        put_little_endian(out + 10 + body, gzip_crc(data, size));
+        put_little_endian(out + 14 + body, (uint32_t)size);
+        result = lean_io_result_mk_ok(array);
+    }
+    fz_always(ctx) fz_free(ctx, packed);
+    fz_catch(ctx) result = caught_failure(ctx);
+    fz_drop_context(ctx);
+    return result;
+}
+
 lean_obj_res vellumory_native_version(lean_obj_arg world) {
     (void)world;
     return lean_io_result_mk_ok(lean_mk_string(FZ_VERSION));

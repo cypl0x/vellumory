@@ -64,12 +64,6 @@ documents not visited from a local file."
                 (file-name-nondirectory vellumory--original-file)))
   (let ((file (or vellumory--source-file
                   (user-error "Only documents visited from a local file can be edited"))))
-    ;; Read as it is, by MuPDF; but an edit works on the PDF's own bytes
-    ;; and would write those back under the compressed file's name.
-    (when (vellumory--gzip-p file)
-      (user-error "%s is gzip-compressed and only read: write an uncompressed copy (%s) and edit that"
-                  (file-name-nondirectory file)
-                  (substitute-command-keys "\\<vellumory-mode-map>\\[vellumory-write-copy]")))
     ;; An edit replaces the file by a new one written beside it.
     (unless (and (file-writable-p file) (file-writable-p (file-name-directory file)))
       (user-error "%s or its folder is read-only: write a copy (%s) and edit that"
@@ -80,8 +74,8 @@ documents not visited from a local file."
 (defun vellumory-write-copy (file)
   "Write a copy of this document to FILE and visit it, to edit that one.
 For a document that cannot be changed where it is: its file or its folder
-is read-only, or it is gzip-compressed.  The copy is writable, and of a
-compressed document it is the PDF itself."
+is read-only.  The copy is writable, and of a gzip-compressed document it
+is the PDF itself, uncompressed."
   (interactive
    (list (read-file-name "Write a copy to: " nil nil nil
                          ;; Named after the document, not after a copy of it in the cache.

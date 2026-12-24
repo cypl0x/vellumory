@@ -227,9 +227,9 @@ runs is whole; those that arrive complete meanwhile are handled in order."
         (should (= (vellumory--body-width) 800))
         (should (string-match-p "text terminal" (vellumory--header-line)))))))
 
-(ert-deftest vellumory-gzip-compressed-documents-are-read-not-edited ()
-  "An edit of a gzip-compressed document is refused in words that name the
-way out, and the copy written of it is the PDF itself."
+(ert-deftest vellumory-gzip-compressed-documents-are-edited-packed ()
+  "An edit of a gzip-compressed document leaves it compressed, and the copy
+written of one is the PDF itself."
   (require 'vellumory-edit)
   (let ((pdf (getenv "VELLUMORY_TEST_PDF")) (gzip (executable-find "gzip"))
         (directory (make-temp-file "vellumory-gz-" t)))
@@ -245,8 +245,15 @@ way out, and the copy written of it is the PDF itself."
           (should-not (vellumory--gzip-p pdf))
           (with-temp-buffer
             (setq-local vellumory--source-file packed vellumory--file packed)
-            (should (string-match-p "gzip-compressed and only read"
-                                    (cadr (should-error (vellumory--edit-file) :type 'user-error))))
+            (should (equal (vellumory--edit-file) packed))
+            (when-let* ((program (getenv "VELLUMORY_TEST_PROGRAM")))
+              (let ((process-environment (cons (concat "VELLUMORY_STORE=" (expand-file-name "store" directory))
+                                               process-environment)))
+                (should (zerop (call-process program nil nil nil "edit" packed
+                                             "{\"op\":\"rotate\",\"pages\":[1],\"degrees\":90}")))
+                (should (vellumory--gzip-p packed))
+                (should (zerop (call-process gzip nil nil nil "-t" packed)))
+                (should (zerop (call-process program nil nil nil "undo" packed)))))
             (cl-letf (((symbol-function 'find-file) #'ignore))
               (vellumory-write-copy copy)))
           (should-not (vellumory--gzip-p copy))

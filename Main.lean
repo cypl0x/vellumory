@@ -11,7 +11,7 @@ import Vellumory.Preflight
 open Cli Vellumory
 
 def checkPdf (p : Parsed) : IO UInt32 := do
-  let report ← Pdf.checkWithQpdf (p.positionalArg! "file" |>.as! String)
+  let report ← Edit.withUnpacked (p.positionalArg! "file" |>.as! String) (Pdf.checkWithQpdf ·)
   IO.print report.stdout
   IO.eprint report.stderr
   IO.eprintln "Evidence: external qpdf structural check; not a Lean proof of PDF conformance."
@@ -262,8 +262,9 @@ def runQdf (p : Parsed) : IO UInt32 := jsonCommand do
     Worker.privateDirectory dir
     let temporary := dir / s!"{hash}.{← IO.rand 0 0x7fffffff}.pending"
     try
-      Edit.runQpdf #[(fileArg p).toString, temporary.toString, "--qdf", "--object-streams=disable",
-        "--decode-level=generalized", "--static-id"]
+      Edit.withUnpacked (fileArg p).toString fun file =>
+        Edit.runQpdf #[file, temporary.toString, "--qdf", "--object-streams=disable",
+          "--decode-level=generalized", "--static-id"]
       IO.FS.rename temporary path
     finally
       if ← temporary.pathExists then IO.FS.removeFile temporary
@@ -277,7 +278,7 @@ def qdfCmd : Cmd := `[Cli|
 
 def runValidate (p : Parsed) : IO UInt32 := jsonCommand do
   let flavour := (p.flag? "flavour").map (·.as! String) |>.getD "0"
-  Validate.run (fileArg p).toString flavour
+  Edit.withUnpacked (fileArg p).toString (Validate.run · flavour)
 def validateCmd : Cmd := `[Cli|
   validate VIA runValidate;
   "Validate PDF/A, PDF/UA or WTPDF conformance with veraPDF; print normalized JSON."
@@ -334,8 +335,9 @@ def batchValidateCmd : Cmd := `[Cli|
 
 def runExtract (p : Parsed) : IO UInt32 := jsonCommand do
   let output := p.positionalArg! "output" |>.as! String
-  Edit.runQpdf #[Edit.pathArg (fileArg p).toString, "--pages", "--file=.", s!"--range={p.positionalArg! "pages" |>.as! String}", "--",
-    Edit.pathArg output, "--deterministic-id", "--newline-before-endstream"]
+  Edit.withUnpacked (fileArg p).toString fun file =>
+    Edit.runQpdf #[Edit.pathArg file, "--pages", "--file=.", s!"--range={p.positionalArg! "pages" |>.as! String}", "--",
+      Edit.pathArg output, "--deterministic-id", "--newline-before-endstream"]
   return .mkObj [("output", .str output)]
 def extractCmd : Cmd := `[Cli|
   extract VIA runExtract; "Write selected pages to a new document, keeping outlines and tags."
@@ -348,8 +350,9 @@ def extractCmd : Cmd := `[Cli|
 def runSplit (p : Parsed) : IO UInt32 := jsonCommand do
   let every := p.positionalArg! "every" |>.as! Nat
   let output := p.positionalArg! "pattern" |>.as! String
-  Edit.runQpdf #[s!"--split-pages={max 1 every}", (fileArg p).toString, output,
-    "--deterministic-id", "--newline-before-endstream"]
+  Edit.withUnpacked (fileArg p).toString fun file =>
+    Edit.runQpdf #[s!"--split-pages={max 1 every}", file, output,
+      "--deterministic-id", "--newline-before-endstream"]
   return .mkObj [("pattern", .str output)]
 def splitCmd : Cmd := `[Cli|
   split VIA runSplit; "Split into documents of N pages; %d in the pattern becomes the page range."
@@ -364,7 +367,9 @@ def runMerge (p : Parsed) : IO UInt32 := jsonCommand do
   let inputs := p.variableArgsAs! String
   if inputs.isEmpty then throw <| IO.userError "no input documents"
   -- --file=: a name such as 2-3 given positionally would be a page range.
-  Edit.runQpdf (#[Edit.pathArg inputs[0]!, "--pages", "--file=."] ++ (inputs.extract 1 inputs.size).map ("--file=" ++ ·) ++ #["--", Edit.pathArg output, "--deterministic-id", "--newline-before-endstream"])
+  Edit.withAllUnpacked inputs.toList fun files => do
+    let files := files.toArray
+    Edit.runQpdf (#[Edit.pathArg files[0]!, "--pages", "--file=."] ++ (files.extract 1 files.size).map ("--file=" ++ ·) ++ #["--", Edit.pathArg output, "--deterministic-id", "--newline-before-endstream"])
   return .mkObj [("output", .str output), ("inputs", toJson inputs)]
 /-- The text of a DjVu file for its conversion: ddjvu writes images only. -/
 def runTextLayer (p : Parsed) : IO UInt32 := jsonCommand do

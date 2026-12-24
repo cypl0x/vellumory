@@ -274,6 +274,18 @@ opaque pageLabels (doc : @& Document) : IO (Array String)
 @[extern "vellumory_native_sha256"]
 opaque sha256 (bytes : @& ByteArray) : IO String
 
+/-- The contents of a gzip file; an error if its sum or size disagrees. -/
+@[extern "vellumory_native_gunzip"]
+opaque gunzip (bytes : @& ByteArray) : IO ByteArray
+
+/-- A gzip file of `bytes`, the same for the same bytes. -/
+@[extern "vellumory_native_gzip"]
+opaque gzip (bytes : @& ByteArray) : IO ByteArray
+
+/-- Whether `bytes` begin as a gzip file does. -/
+def isGzip (bytes : ByteArray) : Bool :=
+  bytes.size > 2 && bytes.get! 0 == 0x1f && bytes.get! 1 == 0x8b
+
 @[extern "vellumory_native_file_mode"]
 opaque fileMode (path : @& String) : IO UInt32
 

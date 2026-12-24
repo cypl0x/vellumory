@@ -73,6 +73,41 @@ def testJson : IO Unit := do
     ensure (!sample.compress.contains '\n') "compact rendering contains a newline"
   IO.println "PASS JSON grammar, escapes, numbers, limits and round trips"
 
+/-- A gzip-compressed document is edited packed: valid gzip each time, its own
+    bytes back on undo, and a damaged one refused and left alone. -/
+def testEditPacked : IO Unit := do
+  withScratchDir fun dir => do
+    let store : Edit.Store := { root := dir / "store" }
+    let file := dir / "doc.pdf.gz"
+    let plain := Fixtures.reader.toUTF8
+    let original ← Native.gzip plain
+    ensure (Native.isGzip original && !Native.isGzip plain) "gzip recognized"
+    ensure ((← Native.gunzip original) == plain) "gzip round trip"
+    ensure ((← Native.gunzip (← Native.gzip .empty)).isEmpty) "gzip of nothing"
+    IO.FS.writeBinFile file original
+    let _ ← Edit.apply store file (.select #[2])
+    let edited ← IO.FS.readBinFile file
+    let sizes ← Native.pageSizes (← Native.openDocument (← Native.gunzip edited) "")
+    ensure (sizes.size == 1) "the edit reached the packed document"
+    let _ ← Edit.undo store file
+    ensure ((← IO.FS.readBinFile file) == original) "undo gives the packed bytes back"
+    let _ ← Edit.redo store file
+    ensure ((← IO.FS.readBinFile file) == edited) "redo too"
+    ensure (← (dir / "store" / "tmp").readDir).isEmpty "no unpacked copy stays"
+    -- Cut short, and with a changed sum.
+    for bad in #[original.extract 0 (original.size - 30), original.set! (original.size - 6) 0x55] do
+      IO.FS.writeBinFile file bad
+      let refused ← try let _ ← Edit.apply store file (.select #[2]); pure false catch _ => pure true
+      ensure (refused && (← IO.FS.readBinFile file) == bad) "a damaged gzip file is refused and left alone"
+    let refused ← try Edit.withUnpacked file.toString (fun _ => pure ()); pure false catch _ => pure true
+    ensure refused "nor is it unpacked for a tool"
+    IO.FS.writeBinFile file original
+    let seen ← Edit.withUnpacked file.toString fun path => do
+      ensure ((← IO.FS.readBinFile path) == plain) "a tool reads the unpacked document"
+      return path
+    ensure (!(← System.FilePath.pathExists seen) && seen.endsWith "doc.pdf") "and its copy is gone afterwards"
+  IO.println "PASS gzip-compressed documents: edit, undo, redo, damaged files, copies for tools"
+
 def testEdit : IO Unit := do
   withScratchDir fun dir => do
     let store : Edit.Store := { root := dir / "store" }
@@ -2062,6 +2097,7 @@ def main (args : List String) : IO UInt32 := do
       testPreflight
       testPersistentRasters
       testEdit
+      testEditPacked
       testStore
       testDeepOutline
       testValidateAndOcr

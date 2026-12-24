@@ -2557,14 +2557,17 @@ Some documents are not edited, and Vellumory tells you why:
 - A read-only file, or a file in a read-only directory: edits replace the
   file, so they need write access.  Write a copy and edit that (see
   below).  Reading, searching, inspecting and exporting work as usual.
-- A gzip-compressed PDF (=paper.pdf.gz=): it is read as it is, but an edit
-  works on the PDF's own bytes.  The copy written of it (see below) is the
-  PDF itself, uncompressed; edit that.
 - A converted document (DVI, PostScript, DjVu, office): the edit would not
   reach the original.
 - A virtual document: edit its sources.
 - A document that is not a local file (remote, or in a buffer of its own).
 - A snapshot opened from the history tree with ~v~.
+
+#+cindex: gzip-compressed documents
+A gzip-compressed PDF (=paper.pdf.gz=) is edited like any other and stays
+compressed; undo gives back its very bytes.  Exporting and validating work
+on it too.  A copy written of it (see below) is the PDF itself,
+uncompressed.
 
 #+cindex: copy of a document
 

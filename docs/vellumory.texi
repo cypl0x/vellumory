@@ -3946,10 +3946,6 @@ A read-only file@comma{} or a file in a read-only directory: edits replace the
 file@comma{} so they need write access.  Write a copy and edit that (see
 below).  Reading@comma{} searching@comma{} inspecting and exporting work as usual.
 @item
-A gzip-compressed PDF (@samp{paper.pdf.gz}): it is read as it is@comma{} but an edit
-works on the PDF's own bytes.  The copy written of it (see below) is the
-PDF itself@comma{} uncompressed; edit that.
-@item
 A converted document (DVI@comma{} PostScript@comma{} DjVu@comma{} office): the edit would not
 reach the original.
 @item
@@ -3959,6 +3955,12 @@ A document that is not a local file (remote@comma{} or in a buffer of its own).
 @item
 A snapshot opened from the history tree with @code{v}.
 @end itemize
+
+@cindex gzip-compressed documents
+A gzip-compressed PDF (@samp{paper.pdf.gz}) is edited like any other and stays
+compressed; undo gives back its very bytes.  Exporting and validating work
+on it too.  A copy written of it (see below) is the PDF itself@comma{}
+uncompressed.
 
 @cindex copy of a document
 
