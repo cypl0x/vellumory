@@ -381,6 +381,11 @@ lossless compression (pixel-identical verified), linearize, page labels, OCR
 ** DONE Batch processing: =vellumory batch-validate= (one JVM, every input gets a
 row, unreadable files included), Dired batch edits recorded per document
 ** DONE Stamps, watermarks and letterheads (qpdf overlay/underlay), recorded edits
+** DONE qpdf's whole-document transformations as one recorded edit (=e T=):
+flatten annotations and rotation, generate appearances, coalesce contents,
+externalize inline images, remove restrictions, information dictionary, XMP,
+form and structure tree, optimize images (lossy).  Found by comparing
+=qpdf --help=all= (12.3.2) with the options the worker passes (2026-12-24)
 ** DONE Encryption UI: AES-256 with print/modify/extract permissions, password
 prompt on open (again when wrong), decryption; passwords via stdin and private
 files, never argv or the history (Lean and ERT); fixed decryption of

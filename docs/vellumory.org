@@ -2306,6 +2306,16 @@ removed attachment leaves nothing behind in the file.
 - Key: e L (vellumory-linearize) :: Linearize the document ("fast web view"),
   so that a browser can show the first page before the whole file has
   arrived.
+- Key: e T (vellumory-transform) :: Apply one of qpdf's transformations of
+  the whole document, chosen by name: flatten annotations and form fields
+  into the pages (the appearances of fields are generated first); turn page
+  rotation into page content; generate the appearances of form fields; join
+  each page's content streams into one; turn inline images into image
+  objects; remove encryption, signature and permission restrictions; remove
+  the information dictionary, the XMP metadata, the interactive form or the
+  structure tree; recompress images as JPEG where that is smaller, which
+  alone of these loses image quality.  Each is one recorded edit: ~e u~
+  brings back the document as it was.
 - Key: e E (vellumory-encrypt) :: Encrypt with AES-256.  You give a password
   to open the document (empty for none), a password to change its
   permissions, and the permissions: printing (full, low resolution or
@@ -2919,6 +2929,7 @@ numbered from 1.
 | =linearize=         | none                                                                             |
 | =labels=            | =specs=: qpdf page-label specifications, such as =["1:r", "5:D"]=                |
 | =remove-labels=     | none                                                                             |
+| =transform=         | =kind=: =flatten-annotations=, =flatten-rotation=, =generate-appearances=, =coalesce-contents=, =externalize-inline-images=, =remove-restrictions=, =remove-info=, =remove-xmp=, =remove-form=, =remove-structure= or =optimize-images= |
 | =attach=            | =file=, =key=, optional =description= and =relationship=                         |
 | =detach=            | =key=                                                                            |
 | =metadata=          | =set= (an object), =remove= (a list), =date= (ISO 8601)                          |

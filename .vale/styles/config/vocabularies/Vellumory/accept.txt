@@ -214,3 +214,4 @@
 (?i)zw
 (?i)zz
 Anthropic
+lossy

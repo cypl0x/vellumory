@@ -37,6 +37,7 @@
 
 (defvar vellumory-program)
 (defvar vellumory-validation-profiles)
+(defvar vellumory-transformations)
 (declare-function vellumory--cli "vellumory-edit" (args callback &optional buffer input))
 (declare-function vellumory-open "vellumory" (file &optional no-select))
 (declare-function vellumory-occur-documents "vellumory-search" (regexp files))
@@ -62,7 +63,11 @@
     ("Show the title in viewers' title bars" .
      (lambda () `((op . "metadata") (set (display-title . "true")) (remove . [])
                   (date . ,(format-time-string "%FT%T%:z")))))
-    ("Remove page labels" . (lambda () '((op . "remove-labels")))))
+    ("Remove page labels" . (lambda () '((op . "remove-labels"))))
+    ("Transform (flatten, remove…)" .
+     (lambda () `((op . "transform")
+                  (kind . ,(cdr (assoc (completing-read "Transform: " vellumory-transformations nil t)
+                                       vellumory-transformations)))))))
   "Whole-document edits for marked files.
 Each is a name and a function that returns the operation.")
 

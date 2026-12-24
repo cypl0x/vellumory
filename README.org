@@ -378,7 +378,9 @@ All edits are under =e=: rotate (=e r=, =e R=), delete (=e d=), move
 (=e a=), page labels (=e l=), metadata (=e i=), attachments (=e A=, =e D=),
 stamps and watermarks (=e w=), OCR with ocrmypdf (=e o=), lossless
 compression (=e c=), linearization (=e L=), AES-256 encryption (=e E=) and
-its removal (=e P=).
+its removal (=e P=), and qpdf's transformations of a whole document
+(=e T=): flatten annotations, form fields or page rotation into the pages,
+remove the form, the tags, the metadata or the restrictions, and others.
 
 Every edit goes the same way:
 
@@ -1550,7 +1552,7 @@ vellumory synctexback FILE.pdf PAGE X Y     # backward search
 #+end_example
 
 Edit operations: =select=, =rotate=, =append=, =compress=, =linearize=,
-=labels=, =remove-labels=, =attach=, =detach=, =metadata=, =ocr=, =stamp=,
+=labels=, =remove-labels=, =transform=, =attach=, =detach=, =metadata=, =ocr=, =stamp=,
 =encrypt=, =decrypt=, =fill-form=, =annotate=, =annotation-edit=,
 =annotation-style=, =annotation-move=, =annotation-delete= and =syntax=.
 Operations carrying passwords are read from standard input (=vellumory edit

@@ -423,6 +423,33 @@ The deleted pages remain in the history and come back with undo."
   "Compress losslessly: object streams and maximum Flate recompression."
   (interactive) (vellumory--edit '((op . "compress"))))
 
+(defconst vellumory-transformations
+  '(("Flatten annotations and form fields into the pages" . "flatten-annotations")
+    ("Turn page rotation into page content" . "flatten-rotation")
+    ("Generate the appearances of form fields" . "generate-appearances")
+    ("Join each page's content streams into one" . "coalesce-contents")
+    ("Turn inline images into image objects" . "externalize-inline-images")
+    ("Remove encryption, signature and permission restrictions" . "remove-restrictions")
+    ("Remove the information dictionary" . "remove-info")
+    ("Remove the XMP metadata" . "remove-xmp")
+    ("Remove the interactive form" . "remove-form")
+    ("Remove the structure tree (tags)" . "remove-structure")
+    ("Recompress images as JPEG where smaller (lossy)" . "optimize-images"))
+  "Transformations of a whole document that qpdf offers: label and name.")
+
+;;;###autoload
+(defun vellumory-transform (kind)
+  "Apply one of qpdf's transformations of the whole document, KIND.
+Flatten annotations or rotation, generate form appearances, remove the
+form, the tags, the metadata or the restrictions, and others (see
+`vellumory-transformations').  Like every edit it is recorded, and undo
+brings back the document as it was."
+  (interactive
+   (list (cdr (assoc (completing-read "Transform: " vellumory-transformations nil t)
+                     vellumory-transformations))))
+  (unless (rassoc kind vellumory-transformations) (user-error "No transformation named %s" kind))
+  (vellumory--edit `((op . "transform") (kind . ,kind))))
+
 ;;;###autoload
 (defun vellumory-linearize ()
   "Linearize the document for fast incremental loading over a network."

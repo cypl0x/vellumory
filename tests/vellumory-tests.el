@@ -778,6 +778,53 @@
           (kill-buffer buffer))
       (delete-directory directory t))))
 
+(defun vellumory-test--file-bytes (file)
+  "The SHA-256 sum of FILE's bytes."
+  (with-temp-buffer
+    (set-buffer-multibyte nil)
+    (insert-file-contents-literally file)
+    (secure-hash 'sha256 (current-buffer))))
+
+(ert-deftest vellumory-transform-is-a-recorded-edit ()
+  "One of qpdf's transformations, by name: recorded, undone, refused when unknown."
+  (let* ((program (getenv "VELLUMORY_TEST_PROGRAM")) (source (getenv "VELLUMORY_TEST_PDF"))
+         (directory (make-temp-file "vellumory-transform-" t))
+         (file (expand-file-name "doc.pdf" directory))
+         (process-environment (cons (concat "VELLUMORY_STORE=" (expand-file-name "store" directory))
+                                    process-environment))
+         (vellumory-state-directory (expand-file-name "state" directory))
+         (vellumory-program program))
+    (skip-unless (and program source))
+    (copy-file source file)
+    (unwind-protect
+        (let ((buffer (vellumory-open file t)) history (original (vellumory-test--file-bytes file)))
+          (with-current-buffer buffer
+            (should (vellumory-test--wait (lambda () (= (length vellumory--pages) 3))))
+            (should-error (vellumory-transform "no-such-transformation") :type 'user-error)
+            (should (equal (vellumory-test--file-bytes file) original))
+            (vellumory-transform "coalesce-contents")
+            (should (vellumory-test--wait
+                     (lambda () (not (equal (vellumory-test--file-bytes file) original)))))
+            (setq history (vellumory-history)))
+          (with-current-buffer history
+            (should (vellumory-test--wait
+                     (lambda () (string-match-p "● .*join each page's content streams into one"
+                                                (buffer-string))))))
+          (with-current-buffer buffer
+            (vellumory-undo)
+            (should (vellumory-test--wait (lambda () (equal (vellumory-test--file-bytes file) original)))))
+          ;; Every name the Lisp offers is one the worker knows.
+          (dolist (entry vellumory-transformations)
+            (let ((copy (expand-file-name (concat (cdr entry) ".pdf") directory)))
+              (copy-file source copy)
+              (with-temp-buffer
+                (should (zerop (call-process program nil t nil "edit" copy
+                                             (json-encode `((op . "transform") (kind . ,(cdr entry)))))))
+                (should (string-match-p "\"changed\":true" (buffer-string))))))
+          (kill-buffer history)
+          (kill-buffer buffer))
+      (delete-directory directory t))))
+
 (ert-deftest vellumory-autoloads-are-current ()
   "The generated autoloads are current: they autoload what fresh ones would.
 Names, not forms: each Emacs version writes them a little differently."
