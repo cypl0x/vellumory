@@ -337,12 +337,16 @@ request id, by default a new one.  The methods \"hello\", \"cancel\" and
 (defun vellumory--filter-1 (process chunk)
   "Dispatch the complete JSON lines of CHUNK from PROCESS.
 Each reply goes to the callback registered for its id, in the buffer that
-asked; the incomplete rest is kept in PROCESS's `fragment' property."
-  (let ((data (concat (or (process-get process 'fragment) "") chunk))
-        (start 0))
-    (while (string-match "\n" data start)
-      (let ((line (substring data start (match-beginning 0))))
-        (setq start (match-end 0))
+asked; the incomplete rest is kept in PROCESS's `fragment' property.
+Each line is taken from there before its callback runs: a callback may
+let Emacs read on (sending does, when the pipe is full), and what that
+brings must follow the rest, not the line being handled."
+  (process-put process 'fragment (concat (process-get process 'fragment) chunk))
+  (let (end)
+    (while (setq end (string-search "\n" (process-get process 'fragment)))
+      (let* ((data (process-get process 'fragment))
+             (line (substring data 0 end)))
+        (process-put process 'fragment (substring data (1+ end)))
         (when-let* ((reply (condition-case err
                                (json-parse-string line :object-type 'alist :array-type 'array
                                                   :null-object nil :false-object nil)
@@ -354,8 +358,7 @@ asked; the incomplete rest is kept in PROCESS's `fragment' property."
             (with-current-buffer (car entry)
               (condition-case err (funcall (cdr entry) reply)
                 (error (setq vellumory--status (error-message-string err))
-                       (message "Vellumory: %s" vellumory--status))))))))
-    (process-put process 'fragment (substring data start))))
+                       (message "Vellumory: %s" vellumory--status))))))))))
 
 (defun vellumory--sentinel (process event)
   "Forget the requests of PROCESS, a worker, once EVENT ends it.

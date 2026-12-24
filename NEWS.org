@@ -6,6 +6,9 @@ where the prebuilt archives are.
 
 * Not yet released (on main)
 
+- A long answer of the worker is no longer lost when Emacs reads its
+  second half while it still handles the answer before; a document could
+  stay without pages by that.
 - An edit of a gzip-compressed PDF is refused in plain words instead of
   with qpdf's; ~C-x C-w~ writes the PDF itself, uncompressed, to edit.
 

@@ -193,6 +193,26 @@ up; the minibuffer serves when that is asked for."
         (cl-letf (((symbol-function 'read-string) (lambda (prompt &optional initial &rest _) (list prompt initial))))
           (should (equal (vellumory--read-note "Comment" "x") '("Comment: " "x"))))))))
 
+(ert-deftest vellumory-protocol-survives-reading-on-in-a-callback ()
+  "A reply whose second half arrives while the callback of the one before
+runs is whole; those that arrive complete meanwhile are handled in order."
+  (let ((process (make-pipe-process :name "vellumory-nested" :noquery t))
+        (vellumory--worker-callbacks (make-hash-table :test #'eql)) got)
+    (unwind-protect
+        (with-temp-buffer
+          (cl-flet ((expect (id then)
+                      (puthash id (cons (current-buffer)
+                                        (lambda (reply) (push (alist-get 'result reply) got) (funcall then)))
+                               vellumory--worker-callbacks)))
+            (expect 1 (lambda () (vellumory--filter-1 process "56}\n{\"id\":3,\"result\":3}\n{\"id\":4,")))
+            (expect 2 #'ignore) (expect 3 #'ignore) (expect 4 #'ignore)
+            (vellumory--filter-1 process "{\"id\":1,\"result\":1}\n{\"id\":2,\"result\":7")
+            (should (equal (reverse got) '(1 756 3)))
+            (vellumory--filter-1 process "\"result\":4}\n")
+            (should (equal (reverse got) '(1 756 3 4)))
+            (should (equal (process-get process 'fragment) ""))))
+      (delete-process process))))
+
 (ert-deftest vellumory-gzip-compressed-documents-are-read-not-edited ()
   "An edit of a gzip-compressed document is refused in words that name the
 way out, and the copy written of it is the PDF itself."
