@@ -156,8 +156,11 @@ private def streamData (input : String) (r : Nat × Nat) : IO ByteArray := do
   let child ← IO.Process.spawn {
     cmd := ← Shell.locate Tools.qpdf, stdout := .piped, stderr := .piped
     args := #[s!"--show-object={r.1},{r.2}", "--filtered-stream-data", input] }
+  -- Both pipes at once: qpdf's warnings on a damaged file can fill the pipe of
+  -- its standard error while this end still waits for the stream's last byte.
+  let warnings ← IO.asTask child.stderr.readToEnd Task.Priority.dedicated
   let bytes ← child.stdout.readBinToEnd
-  let errors ← child.stderr.readToEnd
+  let errors ← IO.ofExcept warnings.get
   let code ← child.wait
   unless code == 0 || code == 3 do throw <| IO.userError s!"qpdf failed ({code}): {errors.trimAscii}"
   return bytes
