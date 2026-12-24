@@ -7,7 +7,7 @@
 @c %**end of header
 
 @copying
-This manual is for Vellumory@comma{} version 0.1.6@comma{} a reader for PDF and other
+This manual is for Vellumory@comma{} version 0.1.7@comma{} a reader for PDF and other
 documents in GNU Emacs.
 
 Copyright © 2026 Wolfhard Prell.
@@ -407,7 +407,7 @@ It verifies digital signatures but cannot sign documents.
 It needs Emacs 29.1 or newer.  Exporting Org to accessible PDF needs
 Org 9.7 or newer (Emacs 30's@comma{} or Org from GNU ELPA).
 @item
-It is young.  This manual describes version 0.1.6@comma{} its seventh release.
+It is young.  This manual describes version 0.1.7@comma{} its eighth release.
 It has been developed and tested on Linux (x86@math{_64})@comma{} with Emacs 31.1 and
 the development version of Emacs 32.
 @end itemize

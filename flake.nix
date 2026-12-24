@@ -99,7 +99,7 @@
         pkgs: epkgs:
         epkgs.trivialBuild {
           pname = "vellumory";
-          version = "0.1.6";
+          version = "0.1.7";
           src = ./lisp;
           nativeBuildInputs = [ pkgs.texinfo ];
           # The autoloads are generated, not committed, and the manual is built
@@ -168,7 +168,7 @@
                 };
           in
           builtins.derivation {
-            name = "vellumory-0.1.6";
+            name = "vellumory-0.1.7";
             system = pkgs.stdenv.hostPlatform.system;
             # Source preparation, build, tests and installation are Lean code.
             builder = "${pkgs.lean4}/bin/lean";

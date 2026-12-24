@@ -6,6 +6,10 @@ where the prebuilt archives are.
 
 * Not yet released (on main)
 
+Nothing yet.
+
+* 0.1.7 (2026-12-24)
+
 - From this release on the prebuilt archives carry a build attestation:
   ~gh attestation verify ARCHIVE -R cypl0x/vellumory~ checks that an
   archive was built by the release workflow from the tagged commit.
