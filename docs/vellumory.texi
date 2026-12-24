@@ -393,7 +393,8 @@ notes@comma{} form values@comma{} stamps@comma{} encryption@comma{} text recogni
 experts@comma{} the raw PDF syntax.
 @item
 It needs a graphical Emacs.  Pages are images@comma{} so a text terminal cannot
-show them.
+show them.  When an Emacs server has frames of both kinds@comma{} a document
+open in a graphical one is empty in the terminal@comma{} which says so.
 @item
 It is not yet in a package archive such as MELPA@.  The worker is a
 separate program: prebuilt for Linux (x86@math{_64}@comma{} aarch64) and Apple silicon

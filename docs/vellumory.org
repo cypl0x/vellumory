@@ -119,7 +119,8 @@ not surprised later.
   notes, form values, stamps, encryption, text recognition and, for
   experts, the raw PDF syntax.
 - It needs a graphical Emacs.  Pages are images, so a text terminal cannot
-  show them.
+  show them.  When an Emacs server has frames of both kinds, a document
+  open in a graphical one is empty in the terminal, which says so.
 - It is not yet in a package archive such as MELPA.  The worker is a
   separate program: prebuilt for Linux (x86_64, aarch64) and Apple silicon
   and downloaded when first needed, or built from source (see

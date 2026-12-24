@@ -524,15 +524,27 @@ running two seconds later."
 
 ;;;; Geometry
 
+(defun vellumory--shows-pages-p (window)
+  "Non-nil if WINDOW can show pages: it is not in a text terminal's frame.
+Such a frame of the same Emacs can show the buffer too, but counts its
+size in characters: pages laid out for it would be a hundred pixels wide in
+the graphical windows as well.  A batch Emacs has only such a frame."
+  (or noninteractive (display-graphic-p (window-frame window))))
+
+(defun vellumory--windows ()
+  "Return the windows on any frame that show this buffer's pages."
+  (seq-filter #'vellumory--shows-pages-p (get-buffer-window-list (current-buffer) nil t)))
+
 (defun vellumory--window ()
-  "Return a window showing this buffer on any frame, or nil."
-  (get-buffer-window (current-buffer) t))
+  "Return a window showing this buffer's pages on any frame, or nil."
+  (let ((window (get-buffer-window (current-buffer) t)))
+    (if (and window (not (vellumory--shows-pages-p window))) (car (vellumory--windows)) window)))
 
 (defun vellumory--device-scale ()
   "Return device pixels per logical pixel for this buffer's windows.
 That is the largest scale factor of their frames, at least 1.0."
   (let ((scale 1.0))
-    (dolist (window (get-buffer-window-list (current-buffer) nil t) scale)
+    (dolist (window (vellumory--windows) scale)
       (when (fboundp 'frame-scale-factor)
         (setq scale (max scale (frame-scale-factor (window-frame window))))))))
 
@@ -905,7 +917,7 @@ Scrolling within the same rows changes nothing about raster work."
                 (cl-decf remaining (vellumory--row-height (aref vellumory--rows index)))
                 (cl-incf index))
               (list w first index (window-hscroll w) (window-body-width w t) (window-body-height w t))))
-          (get-buffer-window-list (current-buffer) nil t)))
+          (vellumory--windows)))
 
 (defun vellumory--scan (window from to fn)
   "Call FN with each tile of WINDOW's rows between pixel FROM and TO.
@@ -942,7 +954,7 @@ vertical centre distance from the reading focus."
 A screen is the window's body height.  Tiles of all windows are ordered by
 their distance from a reading focus, nearest first."
   (let ((table (make-hash-table :test #'eq)))
-    (dolist (window (get-buffer-window-list (current-buffer) nil t))
+    (dolist (window (vellumory--windows))
       (let ((height (window-body-height window t)))
         (vellumory--scan window (- (* from-screens height)) (* (1+ to-screens) height)
                          (lambda (tile distance)
@@ -1203,7 +1215,7 @@ margin changed, keeping every window's place."
                  (= (max 0 (/ (- (vellumory--body-width) (vellumory--row-width)) 2)) vellumory--margin))
       ;; Every window on the document keeps its place, not only the first.
       (let ((positions (mapcar (lambda (window) (cons window (vellumory--reading-position window)))
-                               (get-buffer-window-list (current-buffer) nil t))))
+                               (vellumory--windows))))
         (vellumory--layout)
         (pcase-dolist (`(,window . ,position) positions)
           (vellumory--restore-position position window))
@@ -1291,7 +1303,7 @@ the vscroll: up to a strip off."
   (if-let* ((own (car (alist-get window vellumory--window-positions))))
       (vellumory--restore-position own window)
     (if-let* ((latest (car (sort (seq-remove #'vellumory--newly-shown-p
-                                             (delq window (get-buffer-window-list (current-buffer) nil t)))
+                                             (delq window (vellumory--windows)))
                                  (lambda (a b) (> (window-use-time a) (window-use-time b)))))))
         (vellumory--seek (vellumory--absolute-position latest) window)
       (when vellumory--window-positions
@@ -1344,7 +1356,7 @@ Run by the refresh, before anything reads where windows are (a refresh after
 `switch-to-buffer' comes before the redisplay), and buffer-locally by
 `window-buffer-change-functions' (a redisplay without a refresh)."
   (when (and vellumory--pages (> (length vellumory--rows) 0))
-    (let ((windows (get-buffer-window-list (current-buffer) nil t)))
+    (let ((windows (vellumory--windows)))
       ;; Placed once: later moves before the next redisplay (a keyboard
       ;; macro's) stand.
       (setq vellumory--placed (seq-filter (lambda (window) (and (window-live-p window)
@@ -1815,7 +1827,7 @@ column: horizontal scrolling is by columns."
     (let* ((page (or vellumory--current-page 0))
            (pixels (- (/ (car vellumory--content-fit) (vellumory--points-per-pixel page))
                       vellumory-content-padding)))
-      (dolist (window (get-buffer-window-list (current-buffer) nil t))
+      (dolist (window (vellumory--windows))
         (set-window-hscroll window (max 0 (round pixels (frame-char-width (window-frame window)))))))))
 
 (defun vellumory-fit-content-width ()
@@ -1855,7 +1867,7 @@ scroll."
          (target (vellumory--point-at-window-y window anchor)))
     ;; Leaving a fit to the content undoes its horizontal scroll too.
     (when vellumory--content-fit
-      (dolist (w (get-buffer-window-list (current-buffer) nil t)) (set-window-hscroll w 0))
+      (dolist (w (vellumory--windows)) (set-window-hscroll w 0))
       (setq vellumory--content-fit nil))
     (setq vellumory--zoom (max .1 (min 8.0 zoom)))
     (vellumory--layout)
@@ -2045,6 +2057,31 @@ the last key chooses INCREMENT: + or = is 1, - is -1, anything else 0."
       (vellumory-reload)
       (message "Text %g points" size))))
 
+(defun vellumory--tile-place (tile)
+  "What identifies TILE across a reload: its page, that page's size, its place."
+  (let ((page (vellumory--tile-page tile)) (row (vellumory--tile-row tile)))
+    (list page (vellumory--page-height page) vellumory--width
+          (vellumory--row-top row) (vellumory--row-bottom row)
+          (vellumory--tile-left tile) (vellumory--tile-right tile))))
+
+(defun vellumory--former-images ()
+  "The images on the screen now, by `vellumory--tile-place'."
+  (delq nil (mapcar (lambda (tile)
+                      (when-let* ((image (vellumory--tile-image tile)))
+                        (cons (vellumory--tile-place tile) image)))
+                    vellumory--visible)))
+
+(defun vellumory--show-former (former)
+  "Keep the images FORMER on the screen until the reloaded pages are rendered.
+Without them a document written anew, by LaTeX say, would flash white.
+They stand in as previews do, so the sharp render replaces each."
+  (when former
+    (dolist (tile vellumory--visible)
+      (when (< (vellumory--tile-quality tile) 1)
+        (when-let* ((image (cdr (assoc (vellumory--tile-place tile) former))))
+          (vellumory--put-display tile image)
+          (setf (vellumory--tile-quality tile) 1))))))
+
 (defun vellumory-reload ()
   "Reopen a fresh immutable snapshot while preserving the reading position."
   (interactive)
@@ -2061,7 +2098,8 @@ the last key chooses INCREMENT: + or = is 1, - is -1, anything else 0."
                             (vellumory--ask-password)
                           (setq vellumory--status (vellumory--open-error error))
                           (message "Vellumory: %s" vellumory--status))
-                      (let ((result (alist-get 'result reply)) (first (null vellumory--hash)))
+                      (let ((result (alist-get 'result reply)) (first (null vellumory--hash))
+                            (former (vellumory--former-images)))
                         (vellumory-search-clear)
                         (when first (vellumory--follow-document-display result))
                         (setq vellumory--hash (alist-get 'hash result)
@@ -2095,6 +2133,7 @@ the last key chooses INCREMENT: + or = is 1, - is -1, anything else 0."
                         (when vellumory--source-file
                           (set-visited-file-modtime))
                         (vellumory--refresh t)
+                        (vellumory--show-former former)
                         (vellumory--load-navigation))))))
 
 (defun vellumory--file-stamp (file)
@@ -2380,13 +2419,16 @@ the one in view in the window being drawn."
     "…"))
 
 (defun vellumory--header-line ()
-  "Return the header line: page, zoom, status, search status and caret."
+  "Return the header line: page, zoom, status, search status and caret.
+In a text terminal, say why the window is empty."
   (replace-regexp-in-string
    "%" "%%"
-   (format " Page %s   %d%%   %s%s%s"
-           (vellumory--page-string) (round (* 100 vellumory--zoom)) vellumory--status
-           (if (string-empty-p vellumory--search-status) "" (concat " | " vellumory--search-status))
-           (vellumory-caret--indicator))
+   (if (not (vellumory--shows-pages-p (selected-window)))
+       " A text terminal cannot show pages; open this in a graphical frame"
+     (format " Page %s   %d%%   %s%s%s"
+             (vellumory--page-string) (round (* 100 vellumory--zoom)) vellumory--status
+             (if (string-empty-p vellumory--search-status) "" (concat " | " vellumory--search-status))
+             (vellumory-caret--indicator)))
    t t))
 
 (defvar save-place-mode)

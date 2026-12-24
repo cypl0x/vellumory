@@ -6,6 +6,12 @@ where the prebuilt archives are.
 
 * Not yet released (on main)
 
+- A document that is read anew, after LaTeX rewrote it say, no longer
+  flashes white: the old pages and page previews stay until the new ones
+  are rendered.
+- Showing a document in a text terminal's frame of the same Emacs no longer
+  shrinks its pages in the graphical windows; the terminal says that it
+  cannot show pages.
 - One page at a time: ~S~ (~z1~ under evil) shows a single page, or pair of
   pages; scrolling stops at its edge and turns the page from there.
   ~vellumory-single-page~ opens documents that way.

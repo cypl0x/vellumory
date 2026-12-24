@@ -328,10 +328,24 @@ Visibility is recomputed only when the sidebar's geometry or the page changes."
 (defvar vellumory--page-mode)
 (declare-function vellumory--show-outline "vellumory-navigation" ())
 
+(defun vellumory--thumbnail-place (item)
+  "What identifies the preview ITEM across a reload: its page and its size."
+  (list (vellumory--thumbnail-page item) (vellumory--thumbnail-width item) (vellumory--thumbnail-height item)))
+
 (defun vellumory--reset-thumbnails ()
-  "Rebuild previews after opening a snapshot; show them initially by default."
+  "Rebuild previews after opening a snapshot; show them initially by default.
+Those on the screen stay until the new ones are rendered, as the pages do."
   (if (buffer-live-p vellumory--thumbnail-buffer)
-      (vellumory--thumbnail-layout)
+      (let ((former (cl-loop for item in vellumory--thumbnail-visible
+                             when (vellumory--thumbnail-image item)
+                             collect (cons (vellumory--thumbnail-place item) it))))
+        (vellumory--thumbnail-layout)
+        (pcase-dolist (`(,place . ,image) former)
+          (when (< (car place) (length vellumory--thumbnails))
+            (let ((item (aref vellumory--thumbnails (car place))))
+              ;; Without a state: its own render is still asked for.
+              (when (equal place (vellumory--thumbnail-place item))
+                (vellumory--thumbnail-display item image nil))))))
     (when (and (not vellumory--thumbnail-initialized) (get-buffer-window (current-buffer) t))
       ;; A document that asks for its outline (/PageMode /UseOutlines) gets it.
       (if (equal vellumory--page-mode "UseOutlines") (vellumory--show-outline)

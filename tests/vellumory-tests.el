@@ -213,6 +213,20 @@ runs is whole; those that arrive complete meanwhile are handled in order."
             (should (equal (process-get process 'fragment) ""))))
       (delete-process process))))
 
+(ert-deftest vellumory-text-terminals-do-not-lay-out-pages ()
+  "A window in a text terminal's frame is none that shows pages, and says so."
+  (with-temp-buffer
+    (save-window-excursion
+      (set-window-buffer (selected-window) (current-buffer))
+      (should (equal (vellumory--windows) (list (selected-window))))
+      (should (vellumory--window))
+      ;; As in an Emacs that is not a batch one, whose frames are terminals'.
+      (let ((noninteractive nil))
+        (should-not (vellumory--windows))
+        (should-not (vellumory--window))
+        (should (= (vellumory--body-width) 800))
+        (should (string-match-p "text terminal" (vellumory--header-line)))))))
+
 (ert-deftest vellumory-gzip-compressed-documents-are-read-not-edited ()
   "An edit of a gzip-compressed document is refused in words that name the
 way out, and the copy written of it is the PDF itself."

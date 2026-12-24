@@ -760,6 +760,41 @@ clipped rows; redisplay must keep the exact pixel position anyway."
               (should (= vellumory--gap vellumory-page-gap))))
         (when (buffer-live-p buffer) (vellumory-gui--kill buffer))))))
 
+(ert-deftest vellumory-gui-reload-keeps-the-pages-on-the-screen ()
+  "The old pages and previews stay until the reloaded ones are rendered."
+  (let ((file (expand-file-name "target/review/long-reader.pdf" (getenv "VELLUMORY_REVIEW_ROOT"))) buffer)
+    (save-window-excursion
+      (unwind-protect
+          (progn
+            (setq buffer (vellumory-open file))
+            (delete-other-windows)
+            (should (vellumory-test-gui--wait (lambda () vellumory--pages)))
+            (vellumory-goto-page 2)
+            (vellumory-gui--settle)
+            (let ((shown nil) (before (mapcar #'vellumory--tile-image vellumory--visible))
+                  (sidebar (buffer-live-p vellumory--thumbnail-buffer)))
+              (should (cl-every #'identity before))
+              (cl-letf* ((load-navigation (symbol-function 'vellumory--load-navigation))
+                         ((symbol-function 'vellumory--load-navigation)
+                          (lambda (&rest args)
+                            ;; Laid out anew, nothing of it rendered yet.
+                            (setq shown (list (mapcar #'vellumory--tile-image vellumory--visible)
+                                              (mapcar (lambda (tile)
+                                                        (car (get-text-property (vellumory--tile-position tile) 'display)))
+                                                      vellumory--visible)
+                                              (mapcar #'vellumory--thumbnail-image vellumory--thumbnail-visible)))
+                            (apply load-navigation args))))
+                (vellumory-reload)
+                (should (vellumory-test-gui--wait (lambda () shown))))
+              (should (cl-notany #'identity (nth 0 shown)))
+              (should (cl-every (lambda (kind) (eq kind 'image)) (nth 1 shown)))
+              (when sidebar (should (cl-some #'identity (nth 2 shown))))
+              ;; And they are replaced by the new ones.
+              (vellumory-gui--settle)
+              (should (cl-every (lambda (tile) (and (vellumory--tile-image tile) (= (vellumory--tile-quality tile) 2)))
+                                vellumory--visible))))
+        (when (buffer-live-p buffer) (vellumory-gui--kill buffer))))))
+
 (defun vellumory-test-gui--wait (predicate &optional seconds)
   "Pump worker output until PREDICATE holds or SECONDS pass."
   (let ((deadline (+ (float-time) (or seconds 10))))
