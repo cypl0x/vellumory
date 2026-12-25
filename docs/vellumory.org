@@ -2772,6 +2772,48 @@ could see them, and are never recorded in the history.  The reader keeps
 the password of the document you encrypted in memory, so it can show the
 result.
 
+** What of qpdf is not offered
+#+cindex: qpdf, options not offered
+
+Every edit is qpdf's work.  Of the options that qpdf 12.3 lists
+(=qpdf --help=all=), these are not offered, and for these reasons.  For
+them, run qpdf on a copy.
+
+- Weak encryption :: =--allow-weak-crypto=, =--use-aes=, =--accessibility=
+  and =--allow-insecure=: keys of 40 and 128 bits, RC4, and an empty owner
+  password.  Vellumory encrypts with AES-256 and asks for an owner
+  password.  It opens documents encrypted the old way, and its checks
+  report them.
+- Shown without qpdf :: =--list-attachments=, =--show-npages=,
+  =--show-pages=, =--with-images=, =--show-encryption= and
+  =--requires-password=: attachments, pages, images and permissions are in
+  the details (~I~).  =--json=, =--json-input=,
+  =--raw-stream-data= and =--stream-data=: the syntax view shows and
+  changes the objects as QDF.
+- Tried, and of no use :: =--remove-unreferenced-resources=yes= left the
+  documents it was tried on as they were, whole and split into pages;
+  =--normalize-content= made them a seventh to a third larger.
+- Left at what qpdf chooses :: =--ii-min-bytes=, =--keep-inline-images=,
+  =--min-version= (the version is set outright), =--preserve-unreferenced=,
+  =--preserve-unreferenced-resources=, =--creationdate= and =--filename= of
+  an attachment (the time of attaching, the file's name), =--password-mode=,
+  =--keep-files-open=, and the limits of its parser
+  (=--parser-max-nesting= and the like, =--max-stream-filters=,
+  =--no-default-limits=).
+- Linearization tables :: =--check-linearization= and
+  =--show-linearization=.  Vellumory linearizes (~e L~) and says whether a
+  document is linearized; it does not check or print the hint tables.
+- Recovery by hand :: =--password-is-hex-key=, =--show-encryption-key=,
+  =--suppress-password-recovery=, =--suppress-recovery= and
+  =--ignore-xref-streams=.  Rewriting a damaged document (~e c~) uses
+  qpdf's recovery as it is.
+- qpdf's own command line :: shell completion, =--copyright=,
+  =--job-json-file=, the help of its JSON formats, =--progress=,
+  =--verbose=, =--no-warn=, =--warning-exit-0=, =--replace-input=,
+  =--report-memory-usage=, =--show-crypto=, =--zopfli= (it reports whether
+  Zopfli is in use), and what its test suite needs (=--static-aes-iv=,
+  =--test-json-schema=, =--linearize-pass1=, =--no-original-object-ids=).
+
 ** Undo and redo
 #+cindex: undo
 #+cindex: redo

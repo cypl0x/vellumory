@@ -62,6 +62,8 @@ where the prebuilt archives are.
   came after 46 to 58 ms, now 22 to 29).
 - An attachment keeps the modification date of the file attached, as the
   file system has it.  It got the time of attaching (qpdf's =--moddate=).
+- The manual says what of qpdf is not offered, option by option, and why
+  ("What of qpdf is not offered").
 - In a validation report ~l~ validates again and shows veraPDF's log too:
   what its parser noted of the file, such as which stream lacks its
   end-of-line marker (veraPDF's =--addlogs=).

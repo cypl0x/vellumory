@@ -197,6 +197,7 @@ Editing safely
 * Page edits::
 * Document edits::
 * Compression and encryption::
+* What of qpdf is not offered::
 * Undo and redo::
 * The history tree::
 * Where the history lives::
@@ -3862,6 +3863,7 @@ in can be brought back exactly.
 * Page edits::
 * Document edits::
 * Compression and encryption::
+* What of qpdf is not offered::
 * Undo and redo::
 * The history tree::
 * Where the history lives::
@@ -4216,6 +4218,59 @@ Passwords never appear on a command line@comma{} where other users of the machin
 could see them@comma{} and are never recorded in the history.  The reader keeps
 the password of the document you encrypted in memory@comma{} so it can show the
 result.
+
+@node What of qpdf is not offered
+@section What of qpdf is not offered
+
+@cindex qpdf, options not offered
+
+Every edit is qpdf's work.  Of the options that qpdf 12.3 lists
+(@samp{qpdf --help=all})@comma{} these are not offered@comma{} and for these reasons.  For
+them@comma{} run qpdf on a copy.
+
+@table @asis
+@item Weak encryption
+@samp{--allow-weak-crypto}@comma{} @samp{--use-aes}@comma{} @samp{--accessibility}
+and @samp{--allow-insecure}: keys of 40 and 128 bits@comma{} RC4@comma{} and an empty owner
+password.  Vellumory encrypts with AES-256 and asks for an owner
+password.  It opens documents encrypted the old way@comma{} and its checks
+report them.
+@item Shown without qpdf
+@samp{--list-attachments}@comma{} @samp{--show-npages}@comma{}
+@samp{--show-pages}@comma{} @samp{--with-images}@comma{} @samp{--show-encryption} and
+@samp{--requires-password}: attachments@comma{} pages@comma{} images and permissions are in
+the details (@code{I}).  @samp{--json}@comma{} @samp{--json-input}@comma{}
+@samp{--raw-stream-data} and @samp{--stream-data}: the syntax view shows and
+changes the objects as QDF@.
+@item Tried@comma{} and of no use
+@samp{--remove-unreferenced-resources=yes} left the
+documents it was tried on as they were@comma{} whole and split into pages;
+@samp{--normalize-content} made them a seventh to a third larger.
+@item Left at what qpdf chooses
+@samp{--ii-min-bytes}@comma{} @samp{--keep-inline-images}@comma{}
+@samp{--min-version} (the version is set outright)@comma{} @samp{--preserve-unreferenced}@comma{}
+@samp{--preserve-unreferenced-resources}@comma{} @samp{--creationdate} and @samp{--filename} of
+an attachment (the time of attaching@comma{} the file's name)@comma{} @samp{--password-mode}@comma{}
+@samp{--keep-files-open}@comma{} and the limits of its parser
+(@samp{--parser-max-nesting} and the like@comma{} @samp{--max-stream-filters}@comma{}
+@samp{--no-default-limits}).
+@item Linearization tables
+@samp{--check-linearization} and
+@samp{--show-linearization}.  Vellumory linearizes (@code{e L}) and says whether a
+document is linearized; it does not check or print the hint tables.
+@item Recovery by hand
+@samp{--password-is-hex-key}@comma{} @samp{--show-encryption-key}@comma{}
+@samp{--suppress-password-recovery}@comma{} @samp{--suppress-recovery} and
+@samp{--ignore-xref-streams}.  Rewriting a damaged document (@code{e c}) uses
+qpdf's recovery as it is.
+@item qpdf's own command line
+shell completion@comma{} @samp{--copyright}@comma{}
+@samp{--job-json-file}@comma{} the help of its JSON formats@comma{} @samp{--progress}@comma{}
+@samp{--verbose}@comma{} @samp{--no-warn}@comma{} @samp{--warning-exit-0}@comma{} @samp{--replace-input}@comma{}
+@samp{--report-memory-usage}@comma{} @samp{--show-crypto}@comma{} @samp{--zopfli} (it reports whether
+Zopfli is in use)@comma{} and what its test suite needs (@samp{--static-aes-iv}@comma{}
+@samp{--test-json-schema}@comma{} @samp{--linearize-pass1}@comma{} @samp{--no-original-object-ids}).
+@end table
 
 @node Undo and redo
 @section Undo and redo
