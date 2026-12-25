@@ -131,7 +131,10 @@ to the preview, the mouse crosses the page between them."
   (setq vellumory--link-preview nil)
   (remove-hook 'pre-command-hook #'vellumory--link-preview-command)
   (when (and (frame-live-p vellumory--link-preview-frame) (frame-visible-p vellumory--link-preview-frame))
-    (make-frame-invisible vellumory--link-preview-frame)))
+    (make-frame-invisible vellumory--link-preview-frame)
+    ;; Its picture is made anew each time, and its file does not stay for ever.
+    (with-current-buffer (vellumory--link-preview-buffer)
+      (let ((inhibit-read-only t)) (erase-buffer)))))
 
 (defun vellumory--link-preview-show (window link)
   "Ask for LINK's target, as WINDOW shows its page, to preview it."

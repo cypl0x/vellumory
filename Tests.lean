@@ -1825,6 +1825,10 @@ def testNative : IO Unit := do
   let (store, _) := store.touch "a" 4
   let (store, gone) := store.touch "c" 4
   ensure (gone == ["b"] && store.order.map (·.1) == ["a", "c"] && store.total == 8) "LRU eviction"
+  -- What is on the screen goes last; names the store does not hold are ignored.
+  let shown := store.keep ["a", "elsewhere"]
+  ensure (shown.order == [("c", 4), ("a", 4)] && shown.total == 8 && (shown.touch "d" 4).2 == ["c"])
+    "a strip on the screen was evicted before an older one off it"
   let (store, gone) := store.touch "huge" 50
   ensure (store.order.map (·.1) == ["huge"] && gone.length == 2) "oversized entry retained alone"
   withScratchDir fun dir => do
@@ -1905,7 +1909,6 @@ def testWorkerProtocol : IO Unit := do
     for _ in [0:(ids.length + 5)] do
       let line ← child.stdout.getLine
       replies := replies.push (← IO.ofExcept (Json.parse line))
-    stdin.flush
     let idsSeen := replies.filterMap fun r => (r.getObjValAs? Nat "id").toOption
     for id in ([1, 2, 3, 4, 5] ++ ids : List Nat) do
       ensure ((idsSeen.filter (· == id)).size == 1) s!"request {id} answered {(idsSeen.filter (· == id)).size} times"
@@ -1925,6 +1928,9 @@ def testWorkerProtocol : IO Unit := do
         | .error _ =>
           ensure (30 ≤ id && id % 2 == 0 && (r.getObjValAs? Bool "cancelled").toOption == some true)
             s!"unexpected render failure {id}: {r.compress}"
+    -- The last use of its input closes it: then the worker ends and deletes
+    -- the files looked at above.
+    stdin.flush
     let bogus := replies.find? fun r => (r.getObjValAs? Nat "id").toOption == some 5
     ensure ((bogus.bind fun r => (r.getObjValAs? String "error").toOption).isSome) "unknown method error"
     let code ← child.wait

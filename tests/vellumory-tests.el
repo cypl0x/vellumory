@@ -614,7 +614,7 @@ at once in batch; it is asked for once only."
         (should (gethash 3 vellumory--listed-pages))
         (should (< (abs (- vellumory--list-cost 16.7)) 0.01))
         (should (= (vellumory--tile-quality (nth 3 tiles)) 2))
-        (should (eq 'pbm (nth 2 (vellumory--tile-image (nth 3 tiles)))))
+        (should (eq 'pbm (plist-get (cdr (vellumory--tile-image (nth 3 tiles))) :type)))
         (should (< vellumory--cost 4.0))
         ;; Replies from an older layout generation never display.
         (cl-incf vellumory--generation)
@@ -1823,21 +1823,23 @@ without veraPDF the list says what is missing."
 
 (ert-deftest vellumory-links-arriving-after-sharp-tiles-gain-maps ()
   (with-temp-buffer
-    (let ((tiles (vellumory-test--tiles 1)) sent cancelled)
+    (let ((tiles (vellumory-test--tiles 1)) display sent cancelled)
       (vellumory-test--with-worker sent cancelled
         (setq vellumory--visible tiles vellumory--visible-and-near tiles vellumory--last-motion 0.0)
         (vellumory--pump)
         (vellumory-test--reply 1 '((result (path . "/run/a.ppm") (pixels . 1) (raster_ms . 1.0))))
-        (let ((display (get-text-property (vellumory--tile-position (car tiles)) 'display)))
-          (should (eq (car display) 'image))
-          (should-not (plist-get (cdr display) :map)))
+        (setq display (get-text-property (vellumory--tile-position (car tiles)) 'display))
+        (should (eq (car display) 'image))
+        (should (equal (plist-get (cdr display) :map) (list vellumory--no-area)))
         ;; The page's links arrive later: the existing raster gains its map.
         (should-not (vellumory--ensure-links 0))
         (let ((request (cl-find "links" sent :key #'cadr :test #'equal)))
           (vellumory-test--reply (car request)
                                  '((result (links . [((x0 . 10) (y0 . 10) (x1 . 100) (y1 . 30) (uri . "https://e.org")
                                                       (external . t) (page) (x . 0) (y . 0))])))))
-        (should (plist-get (cdr (get-text-property (vellumory--tile-position (car tiles)) 'display)) :map))
+        (should (eq (nth 1 (car (plist-get (cdr display) :map))) 'vellumory-link))
+        ;; In the very image shown: another would be decoded again.
+        (should (eq display (get-text-property (vellumory--tile-position (car tiles)) 'display)))
         ;; Without any new raster request.
         (should (= 1 (cl-count "render" sent :key #'cadr :test #'equal)))))))
 

@@ -183,6 +183,73 @@ nothing to show more readily, the review frame itself."
     (vellumory-fit-width)
     (vellumory-first-page)))
 
+(ert-deftest vellumory-gui-strips-are-decoded-once ()
+  "A strip is decoded once: not again for its links, nor when it was decoded ahead.
+Emacs keeps an image by its specification and the colours of the text it
+stands in; under a dark theme those are not the default face's."
+  (skip-unless (display-graphic-p))
+  (let ((background (face-background 'default)))
+    (unwind-protect
+        (with-selected-window (get-buffer-window "reader.pdf" t)
+          (set-face-background 'default "#282c34")
+          (vellumory-first-page)
+          (vellumory-gui--settle)
+          (let ((deadline (+ (float-time) 5)))
+            (while (and (not (vectorp (gethash 0 vellumory--links))) (< (float-time) deadline))
+              (accept-process-output vellumory--process .05)))
+          (let* ((tile (car vellumory--visible)) (position (vellumory--tile-position tile))
+                 (path (plist-get (cdr (vellumory--tile-image tile)) :file))
+                 (signature (vellumory--tile-signature tile))
+                 (draw (lambda () (window-text-pixel-size nil position (1+ position)) (image-cache-size)))
+                 (areas (lambda () (length (plist-get (cdr (get-text-property position 'display)) :map))))
+                 ahead without)
+            ;; It arrives while it is outside the window and its links are not known.
+            (clear-image-cache t)
+            (let ((vellumory--visible nil) (vellumory--links nil))
+              (vellumory--show-sharp tile path signature))
+            (setq ahead (image-cache-size) without (funcall areas))
+            (should (> ahead 0))
+            (should (= ahead (funcall draw)))
+            ;; Now its links do.
+            (vellumory--redecorate-page 0)
+            (should (> (funcall areas) without))
+            (should (= ahead (funcall draw)))))
+      (set-face-background 'default background))))
+
+(ert-deftest vellumory-gui-lost-strips-come-back ()
+  "Strips whose files the worker has deleted are asked for again.
+In a document shown again, and in one that stayed on the screen."
+  (skip-unless (display-graphic-p))
+  (let* ((window (get-buffer-window "reader.pdf" t)) (document (window-buffer window)))
+    (with-selected-window window
+      (vellumory-first-page)
+      (vellumory-gui--settle)
+      (cl-flet ((lose () (dolist (tile vellumory--visible) (delete-file (vellumory--strip-file tile))))
+                (whole-p () (and vellumory--visible
+                                 (cl-every (lambda (tile) (and (= (vellumory--tile-quality tile) 2)
+                                                               (file-exists-p (vellumory--strip-file tile))))
+                                           vellumory--visible))))
+        (should (whole-p))
+        ;; On the screen while the files go: noticed when reading rests.
+        (lose)
+        (should-not (whole-p))
+        (vellumory--shown-strips)
+        (vellumory-gui--settle)
+        (should (whole-p))
+        (should (= (length (vellumory--shown-strips)) (length vellumory--visible)))
+        ;; Away meanwhile, and Emacs has forgotten the pixels too.
+        (set-window-buffer window (get-scratch-buffer-create))
+        (redisplay t)
+        (with-current-buffer document (lose))
+        (clear-image-cache t)
+        (set-window-buffer window document)
+        (redisplay t)
+        (with-current-buffer document
+          (let ((deadline (+ (float-time) 5)))
+            (while (and (not (whole-p)) (< (float-time) deadline))
+              (accept-process-output vellumory--process .05) (redisplay t)))
+          (should (whole-p)))))))
+
 (ert-deftest vellumory-gui-links-history-and-selection ()
   (skip-unless (display-graphic-p))
   (with-selected-window (get-buffer-window "reader.pdf" t)
@@ -195,8 +262,9 @@ nothing to show more readily, the review frame itself."
       (should internal)
       (vellumory-gui--settle)
       ;; Sharp tiles over links carry a hand-pointer image map.
-      (should (cl-some (lambda (tile) (plist-get (cdr (get-text-property (vellumory--tile-position tile) 'display))
-                                                 :map))
+      (should (cl-some (lambda (tile) (assq 'vellumory-link
+                                            (mapcar #'cdr (plist-get (cdr (get-text-property (vellumory--tile-position tile) 'display))
+                                                                     :map))))
                        vellumory--visible))
       (vellumory--visit-link internal)
       (redisplay t)

@@ -516,6 +516,31 @@ raster arrives (=image-size=), between input events, instead of in the scroll
 step that shows it; ISO 32000 reading-scroll worst steps stayed at 11 ms while
 opening measured 90–96 ms.
 
+** Each strip is decoded once (fixed, 2026-12-25)
+Emacs keeps a decoded image by its whole specification and by the colours of
+the text it stands in (=lookup_image=, =search_image_cache= in image.c, the same
+in 29.4, 30.2, 31 and master).  Strips were decoded twice for two reasons:
+- The clickable areas of links arrive after the strip, and an image with a
+  =:map= added is another image: 7 ms and 3 MB more for one of 940×768 pixels.
+  The areas are now put into the specification that is shown.  Emacs reads them
+  from there, and its hash does not reach into a =:map= that stands first.
+- =image-size=, which decoded strips ahead, takes the colours of the default
+  face; the strips stand in white paper.  Under a dark theme each was decoded
+  again when it came into view.  =window-text-pixel-size= takes the right ones.
+
+120 steps of 96 pixels through ISO 32000 from page 5, old and new in turn, five
+runs each with a white and with a dark default face (Emacs 31.1 on X, timed in
+Emacs until the redisplay ends):
+
+| Version | Median step | Worst step  | Image cache | Emacs' RSS |
+|---------+-------------+-------------+-------------+------------|
+| before  | 1.3–1.4 ms  | 6.7–11.0 ms | 53–58 MB    | 154–159 MB |
+| after   | 1.3–1.4 ms  | 2.6–5.0 ms  | 51 MB       | 151–153 MB |
+
+CPU time did not change (380–450 and 390–440 ms).  Tried and not kept: decoding
+strips ahead from a timer, only once the visible ones had come; page jumps did
+not get faster (eight sessions each).
+
 ** One worker for every document (measured, 2026-10-28)
 The worker used to be one process per document: a worker with one small
 document has 40.5 MB resident and 10 threads (6 render, 1 document, runtime),

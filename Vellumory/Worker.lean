@@ -171,6 +171,12 @@ def Store.touch (s : Store) (key : String) (size : Nat) : Store × List String :
   let (kept, total, gone) := evict rest total []
   ({ s with order := kept ++ [(key, size)], total }, gone)
 
+/-- Count `keys` as just used, those the store holds: what is on the screen is
+    the last to go, however long ago it was rendered. -/
+def Store.keep (s : Store) (keys : List String) : Store :=
+  let (kept, rest) := s.order.partition fun entry => keys.contains entry.1
+  { s with order := rest ++ kept }
+
 /-! ## Lanes: priority queues served by dedicated threads -/
 
 structure Work where
@@ -758,6 +764,8 @@ def serve : IO UInt32 := do
       | "rest" =>
         -- Reading rests: what the C library kept of freed memory goes back.
         -- Deeply, after a longer pause, the documents' caches go first.
+        let keep := (params.getObjValAs? (List String) "keep").toOption.getD []
+        unless keep.isEmpty do shared.store.atomically <| modify (·.keep keep)
         if (params.getObjValAs? Bool "deep").toOption.getD false then
           for (_, slot) in ← shared.documents.atomically get do
             if let some document := slot.document then Native.forgetCaches document.doc

@@ -34,6 +34,11 @@ where the prebuilt archives are.
 - Selecting with the mouse is quicker: only the parts of a page whose
   highlight changes are drawn again, and the highlight no longer stays behind
   a mouse that has come to rest.  A selection cleared at once stays cleared.
+- Corrected: a document left alone for more than five minutes while others
+  were read could come back as an empty page.
+- Scrolling is smoother: Emacs decoded each part of a page twice, once more
+  when its links had arrived, and under a dark theme again when it came into
+  view.  The slowest scroll step in Emacs went from 7–11 to 3–5 ms.
 - New: ~C-c C-o~ (~gI~ with evil) lists what a document is made of: every
   font, image, colour space, ICC profile, annotation and more that veraPDF
   extracts, with its properties and the pages that use it.  On the command

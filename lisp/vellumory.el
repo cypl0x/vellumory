@@ -848,9 +848,46 @@ Emacs and the worker give it back here, as reading rests."
   (dolist (file (delete-dups vellumory--released-files)) (clear-image-cache file))
   (setq vellumory--released-files nil)
   (when (fboundp 'malloc-trim) (malloc-trim))
-  (vellumory--tell-worker "rest")
+  (let ((shown (vellumory--shown-strips)))
+    (vellumory--tell-worker "rest" (and shown `((keep . ,(vconcat shown))))))
   (when (and vellumory-deep-rest-delay (not (timerp vellumory--deep-rest-timer)))
     (setq vellumory--deep-rest-timer (run-with-timer vellumory-deep-rest-delay nil #'vellumory--deep-rest))))
+
+;; The worker deletes the strips used longest ago when they take more than its
+;; budget (128 MiB), and Emacs forgets decoded images it has not drawn for
+;; `image-cache-eviction-delay' (300 seconds).  After both, a page would come
+;; back blank.  So the worker is told what is on the screen, and a strip whose
+;; file is gone is asked for again.
+(defun vellumory--strip-file (tile)
+  "The file of the image TILE shows, or nil."
+  (plist-get (cdr (vellumory--tile-image tile)) :file))
+
+(defun vellumory--strip-lost-p (tile)
+  "Non-nil if TILE shows an image whose file the worker has deleted."
+  (when-let* ((file (vellumory--strip-file tile))) (not (file-exists-p file))))
+
+(defun vellumory--shown-strips ()
+  "The worker's names of all strips on the screen, in every document.
+One that is lost is asked for again; Emacs still has its pixels, most likely,
+so it stays until the new one comes."
+  (let (names)
+    (dolist (buffer (buffer-list) names)
+      (with-current-buffer buffer
+        (when (and (derived-mode-p 'vellumory-mode) (vellumory--windows))
+          (let (lost)
+            (dolist (tile vellumory--visible)
+              (cond ((vellumory--strip-lost-p tile) (setf (vellumory--tile-quality tile) 1) (setq lost t))
+                    ((vellumory--tile-image tile) (push (file-name-base (vellumory--strip-file tile)) names))))
+            (when lost (vellumory--pump))))))))
+
+(defun vellumory--replace-lost ()
+  "Show previews instead of this document's lost strips, and ask for them again.
+For a document shown again after others were read."
+  (dolist (tile vellumory--visible-and-near)
+    (when (vellumory--strip-lost-p tile)
+      (vellumory--release-tile tile)
+      ;; Have the refresh look again, though the windows show the same rows.
+      (setq vellumory--geometry nil))))
 
 (defun vellumory--tell-worker (method &optional params)
   "Send METHOD with PARAMS, an alist, to the shared worker, if it runs.
@@ -933,29 +970,44 @@ Do nothing until the preview has arrived."
                   image))
       (setf (vellumory--tile-quality tile) 1))))
 
+;; Emacs caches an image under its whole specification, the clickable areas of
+;; `:map' included: an image with areas added is another one, decoded and kept
+;; a second time (7 ms and 3 MB a strip).  But it looks the areas up in the
+;; specification itself, and hashes that only so deep that the areas of a
+;; `:map' standing first do not count.  So every strip has a `:map' from the
+;; start, and areas that arrive later are put into it.
+(defvar vellumory--no-area '((rect . ((0 . 0) . (0 . 0))) vellumory-nothing nil)
+  "An empty clickable area: the `:map' of an image must not be nil.")
+
 (defun vellumory--show-sharp (tile path signature)
   "Show the sharp raster at PATH, rendered for SIGNATURE, in TILE."
-  (let ((image (create-image path 'pbm nil :scale 1.0
-                             :width (vellumory--tile-width tile) :height (vellumory--tile-height tile)
-                             :ascent 100 :transform-smoothing (/= vellumory--scale 1.0))))
+  (let ((image `(image :map (,vellumory--no-area)
+                       ,@(cdr (create-image path 'pbm nil :scale 1.0
+                                            :width (vellumory--tile-width tile) :height (vellumory--tile-height tile)
+                                            :ascent 100 :transform-smoothing (/= vellumory--scale 1.0))))))
     (unless (vellumory--tile-image tile) (cl-incf vellumory--live-images))
     (setf (vellumory--tile-image tile) image (vellumory--tile-quality tile) 2
           (vellumory--tile-signature tile) signature)
-    (let ((shown (vellumory--decorate-tile tile image)))
-      (vellumory--put-display tile shown)
-      ;; Emacs decodes an image when it is first drawn: about 5 ms for a
-      ;; strip.  A tile rendered ahead is decoded now, between input events,
-      ;; not in the scroll step that brings it into view.
-      (unless (memq tile vellumory--visible)
-        (when-let* ((window (vellumory--window)))
-          (ignore-errors (image-size shown t (window-frame window))))))))
+    (vellumory--put-display tile (vellumory--decorate-tile tile image))
+    ;; Emacs decodes an image when it is first drawn: about 5 ms for a
+    ;; strip.  A tile rendered ahead is decoded now, between input events,
+    ;; not in the scroll step that brings it into view.  Emacs keeps an image
+    ;; for the colours of the text it stands in; `image-size' takes those of
+    ;; the default face, and under a dark theme the strip would be decoded
+    ;; again when it is shown.  Measuring the text in the window takes its own.
+    (unless (memq tile vellumory--visible)
+      (when-let* ((window (vellumory--window)) (position (vellumory--tile-position tile)))
+        (ignore-errors (window-text-pixel-size window position (1+ position)))))))
 
 (defun vellumory--decorate-tile (tile image)
-  "Attach clickable link areas, and annotations' hover text, to IMAGE for TILE.
-Links come first: where both overlap, the link is what a click follows."
-  (if-let* ((map (append (vellumory--link-map tile) (vellumory--form-areas tile) (vellumory--annotation-areas tile))))
-      (append image (list :map map))
-    image))
+  "Put TILE's clickable areas, and annotations' hover text, into IMAGE.
+Return IMAGE itself, changed in place, so that Emacs knows it as the one
+it has decoded.  Links come first: where both overlap, the link is what a
+click follows."
+  (plist-put (cdr image) :map
+             (append (vellumory--link-map tile) (vellumory--form-areas tile) (vellumory--annotation-areas tile)
+                     (list vellumory--no-area)))
+  image)
 
 ;;;; Visibility and scheduling
 
@@ -1440,6 +1492,7 @@ Run by the refresh, before anything reads where windows are (a refresh after
         (let ((record (alist-get window vellumory--window-positions)))
           (cond ((vellumory--newly-shown-p window)
                  (vellumory--window-shown window)
+                 (vellumory--replace-lost)
                  (push window vellumory--placed)
                  ;; Back in a frame: with the sidebar it left with.
                  (with-selected-window window (vellumory--sidebar-return)))

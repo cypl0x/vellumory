@@ -113,8 +113,9 @@ def lintAll : IO Bool := do
   -- Each check runs once and reports; all run, whatever fails before.
   let mut ok ← lintVersions
   -- Warnings are errors; the compiled files go to target/elc.
+  -- The benchmark leaves compiled files in lisp/: never check against older ones.
   ok := (← emacs "byte-compile (warnings are errors)" (#["--eval",
-    "(setq byte-compile-error-on-warn t byte-compile-dest-file-function (lambda (f) (expand-file-name (concat (file-name-base f) \".elc\") \"target/elc/\")))",
+    "(setq load-prefer-newer t byte-compile-error-on-warn t byte-compile-dest-file-function (lambda (f) (expand-file-name (concat (file-name-base f) \".elc\") \"target/elc/\")))",
     "-f", "batch-byte-compile"] ++ lisp)) && ok
   ok := (← emacs "checkdoc" #["--eval",
     s!"(progn (require 'checkdoc) (dolist (file (list {quoted lisp})) (checkdoc-file file)))"]) && ok
