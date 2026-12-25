@@ -1475,9 +1475,10 @@ can fix it, offers a button.
 - *Why Lean for the worker, and not C?*  The work on pixels is C already:
   MuPDF draws the pages.  The worker around it decides what is drawn when,
   records edits and runs qpdf and veraPDF.  A mistake there loses a request
-  or an edit, and Lean 4, a compiled language with garbage collection that
-  is also a proof assistant, can rule some of these out in the code that
-  runs, not in a model of it:
+  or an edit.  Lean 4 is a compiled language with automatic memory
+  management (reference counting, so no collector pauses) and also a proof
+  assistant: it can rule some of these mistakes out in the code that runs,
+  not in a model of it:
   - the render queue never loses or repeats a request, always gives out the
     most urgent, and cancelling removes only the ones named;
   - undoing an edit leads back to the version before it, and a new edit
