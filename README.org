@@ -1472,10 +1472,22 @@ can fix it, offers a button.
 - *Can I print or sign?*  Print, yes: =M-x vellumory-print= (or the File
   menu's Print Buffer) sends the pages you choose to a CUPS printer.
   Signing, not yet: Vellumory verifies signatures but does not create them.
-- *Why Lean for the worker?*  Lean 4 compiles to native code and is also
-  a proof assistant: the render queue, the edit history, pixel
-  clipping, argument passing and the comparison's alignment come with
-  proofs.  The project's build, test and benchmark tooling is Lean too.
+- *Why Lean for the worker, and not C?*  The work on pixels is C already:
+  MuPDF draws the pages.  The worker around it decides what is drawn when,
+  records edits and runs qpdf and veraPDF.  A mistake there loses a request
+  or an edit, and Lean 4, a compiled language with garbage collection that
+  is also a proof assistant, can rule some of these out in the code that
+  runs, not in a model of it:
+  - the render queue never loses or repeats a request, always gives out the
+    most urgent, and cancelling removes only the ones named;
+  - undoing an edit leads back to the version before it, and a new edit
+    never drops an older version from the history;
+  - the alignment behind a comparison of two documents neither drops nor
+    invents anything on either side.
+  The proofs do not cover MuPDF, the C that connects it, the Emacs Lisp, or
+  whether a page looks right; tests do that.  Speed is not the reason, and
+  C would be more familiar to contributors.  The project's build, test and
+  benchmark tooling is Lean too.
 - *Why a separate worker process?*  It renders on threads of its own,
   while the main thread of Emacs stays free for input; one worker serves
   every open document with one shared render pool (five documents measured
