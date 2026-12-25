@@ -57,17 +57,25 @@
   "Pixels all followers show together."
   (apply #'+ (mapcar (lambda (window) (window-body-height window t)) (vellumory-follow--windows))))
 
+(defvar vellumory-follow--anchor nil
+  "The window the others are to follow, while a command moved that one.
+A command that moves a window other than the selected one binds it: laying
+the pages out anew can move every window by a pixel or two, and the selected
+one would then pass for the one that moved.")
+
 (defun vellumory-follow--align ()
   "Chain the followers from the one that moved.
-That is the selected window if it moved, else any other that did, or
-the first window when none did."
+That is `vellumory-follow--anchor' if a command names it, else the
+selected window if it moved, else any other that did, or the first
+window when none did."
   (let ((windows (vellumory-follow--windows)))
     (if (not (cdr windows))
         (setq vellumory-follow--positions nil)
       (let* ((moved (lambda (window)
                       (not (eql (vellumory--absolute-position window)
                                 (alist-get window vellumory-follow--positions)))))
-             (anchor (or (and (memq (selected-window) windows) (funcall moved (selected-window))
+             (anchor (or (car (memq vellumory-follow--anchor windows))
+                         (and (memq (selected-window) windows) (funcall moved (selected-window))
                               (selected-window))
                          (seq-find moved windows)
                          (car windows)))

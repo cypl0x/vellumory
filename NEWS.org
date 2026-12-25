@@ -29,6 +29,11 @@ where the prebuilt archives are.
   1.30.3 cannot read some documents encrypted with AES-256 that qpdf and
   MuPDF read (about one in forty).  A copy without the encryption
   is checked then, and the report says so.
+- Among windows that follow each other, going back or forward to a place
+  in another window than the selected one arrives there also where the
+  windows differ in width by a pixel, as columns in Doom do: the others
+  were chained from the selected window instead, and nothing seemed to
+  happen.
 - In a validation report ~a~ validates again and lists the rules the
   document keeps too, after those it fails (veraPDF's =--passed=); ~a~
   again leaves them out.

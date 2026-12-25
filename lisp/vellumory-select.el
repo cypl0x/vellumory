@@ -254,6 +254,7 @@ opened with `browse-url', after asking when
 (declare-function vellumory--reading-position "vellumory" (&optional window))
 
 (defvar vellumory-follow-mode)
+(defvar vellumory-follow--anchor)
 (defconst vellumory--places-kept 100 "Positions kept to return to, the newest.")
 
 (defun vellumory--place ()
@@ -293,8 +294,11 @@ The positions `vellumory-history-forward' would return to are forgotten."
 Return the symbol `none' if there is none."
   (while (and places (vellumory--at-place-p (car places))) (setq places (cdr places)))
   (if (null places) 'none
-    (vellumory--restore-position (car places) (vellumory--place-window (car places)))
-    (vellumory--refresh t)
+    ;; The others follow the window the place is of, whichever is selected.
+    (let* ((window (vellumory--place-window (car places)))
+           (vellumory-follow--anchor window))
+      (vellumory--restore-position (car places) window)
+      (vellumory--refresh t))
     (cdr places)))
 
 (defun vellumory-history-back ()
