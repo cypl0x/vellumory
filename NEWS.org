@@ -42,6 +42,8 @@ where the prebuilt archives are.
   set it in bold, without paragraphs (needs the new worker).
 - Corrected: changing the text size of an EPUB quickly, several steps at a
   time, went to another place in the book.
+- After ~C-x C-+~, ~+~, ~-~ and ~0~ go on changing the text size of an EPUB, as
+  Emacs' own command does; they zoomed the page.
 - Going to another page is quicker and more even: the page no longer waits
   while parts of its neighbours are prepared.
 - Scrolling is smoother: Emacs decoded each part of a page twice, once more

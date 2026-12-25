@@ -233,6 +233,12 @@ stands in; under a dark theme those are not the default face's."
                       (should-not vellumory--reflow-fraction)
                       (vellumory-gui--settle)))
             (laid-out)
+            ;; By keys, which go on after the first.
+            (execute-kbd-macro (kbd "C-x C-+ + + -"))
+            (should (= vellumory--reflow-size 13))
+            (should (= vellumory--zoom 1.0))
+            (execute-kbd-macro (kbd "C-x C-0"))
+            (laid-out)
             (vellumory-goto-page 2) (vellumory-scroll 90) (vellumory-gui--settle)
             (let ((place (vellumory--book-place)) (pages (length vellumory--pages)))
               (dotimes (_ 6) (vellumory-text-larger))

@@ -1068,7 +1068,8 @@ continuous.
 - Key: C-x C-- ::
 - Key: C-x C-0 :: In e-books and office documents read by MuPDF, make the text larger, smaller or
   back to ~vellumory-reflow-text-size~; the book is laid out again and you
-  stay at about the same point in it.  In other documents these keys zoom in,
+  stay at about the same point in it.  ~+~, ~-~ and ~0~ pressed right after
+  go on with it.  In other documents these keys zoom in,
   zoom out or fit the width.  Keys of yours for ~text-scale-increase~ and
   ~text-scale-decrease~ do the same (~vellumory-text-larger~,
   ~vellumory-text-smaller~).  The pages themselves keep their size:

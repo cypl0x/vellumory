@@ -2247,8 +2247,14 @@ odd pages on the left of two columns are pairs, on the right a book's spreads."
 An INCREMENT of 0 returns to `vellumory-reflow-text-size'.  Other documents
 zoom in, zoom out or fit the width instead.  This command remaps
 `text-scale-adjust' (\\[text-scale-adjust] and the like); interactively,
-the last key chooses INCREMENT: + or = is 1, - is -1, anything else 0."
+the last key chooses INCREMENT: + or = is 1, - is -1, anything else 0, and
+these keys go on alone, as after `text-scale-adjust'."
   (interactive (list (pcase (event-basic-type last-command-event) ((or ?+ ?=) 1) (?- -1) (_ 0))))
+  (when (called-interactively-p 'any)
+    (set-transient-map
+     (let ((map (make-sparse-keymap)))
+       (dolist (key '("+" "=" "-" "0" "C-+" "C-=" "C--" "C-0") map)
+         (keymap-set map key #'vellumory-text-scale-adjust)))))
   (if (not vellumory--reflowable)
       (pcase increment (1 (vellumory-zoom-in)) (-1 (vellumory-zoom-out)) (_ (vellumory-fit-width)))
     (let ((size (if (eq increment 0) vellumory-reflow-text-size
