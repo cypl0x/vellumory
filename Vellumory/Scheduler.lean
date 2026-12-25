@@ -24,6 +24,10 @@ def pop : List (Job α) → Option (Job α × List (Job α))
     | none => some (j, [])
     | some (best, others) => if best.before j then some (best, j :: others) else some (j, rest)
 
+/-- Remove the earliest job that is READY; the others stay queued. -/
+def popReady (ready : Job α → Bool) (queue : List (Job α)) : Option (Job α × List (Job α)) :=
+  (pop (queue.filter ready)).map fun (j, rest) => (j, rest ++ queue.filter (!ready ·))
+
 /-- Split into (cancelled, kept). -/
 def cancel (ids : List Nat) (queue : List (Job α)) : List (Job α) × List (Job α) :=
   queue.partition fun j => ids.contains j.id
@@ -102,6 +106,37 @@ theorem pop_minimal (q : List (Job α)) (j : Job α) (r : List (Job α))
 theorem pop_length (q : List (Job α)) (j : Job α) (r : List (Job α))
     (h : pop q = some (j, r)) : r.length + 1 = q.length := by
   simpa using (pop_perm q j r h).length_eq
+
+/-- Nothing is taken exactly when no job is ready. -/
+theorem popReady_none_iff (ready : Job α → Bool) (q : List (Job α)) :
+    popReady ready q = none ↔ ∀ j ∈ q, ready j = false := by
+  simp [popReady, pop_none_iff, List.filter_eq_nil_iff]
+
+/-- Taking a ready job loses no job and invents none. -/
+theorem popReady_perm (ready : Job α → Bool) (q : List (Job α)) (j : Job α) (r : List (Job α))
+    (h : popReady ready q = some (j, r)) : (j :: r).Perm q := by
+  simp only [popReady, Option.map_eq_some_iff] at h
+  obtain ⟨⟨k, rest⟩, hpop, heq⟩ := h
+  simp only [Prod.mk.injEq] at heq
+  obtain ⟨rfl, rfl⟩ := heq
+  exact ((pop_perm _ _ _ hpop).append_right _).trans (List.filter_append_perm ready q)
+
+/-- The job taken is ready, and no other ready job precedes it. -/
+theorem popReady_minimal (ready : Job α → Bool) (q : List (Job α)) (j : Job α) (r : List (Job α))
+    (h : popReady ready q = some (j, r)) :
+    ready j = true ∧ ∀ x ∈ r, ready x = true → (x.before j) = false := by
+  simp only [popReady, Option.map_eq_some_iff] at h
+  obtain ⟨⟨k, rest⟩, hpop, heq⟩ := h
+  simp only [Prod.mk.injEq] at heq
+  obtain ⟨rfl, rfl⟩ := heq
+  constructor
+  · have : k ∈ q.filter ready := (pop_perm _ _ _ hpop).mem_iff.mp (by simp)
+    exact (List.mem_filter.mp this).2
+  · intro x hx hready
+    simp only [List.mem_append, List.mem_filter] at hx
+    rcases hx with hx | ⟨_, hx⟩
+    · exact pop_minimal _ _ _ hpop x hx
+    · simp [hready] at hx
 
 /-- Cancellation keeps no job with a cancelled id. -/
 theorem cancel_kept (ids : List Nat) (q : List (Job α)) :

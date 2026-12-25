@@ -177,15 +177,30 @@ structure Work where
   idJson : Json
   cookie : Native.Cookie
   action : IO Json
+  /-- The document it works on, for a lane that serves one job per document at
+      a time: MuPDF would let a second one of the same document only wait. -/
+  document : Option Nat := none
+  /-- Run once the reply is sent, whether the action failed or not. -/
+  after : IO Unit := pure ()
 
 structure LaneState where
   queue : List (Scheduler.Job Work) := []
-  running : List (Nat × Native.Cookie) := []
+  running : List (Scheduler.Job Work) := []
   seq : Nat := 0
   stopping : Bool := false
+  /-- Stopping, but only when the queue is empty. -/
+  draining : Bool := false
   /-- Rests of reading so far: after one, each thread gives back its freed
       memory once its lane has no job left. -/
   rests : Nat := 0
+
+/-- Whether JOB may run now: no other job works on its document. -/
+def LaneState.ready (s : LaneState) (job : Scheduler.Job Work) : Bool :=
+  match job.payload.document with
+  | none => true
+  | some document => s.running.all (·.payload.document != some document)
+
+def LaneState.stops (s : LaneState) : Bool := s.stopping && (!s.draining || s.queue.isEmpty)
 
 structure Lane where
   state : Std.Mutex LaneState
@@ -193,10 +208,30 @@ structure Lane where
 
 def Lane.new : IO Lane := return { state := ← Std.Mutex.new {}, wake := ← Std.Condvar.new }
 
+/-- A request for one document. -/
+structure Request where
+  id : Json
+  method : String
+  params : Json
+  document : Nat
+
+def Request.number (r : Request) : Nat := (fromJson? r.id : Except String Nat).toOption.getD 0
+
+/-- What the worker holds under a client's document id. -/
+structure Slot where
+  document : Option Opened := none
+  /-- It is being opened: requests for it wait in `held`, in their order. -/
+  opening : Bool := false
+  held : List Request := []
+
 structure Shared where
   output : Std.Mutex IO.FS.Stream
   render : Lane
   document : Lane
+  opening : Lane
+  /-- Documents by the client's id: one worker, one render pool and one raster
+      budget serve every document of an Emacs session. -/
+  documents : Std.Mutex (Std.HashMap Nat Slot)
   store : Std.Mutex Store
   runtime : FilePath
   /-- Small rasters (previews, page thumbnails) kept across sessions. -/
@@ -231,8 +266,8 @@ def Lane.cancel (lane : Lane) (ids : List Nat) : IO (List (Scheduler.Job Work)) 
     let (removed, kept) := Scheduler.cancel ids s.queue
     set { s with queue := kept }
     return (removed, s.running)
-  for (id, cookie) in running do
-    if ids.contains id then cookie.abort
+  for job in running do
+    if ids.contains job.id then job.payload.cookie.abort
   return removed
 
 /-- What a lane's thread does next. -/
@@ -246,14 +281,14 @@ inductive Lane.Next where
     answered. -/
 partial def Lane.serve (lane : Lane) (shared : Shared) (rested : Nat := 0) : IO Unit := do
   let next : Lane.Next ← lane.state.atomicallyOnce lane.wake
-    (do let s ← get; return s.stopping || !s.queue.isEmpty || s.rests != rested)
+    (do let s ← get; return s.stops || s.queue.any s.ready || s.rests != rested)
     (do
       let s ← get
-      if s.stopping then return .stop
-      match Scheduler.pop s.queue with
+      if s.stops then return .stop
+      match Scheduler.popReady s.ready s.queue with
       | none => return .rest s.rests
       | some (job, rest) =>
-        set { s with queue := rest, running := (job.id, job.payload.cookie) :: s.running }
+        set { s with queue := rest, running := job :: s.running }
         return .job job)
   match next with
   | .stop => return ()
@@ -264,12 +299,16 @@ partial def Lane.serve (lane : Lane) (shared : Shared) (rested : Nat := 0) : IO 
     let reply ← try
         pure <| Json.mkObj [("id", job.payload.idJson), ("result", ← job.payload.action)]
       catch e => pure (errorReply job.payload.idJson e.toString)
-    lane.state.atomically (modify fun s => { s with running := s.running.filter (·.1 != job.id) })
+    -- The jobs that waited for this one's document are taken by this thread, if no
+    -- other is faster: nobody has to be woken.
+    lane.state.atomically (modify fun s => { s with running := s.running.filter (·.seq != job.seq) })
     shared.send reply
+    try job.payload.after catch _ => pure ()
     lane.serve shared rested
 
-def Lane.stop (lane : Lane) : IO Unit := do
-  lane.state.atomically (modify fun s => { s with stopping := true })
+/-- Have LANE's threads end; DRAIN, only after what is queued. -/
+def Lane.stop (lane : Lane) (drain : Bool := false) : IO Unit := do
+  lane.state.atomically (modify fun s => { s with stopping := true, draining := drain })
   lane.wake.notifyAll
 
 /-- Have each of LANE's threads give back its freed memory once idle. -/
@@ -566,17 +605,100 @@ def documentRequest (opened : Opened) (method : String) (params : Json) : IO Jso
 def documentMethods : List String := ["navigation", "select", "chars", "search", "text", "links", "info", "page-info", "page-reflow", "content-box", "annotations", "signatures", "form-fields",
   "attachment"]
 
-/-- Asynchronous RPC worker. Each line has an id, method and params; each
-    reply carries the same id and either result or error, possibly out of
-    order. Renders run on a pool of dedicated threads; other document work
-    runs on one document thread; `open`, `close`, `hello` and `cancel` are
-    handled immediately on the reading thread. Requests name their document
-    (`doc`, default 0): one worker serves every document of a session. -/
 def Shared.new (runtime persistent : FilePath) (threads budgetBytes : Nat) : IO Shared := return {
   output := ← Std.Mutex.new (← IO.getStdout), render := ← Lane.new, document := ← Lane.new,
+  opening := ← Lane.new, documents := ← Std.Mutex.new {},
   store := ← Std.Mutex.new { budget := budgetBytes }, runtime, persistent, engine := ← Native.version, threads,
   frames := ← Std.Mutex.new 0 }
 
+mutual
+
+/-- Do or queue REQUEST, whose document is not being opened by another. -/
+partial def Shared.dispatch (shared : Shared) (request : Request) : IO Unit := do
+  let { id, method, params, document } := request
+  try
+    match method with
+    | "open" =>
+      let action := do
+        let (next, info) ← openFile params (sizes := some (shared.persistent / "sizes")) (runtime := shared.runtime)
+        shared.documents.atomically (modify (·.alter document fun slot =>
+          some { slot.getD {} with document := some next }))
+        return info
+      shared.opening.push request.number 0 {
+        idJson := id, cookie := ← Native.Cookie.new, action, after := shared.opened document }
+    | "close" =>
+      -- Queued jobs hold the document they were queued for; it is freed after them.
+      let remaining ← shared.documents.atomically do
+        modify (·.alter document fun
+          -- Requests may still wait here behind this one.
+          | some slot => if slot.opening then some { slot with document := none } else none
+          | none => none)
+        return (← get).fold (fun n _ slot => if slot.document.isSome then n + 1 else n) 0
+      unless id.isNull do
+        shared.send <| Json.mkObj [("id", id), ("result", Json.mkObj [("documents", toJson remaining)])]
+    | _ =>
+      let some doc := (← shared.documents.atomically get).get? document >>= (·.document)
+        | throw <| IO.userError "The document is not open in the worker: reload it"
+      let cookie ← Native.Cookie.new
+      let priority ← optionalNat params "priority" 0
+      if method == "render" then
+        shared.render.push request.number priority { idJson := id, cookie, action := Worker.render shared doc cookie params }
+      else if documentMethods.contains method then
+        shared.document.push request.number priority {
+          idJson := id, cookie, action := documentRequest doc method params, document := some document }
+      else throw <| IO.userError s!"Unknown method: {method}"
+  catch e => shared.send (errorReply id e.toString)
+
+/-- DOCUMENT has been opened, or could not be: do what was asked of it
+    meanwhile, in the order it came, up to the next `open`. -/
+partial def Shared.opened (shared : Shared) (document : Nat) : IO Unit := do
+  let next ← shared.documents.atomically do
+    let slot := (← get).getD document {}
+    match slot.held with
+    | request :: held =>
+      modify (·.insert document { slot with held })
+      return some request
+    | [] =>
+      modify fun slots => if slot.document.isSome then slots.insert document { slot with opening := false }
+        else slots.erase document
+      return none
+  if let some request := next then
+    shared.dispatch request
+    unless request.method == "open" do shared.opened document
+
+end
+
+/-- Take a REQUEST for a document from the client: it waits while its document
+    is being opened. Other documents' requests go on. -/
+def Shared.accept (shared : Shared) (request : Request) : IO Unit := do
+  let waits ← shared.documents.atomically do
+    let slot := (← get).getD request.document {}
+    if slot.opening then
+      modify (·.insert request.document { slot with held := slot.held ++ [request] })
+      return true
+    if request.method == "open" then modify (·.insert request.document { slot with opening := true })
+    return false
+  unless waits do shared.dispatch request
+
+/-- Take the requests with these IDS from those waiting for their document. -/
+def Shared.cancelHeld (shared : Shared) (ids : List Nat) : IO (List Request) :=
+  shared.documents.atomically do
+    let mut removed := []
+    for (document, slot) in (← get).toList do
+      let (gone, held) := slot.held.partition fun r => ids.contains r.number && r.method != "open" && r.method != "close"
+      unless gone.isEmpty do
+        removed := removed ++ gone
+        modify (·.insert document { slot with held })
+    return removed
+
+/-- Asynchronous RPC worker. Each line has an id, method and params; each
+    reply carries the same id and either result or error, possibly out of
+    order. Renders run on a pool of dedicated threads; other document work on
+    a few more, for each document one after the other; documents are opened
+    on two threads of their own, so that a slow one keeps no other waiting.
+    `close`, `hello` and `cancel` are handled immediately on the reading
+    thread. Requests name their document (`doc`, default 0): one worker
+    serves every document of a session. -/
 def serve : IO UInt32 := do
   let cores ← Native.cores
   let threads := match (← IO.getEnv "VELLUMORY_RENDER_THREADS").bind String.toNat? with
@@ -600,11 +722,12 @@ def serve : IO UInt32 := do
   let mut tasks := #[]
   for _ in [0:threads] do
     tasks := tasks.push (← IO.asTask (shared.render.serve shared) .dedicated)
-  tasks := tasks.push (← IO.asTask (shared.document.serve shared) .dedicated)
+  for _ in [0:3] do
+    tasks := tasks.push (← IO.asTask (shared.document.serve shared) .dedicated)
+  let mut openers := #[]
+  for _ in [0:2] do
+    openers := openers.push (← IO.asTask (shared.opening.serve shared) .dedicated)
   let input ← IO.getStdin
-  -- Documents by the client's id: one worker, one render pool and one raster
-  -- budget serve every document of an Emacs session.
-  let mut opened : Std.HashMap Nat Opened := {}
   repeat
     let line ← input.getLine
     if line.isEmpty then break
@@ -628,15 +751,6 @@ def serve : IO UInt32 := do
           ("tools", Json.mkObj [("qpdf", toJson ((← Shell.locate? Tools.qpdf).getD "qpdf")),
             ("verapdf", toJson ((← Shell.locate? Tools.verapdf).getD "verapdf")),
             ("ocrmypdf", toJson ((← Shell.locate? Tools.ocrmypdf).getD "ocrmypdf"))])])]
-      | "open" =>
-        let (next, info) ← openFile params (sizes := some (shared.persistent / "sizes")) (runtime := shared.runtime)
-        opened := opened.insert (← optionalNat params "doc" 0) next
-        shared.send <| Json.mkObj [("id", id), ("result", info)]
-      | "close" =>
-        -- Queued jobs hold the document they were queued for; it is freed after them.
-        opened := opened.erase (← optionalNat params "doc" 0)
-        unless id.isNull do
-          shared.send <| Json.mkObj [("id", id), ("result", Json.mkObj [("documents", toJson opened.size)])]
       | "transition-frame" =>
         let priority ← optionalNat params "priority" 0
         let cookie ← Native.Cookie.new
@@ -645,28 +759,28 @@ def serve : IO UInt32 := do
         -- Reading rests: what the C library kept of freed memory goes back.
         -- Deeply, after a longer pause, the documents' caches go first.
         if (params.getObjValAs? Bool "deep").toOption.getD false then
-          for (_, document) in opened do Native.forgetCaches document.doc
+          for (_, slot) in ← shared.documents.atomically get do
+            if let some document := slot.document then Native.forgetCaches document.doc
         shared.render.rest
         shared.document.rest
+        shared.opening.rest
         let trimmed ← Native.trimMemory
         unless id.isNull do
           shared.send <| Json.mkObj [("id", id), ("result", Json.mkObj [("trimmed", toJson trimmed)])]
       | "cancel" =>
         let ids : List Nat ← IO.ofExcept (params.getObjValAs? (List Nat) "ids")
-        let removed := (← shared.render.cancel ids) ++ (← shared.document.cancel ids)
-        for job in removed do shared.send (errorReply job.payload.idJson "cancelled")
+        let held ← shared.cancelHeld ids
+        let queued := (← shared.render.cancel ids) ++ (← shared.document.cancel ids)
+        let removed := held.map (·.id) ++ queued.map (·.payload.idJson)
+        for id in removed do shared.send (errorReply id "cancelled")
         unless id.isNull do
           shared.send <| Json.mkObj [("id", id), ("result", Json.mkObj [("dequeued", toJson removed.length)])]
-      | _ =>
-        let some doc := opened.get? (← optionalNat params "doc" 0) | throw <| IO.userError "The document is not open in the worker: reload it"
-        let cookie ← Native.Cookie.new
-        let priority ← optionalNat params "priority" 0
-        if method == "render" then
-          shared.render.push numeric priority { idJson := id, cookie, action := render shared doc cookie params }
-        else if documentMethods.contains method then
-          shared.document.push numeric priority { idJson := id, cookie, action := documentRequest doc method params }
-        else throw <| IO.userError s!"Unknown method: {method}"
+      | _ => shared.accept { id, method, params, document := ← optionalNat params "doc" 0 }
     catch e => shared.send (errorReply id e.toString)
+  -- What was asked to be opened is still answered.
+  shared.opening.stop (drain := true)
+  for task in openers do
+    let _ ← IO.wait task
   shared.render.stop
   shared.document.stop
   for task in tasks do

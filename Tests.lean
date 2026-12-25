@@ -2401,6 +2401,77 @@ def testWorkerDocuments : IO Unit := do
     ensure ((← child.wait) == 0) "worker exits cleanly"
   IO.println "PASS one worker for many documents: requests by document, close"
 
+/-- A book of CHAPTERS long chapters: its layout, made when it is opened, takes
+    far longer than a page of another document. -/
+def longBook (dir : System.FilePath) (chapters : Nat) : IO System.FilePath := do
+  let words := String.join (List.replicate 1500 "peace and war and which little evening ")
+  let chapter := s!"<p>{words}</p>"
+  let body := String.join (List.replicate chapters chapter)
+  let book := dir / "book.fb2"
+  IO.FS.writeFile book <| "<?xml version=\"1.0\" encoding=\"utf-8\"?>" ++
+    "<FictionBook xmlns=\"http://www.gribuser.ru/xml/fictionbook/2.0\"><body><section>" ++ body ++
+    "</section></body></FictionBook>"
+  return book
+
+/-- While one document is being opened, the others are answered; what is asked
+    of it meanwhile waits for it, in order, and can be cancelled. -/
+def testOpeningKeepsNothingWaiting : IO Unit := do
+  let app := (← IO.appPath).parent.get! / "vellumory"
+  withScratchDir fun dir => do
+    let paper := dir / "paper.pdf"
+    IO.FS.writeFile paper Fixtures.reader
+    let book ← longBook dir 60
+    let child ← IO.Process.spawn {
+        cmd := app.toString, args := #["serve"], stdin := .piped, stdout := .piped,
+        stderr := .null, env := #[("XDG_RUNTIME_DIR", some dir.toString), ("XDG_CACHE_HOME", some dir.toString)] }
+    let request (id : Nat) (method : String) (params : List (String × Json)) := do
+      child.stdin.putStrLn (Json.mkObj [("id", toJson id), ("method", toJson method), ("params", Json.mkObj params)]).compress
+      child.stdin.flush
+    let reply : IO Json := do IO.ofExcept (Json.parse (← child.stdout.getLine))
+    let number (r : Json) := (r.getObjValAs? Nat "id").toOption.getD 0
+    let good (r : Json) := (r.getObjVal? "result").toOption.isSome
+    let doc (n : Nat) := ("doc", toJson n)
+    let page := ("page", toJson (0 : Nat))
+    request 1 "open" [("path", toJson paper.toString), doc 1]
+    ensure (good (← reply)) "the paper opens"
+    request 2 "open" [("path", toJson book.toString), doc 2]
+    request 3 "text" [page, doc 2]
+    request 4 "text" [page, doc 2]
+    request 5 "cancel" [("ids", toJson [4])]
+    request 6 "text" [page, doc 1]
+    request 7 "render" [page, doc 1, ("width", toJson (300 : Nat)), ("top", toJson (0 : Nat)), ("bottom", toJson (100 : Nat))]
+    request 8 "close" [doc 2]
+    request 9 "text" [page, doc 2]
+    let mut replies := #[]
+    for _ in [0:8] do replies := replies.push (← reply)
+    let order := (replies.map number).toList
+    let place (id : Nat) := order.idxOf id
+    ensure (order.mergeSort == [2, 3, 4, 5, 6, 7, 8, 9]) s!"every request is answered once: {order}"
+    for id in [4, 5, 6, 7] do
+      ensure (place id < place 2) s!"request {id} is answered while the book is opened: {order}"
+    ensure (place 2 < place 3 && place 2 < place 8) s!"what is asked of the book waits for it: {order}"
+    for r in replies do
+      let error := (r.getObjValAs? String "error").toOption
+      let expected := match number r with
+        | 4 => some "cancelled"
+        | 9 => some "The document is not open in the worker: reload it"
+        | _ => none
+      ensure (error == expected) s!"request {number r}: {r.compress.take 300}"
+    -- A file that does not open answers so, and what waited for it as well.
+    request 10 "open" [("path", toJson (dir / "missing.pdf").toString), doc 3]
+    request 11 "text" [page, doc 3]
+    for _ in [0:2] do ensure (!good (← reply)) "a missing file answers with an error"
+    request 12 "text" [page, doc 1]
+    ensure (good (← reply)) "the paper is still open"
+    -- What was asked to be opened is answered even when the client leaves.
+    request 13 "open" [("path", toJson book.toString), doc 4]
+    let (stdin, child) ← child.takeStdin
+    stdin.flush
+    let last ← IO.ofExcept (Json.parse (← child.stdout.getLine))
+    ensure (number last == 13 && good last) "the last open is answered"
+    ensure ((← child.wait) == 0) "worker exits cleanly"
+  IO.println "PASS a slow document keeps no other waiting; its own requests wait in order"
+
 /-- The text of a DjVu file as `djvused -e output-txt` prints it, and the
     PDF of invisible text made of it: read back by MuPDF, word for word. -/
 def testTextLayer : IO Unit := do
@@ -2493,6 +2564,7 @@ def main (args : List String) : IO UInt32 := do
       testForgetCaches
       testWorkerProtocol
       testWorkerDocuments
+      testOpeningKeepsNothingWaiting
       testTransitionFrames
       testContentBox
       testPageReflow

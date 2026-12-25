@@ -34,6 +34,9 @@ where the prebuilt archives are.
 - Selecting with the mouse is quicker: only the parts of a page whose
   highlight changes are drawn again, and the highlight no longer stays behind
   a mouse that has come to rest.  A selection cleared at once stays cleared.
+- A document that takes long to open, or whose details or search take long, no
+  longer holds up the others: turning a page of a paper while a large EPUB
+  opened waited up to 0.7 s, now 0.03 s (needs the new worker).
 - ~beacon-mode~ no longer blinks over pages, which made them flash.
 - Reading mode reads untagged documents, most LaTeX papers among them, much
   better: the words of a drawing are no longer repeated below its picture,
