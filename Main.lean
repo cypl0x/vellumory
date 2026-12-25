@@ -312,7 +312,7 @@ def runValidate (p : Parsed) : IO UInt32 := jsonCommand do
   Edit.withUnpacked (fileArg p).toString
     (Validate.run · flavour (profile := flagText p "profile") (policy := flagText p "policy") (password := password)
       (passed := p.hasFlag "passed") (maxFailures := (p.flag? "max-failures").map (·.as! Nat))
-      (defaultFlavour := flagText p "default-flavour"))
+      (defaultFlavour := flagText p "default-flavour") (logs := p.hasFlag "logs"))
 def validateCmd : Cmd := `[Cli|
   validate VIA runValidate;
   "Validate PDF/A, PDF/UA or WTPDF conformance with veraPDF; print normalized JSON."
@@ -321,6 +321,7 @@ def validateCmd : Cmd := `[Cli|
     profile : String; "A validation profile of your own (veraPDF's XML format), instead of a flavour."
     policy : String; "Rules of your own about the document, in Schematron (.sch) or XSLT (.xsl)."
     passed; "Report the rules the document keeps too, not only those it fails."
+    logs; "Report what veraPDF's parser noted of the file too."
     "max-failures" : Nat; "Stop after this many failed checks; the counts are then of what was checked."
     "default-flavour" : String; "What to check a document against that claims no standard (veraPDF: 1b)."
     "password-stdin"; "Read the password that opens the document from standard input."

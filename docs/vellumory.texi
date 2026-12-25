@@ -3652,6 +3652,14 @@ Validate again and list
   the rules the document keeps too@comma{} under @samp{Rules kept} after those it
   fails: every rule of the standard veraPDF checked.  @code{a} again leaves
   them out.
+@item @kbd{l} (@code{vellumory-validation-toggle-logs})
+@kindex l
+@findex vellumory-validation-toggle-logs
+Validate again and show
+  veraPDF's log too@comma{} under @samp{veraPDF's log}: what its parser noted while
+  reading the file@comma{} down to the finest level@comma{} each message once with how
+  often it came.  It names the objects behind a failed rule@comma{} a stream
+  without its end-of-line marker say.  @code{l} again leaves it out.
 @item @kbd{P} (@code{vellumory-validation-check-policy})
 @kindex P
 @findex vellumory-validation-check-policy

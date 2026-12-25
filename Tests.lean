@@ -364,6 +364,10 @@ def testValidateAndOcr : IO Unit := do
       s!"--passed lists every rule kept: {(statuses every).size} rules"
     ensure (((statuses every).filter (· != "passed")).size == (statuses report).size && !(statuses report).contains "passed")
       "the failed rules are the same with and without --passed"
+    -- veraPDF's log is there when asked for, a list, and not otherwise.
+    let logged ← Validate.run file.toString "2b" (logs := true)
+    ensure ((logged.getObjValAs? (Array Json) "logs").toOption.isSome && (report.getObjValD "logs").isNull)
+      s!"--addlogs: {(logged.getObjValD "logs").compress.take 200}"
     -- Stopping at the first failed check: fewer failed rules, and said.
     let stopped ← Validate.run file.toString "2b" (maxFailures := some 1)
     ensure ((stopped.getObjValAs? Nat "failed_checks").toOption == some 1 &&

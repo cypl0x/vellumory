@@ -46,6 +46,9 @@ where the prebuilt archives are.
   and ~vellumory-validation-max-failures~ lets veraPDF stop after so many
   failed checks, for a quick verdict over many files; the report says
   when it stopped (veraPDF's =--defaultflavour= and =--maxfailures=).
+- In a validation report ~l~ validates again and shows veraPDF's log too:
+  what its parser noted of the file, such as which stream lacks its
+  end-of-line marker (veraPDF's =--addlogs=).
 - In a validation report ~a~ validates again and lists the rules the
   document keeps too, after those it fails (veraPDF's =--passed=); ~a~
   again leaves them out.

@@ -1576,6 +1576,23 @@ Names, not forms: each Emacs version writes them a little differently."
           (while (setq match (text-property-search-forward 'vellumory-rule)) (setq rules (1+ rules)))
           (should (= rules 1)))))
     (should (eq (keymap-lookup vellumory-validation-mode-map "a") #'vellumory-validation-toggle-passed))
+    ;; veraPDF's log, when asked for: each message once, with how often.
+    (let ((logged '((compliant) (profile . "PDF/A-2b") (rules . [])
+                    (logs . [((level . "FINE") (message . "End of stream doesn't contain EOL marker")
+                              (occurrences . 3))]))))
+      (with-temp-buffer
+        (vellumory-validation-mode)
+        (vellumory--validation-render logged)
+        (should-not (string-match-p "veraPDF's log" (buffer-string)))
+        (setq vellumory--validation-logs t)
+        (let ((inhibit-read-only t)) (erase-buffer))
+        (vellumory--validation-render logged)
+        (should (string-match-p "^veraPDF's log (1)\n\nfine    End of stream doesn't contain EOL marker  ×3\n"
+                                (buffer-string)))
+        (let ((inhibit-read-only t)) (erase-buffer))
+        (vellumory--validation-render '((compliant . t) (profile . "PDF/A-2b") (rules . []) (logs . [])))
+        (should (string-match-p "^veraPDF's log (0)\n\nIts parser noted nothing of the file\\.\n" (buffer-string)))))
+    (should (eq (keymap-lookup vellumory-validation-mode-map "l") #'vellumory-validation-toggle-logs))
     ;; What is asked of veraPDF beyond the flavour: only what differs from its own.
     (let ((vellumory-validation-default-flavour "1b") (vellumory-validation-max-failures nil))
       (should (equal (vellumory--validation-arguments "0" nil) '("--flavour" "0")))

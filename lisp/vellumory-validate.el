@@ -100,6 +100,7 @@ are of what was checked until then."
 (defvar-local vellumory--validation-flavour nil "What this report validated against.")
 (defvar-local vellumory--validation-policy nil "The policy file of this report, or nil.")
 (defvar-local vellumory--validation-passed nil "Non-nil if this report lists the rules kept too.")
+(defvar-local vellumory--validation-logs nil "Non-nil if this report has veraPDF's log too.")
 
 (defun vellumory--validation-jump (page)
   "Show zero-based PAGE of the validated document."
@@ -273,7 +274,18 @@ Under each rule, identical checks share one line."
                               'face 'font-lock-keyword-face)
                   "\n"
                   (propertize (concat "  " (alist-get 'description rule) "\n") 'face 'shadow)))
-        (insert "\n")))))
+        (insert "\n")))
+    (when-let* ((logs (and vellumory--validation-logs (alist-get 'logs report))))
+      (insert (propertize (format "veraPDF's log (%d)\n" (length logs)) 'face 'bold) "\n")
+      (if (seq-empty-p logs)
+          (insert (propertize "Its parser noted nothing of the file.\n" 'face 'shadow))
+        (seq-doseq (entry logs)
+          (let ((count (alist-get 'occurrences entry)))
+            (insert (propertize (format "%-8s" (downcase (or (alist-get 'level entry) ""))) 'face 'shadow)
+                    (or (alist-get 'message entry) "")
+                    (if (and (integerp count) (> count 1)) (propertize (format "  ×%d" count) 'face 'shadow) "")
+                    "\n"))))
+      (insert "\n"))))
 
 (defun vellumory--validation-next-error (n &optional reset)
   "`next-error-function': visit the Nth next check that names a page.
@@ -310,14 +322,15 @@ A negative N visits earlier checks; RESET starts from the top."
   (beginning-of-line)
   (when (eq (window-buffer) (current-buffer)) (recenter 0)))
 
-(defun vellumory--validation-repeat (flavour policy &optional passed)
+(defun vellumory--validation-repeat (flavour policy &optional passed logs)
   "Validate this report's document again, against FLAVOUR and POLICY.
 PASSED is whether to list the rules kept too: t does, the symbol `off'
-does not, and nil does as this report."
+does not, and nil does as this report.  LOGS is the same for veraPDF's log."
   (let ((source vellumory--validation-source)
+        (logs (if (memq logs '(t nil)) (or logs vellumory--validation-logs) nil))
         (passed (if (memq passed '(t nil)) (or passed vellumory--validation-passed) nil)))
     (unless (buffer-live-p source) (user-error "The document has been closed"))
-    (with-current-buffer source (vellumory-validate flavour (or policy 'none) passed))))
+    (with-current-buffer source (vellumory-validate flavour (or policy 'none) passed logs))))
 
 (defun vellumory-validation-toggle-passed ()
   "Validate again and list the rules the document keeps too, or no longer.
@@ -340,6 +353,15 @@ With a prefix argument, validate without a policy."
                vellumory-validation-mode)
   (vellumory--validation-repeat vellumory--validation-flavour (and file (expand-file-name file))))
 
+(defun vellumory-validation-toggle-logs ()
+  "Validate again and show veraPDF's log too, or no longer.
+That is what its parser noted of the file while reading it, down to the
+finest level: which stream lacks its end-of-line marker, which object
+could not be read.  Each message is there once, with how often it came."
+  (interactive nil vellumory-validation-mode)
+  (vellumory--validation-repeat vellumory--validation-flavour vellumory--validation-policy nil
+                                (if vellumory--validation-logs 'off t)))
+
 (defvar vellumory-validation-mode-map
   (let ((map (make-sparse-keymap)))
     (keymap-set map "g" #'vellumory-validation-again)
@@ -348,6 +370,7 @@ With a prefix argument, validate without a policy."
     (keymap-set map "p" #'vellumory-validation-previous-rule)
     (keymap-set map "b" #'vellumory-validation-beyond)
     (keymap-set map "a" #'vellumory-validation-toggle-passed)
+    (keymap-set map "l" #'vellumory-validation-toggle-logs)
     (keymap-set map "TAB" #'forward-button)
     (keymap-set map "<backtab>" #'backward-button)
     map))
@@ -360,25 +383,26 @@ RET on a page shows it; \\[next-error] walks checks.
   (setq-local truncate-lines nil next-error-function #'vellumory--validation-next-error))
 
 ;;;###autoload
-(defun vellumory-validate (flavour &optional policy passed)
+(defun vellumory-validate (flavour &optional policy passed logs)
   "Validate against FLAVOUR and show the report.
 FLAVOUR is one of veraPDF's profiles or the absolute name of a file with
 one of your own (`vellumory-validation-own-profiles').  POLICY is a file
 of rules of your own to check as well, by default
 `vellumory-validation-policy'; the symbol `none' means no policy.
 With PASSED the report lists the rules the document keeps too (\\`a' in
-the report)."
+the report), with LOGS what veraPDF's parser noted of the file (\\`l')."
   (interactive (list (vellumory--read-validation-profile)))
   (let* ((file (or vellumory--source-file (user-error "Validation needs a local file")))
          (source (current-buffer))
          (policy (if (eq policy 'none) nil (or policy vellumory-validation-policy)))
-         (arguments (append (vellumory--validation-arguments flavour policy) (and passed '("--passed"))))
+         (arguments (append (vellumory--validation-arguments flavour policy) (and passed '("--passed"))
+                            (and logs '("--logs"))))
          (buffer (get-buffer-create (format "*Validation: %s*" (file-name-nondirectory file)))))
     (with-current-buffer buffer
       (vellumory-validation-mode)
       (setq vellumory--validation-source source vellumory--validation-report nil vellumory--preflight nil
             vellumory--validation-flavour flavour vellumory--validation-policy policy
-            vellumory--validation-passed passed)
+            vellumory--validation-passed passed vellumory--validation-logs logs)
       (vellumory--validation-redraw))
     (display-buffer buffer)
     ;; The checks beyond veraPDF take milliseconds; show them while it works.

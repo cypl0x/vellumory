@@ -2383,6 +2383,11 @@ one line with a count.  A check that names a page takes you there with
   the rules the document keeps too, under =Rules kept= after those it
   fails: every rule of the standard veraPDF checked.  ~a~ again leaves
   them out.
+- Key: l (vellumory-validation-toggle-logs) :: Validate again and show
+  veraPDF's log too, under =veraPDF's log=: what its parser noted while
+  reading the file, down to the finest level, each message once with how
+  often it came.  It names the objects behind a failed rule, a stream
+  without its end-of-line marker say.  ~l~ again leaves it out.
 - Key: P (vellumory-validation-check-policy) :: Validate again with a policy,
   a file of your own rules; with a prefix argument, without one.
 - Key: TAB :: Next button; ~<backtab>~, the previous one.

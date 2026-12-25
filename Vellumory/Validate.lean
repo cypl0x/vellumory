@@ -68,7 +68,12 @@ def normalizeJob (job : Json) (exitCode : UInt32) : Except String Json := do
   let rules := results.flatMap fun result =>
     let rules := ((result.getObjValD "details").getObjValAs? (Array Json) "ruleSummaries").toOption.getD #[]
     (inOrder rules).map fun rule => (normalizeRule rule).setObjVal! "profile" (result.getObjValD "profileName")
-  return .mkObj [("compliant", .bool (results.all met)), ("profile", .str (", ".intercalate (text "profileName"))),
+  -- veraPDF's own log of the file (--addlogs), if asked for: what its parser
+  -- noted, each message once with how often.
+  let logs := ((job.getObjValD "logs").getObjValAs? (Array Json) "logs").toOption.map fun entries =>
+    entries.map fun entry => Json.mkObj [("level", entry.getObjValD "level"),
+      ("message", entry.getObjValD "message"), ("occurrences", entry.getObjValD "occurrences")]
+  let report : Json := .mkObj [("compliant", .bool (results.all met)), ("profile", .str (", ".intercalate (text "profileName"))),
     ("statement", .str (" ".intercalate (text "statement"))), ("exit", .str (exitMeaning exitCode)),
     ("passed_rules", sum "passedRules"), ("failed_rules", sum "failedRules"),
     ("passed_checks", sum "passedChecks"), ("failed_checks", sum "failedChecks"),
@@ -78,6 +83,9 @@ def normalizeJob (job : Json) (exitCode : UInt32) : Except String Json := do
        ("passed_checks", toJson (count result "passedChecks")),
        ("failed_checks", toJson (count result "failedChecks"))]),
     ("rules", .arr rules)]
+  return match logs with
+    | some logs => report.setObjVal! "logs" (.arr logs)
+    | none => report
 
 /-- Normalize a veraPDF JSON report of one file. -/
 def normalize (report : Json) (exitCode : UInt32) : Except String Json := do
@@ -237,14 +245,19 @@ def profilePrefix (flavour : String) : String :=
   else s!"PDF/A-{flavour}"
 
 /-- veraPDF's options that say how far and against what it checks: stop after
-    MAXFAILURES failed checks, and check a document that claims no standard
-    against DEFAULTFLAVOUR in place of PDF/A-1b. -/
-def extent (maxFailures : Option Nat) (defaultFlavour : Option String) : IO (Array String) := do
+    MAXFAILURES failed checks, check a document that claims no standard
+    against DEFAULTFLAVOUR in place of PDF/A-1b, and with LOGS put what its
+    parser noted of the file into the report. -/
+def extent (maxFailures : Option Nat) (defaultFlavour : Option String) (logs : Bool := false) :
+    IO (Array String) := do
   if let some flavour := defaultFlavour then
     unless flavours.contains flavour && flavour != "0" do
       throw <| IO.userError s!"unknown default flavour {flavour}; one of {", ".intercalate (flavours.drop 1)}"
   if maxFailures == some 0 then throw <| IO.userError "the most failed checks is at least 1"
-  return (maxFailures.map fun n => #["--maxfailures", toString n]).getD #[] ++
+  -- Level 4 is everything veraPDF's parser notes; warnings alone (2) repeat
+  -- what it says on standard error.
+  return (if logs then #["--addlogs", "--loglevel", "4"] else #[]) ++
+    (maxFailures.map fun n => #["--maxfailures", toString n]).getD #[] ++
     (defaultFlavour.map fun flavour => #["--defaultflavour", flavour]).getD #[]
 
 /-- Say in REPORT ("stopped_after") that veraPDF stopped at MAXFAILURES failed
@@ -324,13 +337,16 @@ def runOpened (file : String) (flavour : String) (maxChecks : Nat) (profile poli
     PASSWORD opens the document if it needs one.  Where veraPDF cannot read
     an encrypted document, a copy without the encryption is validated and
     the report says so ("decrypted").  With PASSED the rules the document
-    keeps are among "rules" too, their "status" passed. -/
+    keeps are among "rules" too, their "status" passed; with LOGS what
+    veraPDF's parser noted of the file is in "logs". -/
 def run (file : String) (flavour : String) (maxChecks : Nat := 20) (profile policy : Option String := none)
     (password : String := "") (passed : Bool := false) (maxFailures : Option Nat := none)
-    (defaultFlavour : Option String := none) : IO Json := do
-  let extent ← extent maxFailures defaultFlavour
+    (defaultFlavour : Option String := none) (logs : Bool := false) : IO Json := do
+  let extent ← extent maxFailures defaultFlavour logs
   match ← withPassword password (runOpened file flavour maxChecks profile policy passed extent) with
   | .ok report =>
+    -- A file veraPDF noted nothing of has no log: an empty one, as it was asked for.
+    let report := if logs && (report.getObjValD "logs").isNull then report.setObjVal! "logs" (.arr #[]) else report
     let report := noteStopped maxFailures report
     if password.isEmpty then noteAssumed file flavour profile report defaultFlavour else pure report
   | .error said =>
