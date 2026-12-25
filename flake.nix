@@ -326,6 +326,9 @@
           ''
             mkdir -p $out
             pandoc ${./tests/fixtures/epub/book.md} -o $out/book.epub
+            # With an SVG drawing, which MuPDF renders anew for each strip.
+            cp ${./tests/fixtures/epub/drawing.svg} drawing.svg
+            pandoc ${./tests/fixtures/epub/drawing.md} -o $out/drawing.epub
           '';
       # A signed PDF: a test certificate (self-signed), a signature field added
       # to the SyncTeX fixture by qpdf (tests/fixtures/signature/field.json), and

@@ -11,6 +11,11 @@ where the prebuilt archives are.
   execute external process 'qpdf'" on a Mac, "no such file or directory" on
   Linux.  The archives now carry qpdf.  Until the next release, install qpdf
   (on a Mac, Emacs must also have its directory on PATH).
+- Corrected: the contents of an EPUB led nowhere.  Their entries now go to
+  the pages they name, also after the text size was changed.
+- Corrected: an SVG picture in an EPUB, as the cover of most of Project
+  Gutenberg's books is, was put together from wrongly stretched parts and
+  looked cut or doubled.
 - The worker also finds veraPDF and ocrmypdf where Homebrew and MacPorts put
   them, which an Emacs started from the Dock does not have on its PATH; a
   program that is missing is named, with what to do.

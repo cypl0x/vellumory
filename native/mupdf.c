@@ -521,6 +521,62 @@ static void write_ppm_file(fz_context *ctx, const char *path, const char *header
     }
 }
 
+/* What the page device of this thread draws: its area, and MuPDF's own way of
+   filling an image. A render runs in one thread from beginning to end. */
+static _Thread_local struct {
+    fz_rect area;
+    void (*fill_image)(fz_context *, fz_device *, fz_image *, fz_matrix, float, fz_color_params);
+} page_drawing;
+
+/* Fill IMAGE. A scalable one (an SVG in an EPUB, as the cover of most of
+   Project Gutenberg's books) MuPDF draws wrongly when only a part of it is in
+   the area: fz_get_pixmap_from_image renders that part and leaves the matrix
+   as it was, so the part is stretched over the place of the whole (1.27.2; the
+   same in 1.28.5). Here the part is rendered at the size it has on the page,
+   not at MuPDF's fixed resolution, and put where it belongs. */
+static void fill_page_image(fz_context *ctx, fz_device *device, fz_image *image, fz_matrix ctm,
+                            float alpha, fz_color_params params) {
+    fz_matrix inverse, fitted = fz_gridfit_matrix(device->flags & FZ_DEVFLAG_GRIDFIT_AS_TILED, ctm);
+    if (!image->scalable || image->w < 1 || image->h < 1 || fz_try_invert_matrix(&inverse, fitted)) {
+        page_drawing.fill_image(ctx, device, image, ctm, alpha, params);
+        return;
+    }
+    /* The whole image's size on the page, and in it the part the area shows,
+       with a margin for the smoothing at its edges. Counted in the image's own
+       pixels, as MuPDF takes it. */
+    int w = (int)fz_clamp(roundf(hypotf(fitted.a, fitted.b)), 1, 16384);
+    int h = (int)fz_clamp(roundf(hypotf(fitted.c, fitted.d)), 1, 16384);
+    fz_rect shown = fz_transform_rect(page_drawing.area, inverse);
+    float dx = 4.0f / w, dy = 4.0f / h;
+    fz_irect part = {(int)floorf(fz_clamp(shown.x0 - dx, 0, 1) * image->w),
+                     (int)floorf(fz_clamp(shown.y0 - dy, 0, 1) * image->h),
+                     (int)ceilf(fz_clamp(shown.x1 + dx, 0, 1) * image->w),
+                     (int)ceilf(fz_clamp(shown.y1 + dy, 0, 1) * image->h)};
+    if (part.x1 <= part.x0 || part.y1 <= part.y0) return;
+    fz_pixmap *pix = NULL;
+    fz_image *piece = NULL;
+    fz_var(pix); fz_var(piece);
+    fz_try(ctx) {
+        int subsampling = 0;
+        pix = image->get_pixmap(ctx, image, &part, w, h, &subsampling);
+        fz_matrix place = {(float)pix->w / w, 0, 0, (float)pix->h / h, (float)pix->x / w, (float)pix->y / h};
+        pix->x = pix->y = 0;
+        piece = fz_new_image_from_pixmap(ctx, pix, NULL);
+        page_drawing.fill_image(ctx, device, piece, fz_concat(place, fitted), alpha, params);
+    }
+    fz_always(ctx) { fz_drop_image(ctx, piece); fz_drop_pixmap(ctx, pix); }
+    fz_catch(ctx) fz_rethrow(ctx);
+}
+
+/* A device that draws a page, already in pixels, into PIX. */
+static fz_device *page_device(fz_context *ctx, fz_pixmap *pix) {
+    fz_device *device = fz_new_draw_device(ctx, fz_identity, pix);
+    page_drawing.area = fz_rect_from_irect(fz_pixmap_bbox(ctx, pix));
+    page_drawing.fill_image = device->fill_image;
+    device->fill_image = fill_page_image;
+    return device;
+}
+
 /* A raster of the page at WIDTH pixels wide, columns LEFT..RIGHT and rows
    TOP..BOTTOM: as bytes, or written to PATH when it is not empty. */
 lean_obj_res vellumory_native_render(b_lean_obj_arg handle, b_lean_obj_arg cookie_handle,
@@ -561,7 +617,7 @@ lean_obj_res vellumory_native_render(b_lean_obj_arg handle, b_lean_obj_arg cooki
         fz_irect bounds = {(int)left, (int)top, (int)right, (int)bottom};
         pix = fz_new_pixmap_with_bbox(ctx, fz_device_rgb(ctx), bounds, NULL, 0);
         fz_clear_pixmap_with_value(ctx, pix, 255);
-        device = fz_new_draw_device(ctx, fz_identity, pix);
+        device = page_device(ctx, pix);
         fz_matrix matrix = fz_concat(fz_translate(-rect.x0, -rect.y0), fz_scale(scale, scale));
         fz_run_display_list(ctx, list, device, matrix, fz_rect_from_irect(bounds), cookie);
         fz_close_device(ctx, device);
@@ -860,6 +916,20 @@ lean_obj_res vellumory_native_search(b_lean_obj_arg handle, uint32_t number,
 extern lean_obj_res vellumory_mk_outline_entry(lean_obj_arg title, lean_obj_arg uri,
     uint32_t depth, uint32_t page_plus_one, double x, double y, uint8_t expanded);
 
+/* The zero-based page the internal link URI leads to, and the place on it in
+   X and Y; -1 when it leads nowhere. An error in one link is not the
+   document's. */
+static int resolve_place(fz_context *ctx, fz_document *doc, const char *uri, float *x, float *y) {
+    int page = -1;
+    fz_var(page);
+    fz_try(ctx) {
+        fz_location place = fz_resolve_link(ctx, doc, uri, x, y);
+        if (place.page >= 0) page = fz_page_number_from_location(ctx, doc, place);
+    }
+    fz_catch(ctx) { fz_ignore_error(ctx); page = -1; }
+    return page;
+}
+
 lean_obj_res vellumory_native_outline(b_lean_obj_arg handle, lean_obj_arg world) {
     (void)world;
     v_document *d = lean_get_external_data(handle);
@@ -880,12 +950,17 @@ lean_obj_res vellumory_native_outline(b_lean_obj_arg handle, lean_obj_arg world)
             if (++count > 100000)
                 fz_throw(ctx, FZ_ERROR_LIMIT, "Outline exceeds 100000 entries");
             int page = item->page.page < 0 ? -1 : fz_page_number_from_location(ctx, d->doc, item->page);
+            float x = item->x, y = item->y;
+            /* An EPUB's entries name a place in a chapter and carry no page:
+               where that is depends on the layout, as for a link. */
+            if (page < 0 && item->uri && *item->uri && !fz_is_external_link(ctx, item->uri))
+                page = resolve_place(ctx, d->doc, item->uri, &x, &y);
             if (page >= d->count) page = -1;
             lean_object *entry = vellumory_mk_outline_entry(
                 lean_mk_string(item->title ? item->title : ""),
                 lean_mk_string(item->uri ? item->uri : ""), depth,
                 page < 0 ? 0 : (uint32_t)page + 1,
-                isfinite(item->x) ? item->x : 0, isfinite(item->y) ? item->y : 0,
+                isfinite(x) ? x : 0, isfinite(y) ? y : 0,
                 item->is_open);
             result = lean_array_push(result, entry);
             if (item->down) {
@@ -1858,7 +1933,7 @@ static void rf_image(rf *r, fz_rect area, fz_buffer *alt, int inline_image) {
         fz_try(ctx) {
             pix = fz_new_pixmap_with_bbox(ctx, fz_device_rgb(ctx), box, NULL, 0);
             fz_clear_pixmap_with_value(ctx, pix, 255);
-            device = fz_new_draw_device(ctx, fz_identity, pix);
+            device = page_device(ctx, pix);
             fz_run_display_list(ctx, r->list, device, m, fz_rect_from_irect(box), NULL);
             fz_close_device(ctx, device);
             if (r->invert) fz_invert_pixmap_luminance(ctx, pix);
@@ -3846,7 +3921,7 @@ lean_obj_res vellumory_native_content_box(b_lean_obj_arg handle, uint32_t number
         fz_irect bounds = {0, 0, w, h};
         pix = fz_new_pixmap_with_bbox(ctx, fz_device_rgb(ctx), bounds, NULL, 0);
         fz_clear_pixmap_with_value(ctx, pix, 255);
-        device = fz_new_draw_device(ctx, fz_identity, pix);
+        device = page_device(ctx, pix);
         fz_run_display_list(ctx, list, device, fz_concat(fz_translate(-rect.x0, -rect.y0), fz_scale(scale, scale)),
                             fz_rect_from_irect(bounds), NULL);
         fz_close_device(ctx, device);

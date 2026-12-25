@@ -2029,6 +2029,36 @@ def testReflow : IO Unit := do
   for page in [0:(← Native.pageSizes doc).size] do text := text ++ (← Native.pageText doc page.toUInt32)
   ensure ((text.splitOn "Chapter one").length > 1 && (text.splitOn "Chapter two").length > 1)
     s!"its text: {text.take 80}"
+  -- Its contents lead to the pages their chapters begin on, in each layout.
+  for em in [11, 22] do
+    let doc ← Native.openDocumentReflowed bytes book "" 450 600 em ""
+    let entries ← Native.outline doc
+    ensure (entries.size == 3) s!"title page and two chapters: {entries.size}"
+    for entry in entries do
+      let some page := entry.page | throw <| IO.userError s!"{entry.title} leads nowhere"
+      ensure (((← Native.pageText doc page.toUInt32).splitOn entry.title).length > 1)
+        s!"{entry.title} is on page {page + 1}"
+  -- An SVG drawing is the same in strips and tiles as on the whole page (MuPDF
+  -- alone stretches the part a strip shows over the place of the whole).
+  let drawing := s!"{fixture}/drawing.epub"
+  let drawn ← Native.openDocumentReflowed (← IO.FS.readBinFile drawing) drawing "" 450 600 11 ""
+  let (width, height) := (900, 1200)
+  let mut coloured := 0
+  for page in [0:(← Native.pageSizes drawn).size] do
+    let whole := ppmPixels (← Native.render drawn page.toUInt32 width.toUInt32 0 height.toUInt32)
+    for top in [0:height:200] do
+      for left in [0:width:300] do
+        let tile := ppmPixels (← Native.renderPpm drawn (← Native.Cookie.new) page.toUInt32 width.toUInt32
+          left.toUInt32 top.toUInt32 (left + 300).toUInt32 (top + 200).toUInt32)
+        let mut worst := 0
+        for y in [0:200] do
+          for x in [0:900] do
+            let there := (whole.get! (((top + y) * width + left) * 3 + x)).toNat
+            let here := (tile.get! (y * 900 + x)).toNat
+            worst := max worst (max there here - min there here)
+            if there < 100 then coloured := coloured + 1
+        ensure (worst ≤ 40) s!"page {page + 1}: the tile at {left}, {top} differs from the whole page by {worst}"
+  ensure (coloured > 50000) s!"the drawing is there: {coloured}"
   ensure (!(← Native.reflowable (← Native.openDocument Fixtures.reader.toUTF8 ""))) "a PDF does not"
   -- Through the worker: the layout is part of a reflowed document's identity.
   withScratchDir fun dir => do
