@@ -35,8 +35,9 @@ previews, an edit and its history, reading mode./
   registers.
 - *Quick and light*: ISO 32000 (756 pages) opens sharp in 136–166 ms, and a
   jump to page 300 holds up input for under 5 ms; on a 14-page paper it
-  opens and jumps faster than Evince, Papers and Okular, and with Emacs
-  holds 140 MiB (see [[#benchmarks][Benchmarks]]).
+  opens and jumps faster than Evince, Papers and Okular.  With Emacs it
+  holds 140 MiB on the paper and 168 on the standard, and up to 42 more in
+  drawn strips (see [[#benchmarks][Benchmarks]]).
 
 It is young: version 0.1.7, used by its author on Linux, and tested there
 and, by CI, on macOS.  It was written with substantial assistance from an
@@ -541,12 +542,11 @@ documentation too.
 
 Versions checked: DocView of Emacs 31.1; pdf-tools 20260102.1101 (and, where
 named, Andrea Alberti's branch of it at 2.3.2);
-emacs-reader at revision 4fca3aa (Codeberg; since 0.4.0 of 2026-11-04 it is
-called EMuReader, and what is said and measured here is of that earlier
-revision unless a date says otherwise); EAF PDF viewer of 2025-07-26
+EMuReader 0.4.1 (until 0.4.0 of 2026-11-04 it was called emacs-reader; the
+benchmarks say which of the two they measured); EAF PDF viewer of 2025-07-26
 (nixpkgs); Vellumory 0.1.4.
 
-|                        | Vellumory                                                | DocView                                    | pdf-tools                                     | emacs-reader                              | EAF PDF viewer                   |
+|                        | Vellumory                                                | DocView                                    | pdf-tools                                     | EMuReader                                 | EAF PDF viewer                   |
 |------------------------+----------------------------------------------------------+--------------------------------------------+-----------------------------------------------+-------------------------------------------+----------------------------------|
 | Needs besides Emacs    | its worker (Lean, MuPDF), downloaded when asked or built | a converter (Ghostscript or MuPDF)         | epdfinfo (poppler), compiled on install       | a dynamic module (MuPDF), built with make | Python, Qt and PyMuPDF           |
 | Pages drawn by         | Emacs                                                    | Emacs                                      | Emacs                                         | Emacs                                     | Qt, over the Emacs frame         |
@@ -564,7 +564,7 @@ revision unless a date says otherwise); EAF PDF viewer of 2025-07-26
 | SyncTeX                | yes                                                      | no                                         | yes                                           | no                                        | yes                              |
 | org-noter              | yes                                                      | yes                                        | yes                                           | no                                        | no                               |
 | evil keys              | built in                                                 | evil-collection                            | evil-collection                               | evil-collection                           | its own single keys              |
-| Platforms              | Linux (tested); macOS in CI only                         | any Emacs with PNG and a converter         | Linux; macOS and Windows "as is"              | Linux, macOS, Windows                     | ?                                |
+| Platforms              | Linux (tested); macOS in CI only                         | any Emacs with PNG and a converter         | Linux; macOS and Windows "as is"              | Linux, macOS, Windows, OpenBSD            | ?                                |
 
 Vellumory also inspects, validates and edits documents (see [[#features][Features]]);
 the matrix leaves those out.
@@ -606,7 +606,7 @@ What pdf-tools still does that Vellumory does not is in the next section.
   documentation says it works on macOS and Windows.  org-pdftools was
   written for it, and org-noter supports it.  On a short document its roll
   mode opened as fast as Vellumory (71–86 ms against 77–90 ms).
-- *emacs-reader*, now *EMuReader*, is one dynamic module, no separate
+- *EMuReader* (until 0.4.0 emacs-reader) is one dynamic module, no separate
   process, written by hand: its project accepts no generated content.  It
   is on GNU ELPA (=emureader=, since 2026-11-04; =M-x package-install=),
   runs on GNU/Linux, macOS, Windows and OpenBSD, and its authors have asked
@@ -755,6 +755,23 @@ opening was slower here than in October, for two reasons found the same day
 ([[file:docs/reader-validation.org][docs/reader-validation.org]]); measured again alone, five runs, it settled
 after 89–131 ms on the paper and 121–162 ms on the standard.
 
+EMuReader 0.4.1, the emacs-reader of the tables above under its new name,
+measured 2026-12-25 with keys and wheel as X input, three runs in turn with
+Vellumory:
+
+| Viewer               | Open, settled | Jump, settled | Down, median | Down, worst | Wheel, worst |
+|----------------------+---------------+---------------+--------------+-------------+--------------|
+| /tracemonkey.pdf (14 pages)/ |       |               |              |             |              |
+| Vellumory            | 119–135 ms    | 22–26 ms      | 4.3–4.7 ms   | 6.4–12.2 ms | 6.3–6.4 ms   |
+| EMuReader            | 223–244 ms    | 65–68 ms      | 3.6–4.5 ms   | 6.5 ms      | 29–36 ms     |
+| /ISO 32000-1 (756 pages)/ |          |               |              |             |              |
+| Vellumory            | 100–111 ms    | 42–43 ms      | 4.2–4.8 ms   | 9.9–12.4 ms | 6.2–11.8 ms  |
+| EMuReader            | 237–276 ms    | 47–60 ms      | 3.9–4.3 ms   | 6.1–7.0 ms  | 28–32 ms     |
+
+With the keyboard EMuReader's worst step is as short or shorter, and its 60
+steps cost half the CPU time (120–140 ms against 230–270); with the wheel its
+worst step is two to five times as long.
+
 The same paper against desktop readers, measured 2026-12-24 with the same
 input for all (five runs, the readers in turn; Vellumory in the X11 Emacs
 31.1):
@@ -772,8 +789,23 @@ and Okular animate a step
 (for 200 and 100 ms) by design, and Papers drew on the CPU, as the server
 has no GPU.
 
+The 756 pages of ISO 32000-1 in the same way, measured 2026-12-25, three runs:
+
+| Viewer    | Open, settled | Jump, settled | Down, first change | Down, worst | CPU, 60 steps |
+|-----------+---------------+---------------+--------------------+-------------+---------------|
+| Vellumory | 143–223 ms    | 23–28 ms      | 4.3–4.9 ms         | 6.3–9.0 ms  | 230–280 ms    |
+| Evince    | 522–583 ms    | 24–40 ms      | 3.7–4.6 ms         | 6.5–10.8 ms | 120–140 ms    |
+| Papers    | 529–614 ms    | 49–55 ms      | 33–38 ms           | 39–42 ms    | 5000–5100 ms  |
+| Okular    | 471–708 ms    | 35–41 ms      | 19–22 ms           | 24–30 ms    | 710–980 ms    |
+
+The desktop readers start a program to open a document; Vellumory opens it in
+an Emacs that runs.
+
 Memory, all of a viewer's processes after the steps (resident sets), for
-Vellumory with Emacs itself, on the same paper:
+Vellumory with Emacs itself, on the same paper.  Vellumory also keeps the
+strips it has drawn in files in memory (=$XDG_RUNTIME_DIR=), which a resident
+set does not count: about 41 MiB here and 42 on ISO 32000-1.  With them it
+holds more than Evince and Papers:
 
 | Viewer       | Memory          | Measured                                       |
 |--------------+-----------------+------------------------------------------------|
@@ -783,7 +815,21 @@ Vellumory with Emacs itself, on the same paper:
 | Okular       | 192–198 MiB     | the same                                       |
 | DocView      | 147 MiB         | 2026-12-24, two runs (Vellumory: 164–171)      |
 | emacs-reader | 303–308 MiB     | the same                                       |
+| EMuReader    | 283–289 MiB     | 2026-12-25, three runs (Vellumory: 140–147)    |
 | pdf-tools    | 692–726 MiB     | the same; decoded pages, given back later      |
+
+And on the 756 pages of ISO 32000-1, 2026-12-25, three runs:
+
+| Viewer    | Memory        | Peak          |
+|-----------+---------------+---------------|
+| Vellumory | 164–168 MiB   | 217–228 MiB   |
+| Evince    | 169–170 MiB   | the same      |
+| Papers    | 197–198 MiB   | 214 MiB       |
+| Okular    | 240–242 MiB   | the same      |
+| EMuReader | 332–345 MiB   | the same      |
+| pdf-tools | 2236–2343 MiB | 2864–2943 MiB |
+
+pdf-tools reached its peak in the three seconds after the last step.
 
 On a 5,019-page book (54 MB) Vellumory held 301–318 MiB and Evince
 324–325; opening it settled after 900–1210 and 1074–1091 ms, a jump after

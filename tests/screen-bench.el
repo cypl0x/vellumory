@@ -107,12 +107,12 @@ writes vimura.log and vimura_err.log into ~, so HOME becomes HOME."
       ('reader
        (list :open (lambda (file)
                      (switch-to-buffer
-                      (let ((auto-mode-alist (cons '("\\.pdf\\'" . reader-mode) auto-mode-alist))
+                      (let ((auto-mode-alist (cons '("\\.pdf\\'" . emureader-mode) auto-mode-alist))
                             (magic-mode-alist nil))
                         (find-file-noselect file)))
-                     (reader-fit-to-width))
-             :jump (lambda (page) (reader-goto-page page))
-             :step (lambda () (reader--non-queue-scroll-down-or-next-page (funcall lines 96)))))
+                     (emureader-fit-to-width))
+             :jump (lambda (page) (emureader-goto-page page))
+             :step (lambda () (emureader--non-queue-scroll-down-or-next-page (funcall lines 96)))))
       ('doc-tools
        (list :open (lambda (file) (switch-to-buffer (find-file-noselect file)))
              :jump (lambda (page) (doc-scroll-goto-page page))

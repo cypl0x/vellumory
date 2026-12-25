@@ -379,23 +379,23 @@
           '';
       # Pinned real-world documents for benchmarks and GUI review. Nothing here
       # is redistributed; fetchurl verifies each file against its fixed hash.
-      # The Emacs Reader (MuPDF dynamic module, EmacsConf 2025), pinned for the
-      # comparative benchmark; it is not in nixpkgs.
+      # EMuReader (MuPDF dynamic module, EmacsConf 2025; until 0.4.0 the Emacs
+      # Reader), pinned for the comparative benchmark; it is not in nixpkgs.
       emacsReaderFor =
         pkgs:
         pkgs.stdenv.mkDerivation {
-          pname = "emacs-reader";
-          version = "0-unstable-4fca3aa";
+          pname = "emureader";
+          version = "0.4.1";
           src = pkgs.fetchgit {
-            url = "https://codeberg.org/MonadicSheep/emacs-reader.git";
-            rev = "4fca3aaedddeea7f672ee97e5a91ef3002240260";
-            hash = "sha256-P1dFDtoioh6uPzUMvoDRVcr2Ph6UipXu2EkyOGvb3h0=";
+            url = "https://codeberg.org/MonadicSheep/emureader.git";
+            rev = "5b03231406eefb45e184ffa82d2803484201014d";
+            hash = "sha256-u0Uo8DWLu89CGvdbFFEaqAkV6FToVp2AvXWyOi58dTo=";
           };
           nativeBuildInputs = [ pkgs.gnumake ];
           buildInputs = [ pkgs.mupdf ];
           # Only the module; its Makefile's Lisp targets need a writable HOME.
-          buildPhase = "make render-core.so USE_PKGCONFIG=no";
-          installPhase = "mkdir -p $out && cp *.el render-core.so $out/";
+          buildPhase = "make module USE_PKGCONFIG=no";
+          installPhase = "mkdir -p $out && cp *.el emureader-dyn.so $out/";
         };
 
       corpusFor =

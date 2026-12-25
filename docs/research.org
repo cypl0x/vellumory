@@ -118,7 +118,10 @@ Tools, Journable, Folio and others).
   non-blocking build command).  Submitted on emacs-devel on 2026-10-14
   ([[https://lists.gnu.org/archive/html/emacs-devel/2026-10/msg00251.html][message]]), with the question whether it could be in Emacs beside or
   instead of DocView; no decision found.  Its README: no LLM-generated
-  content is accepted.  What follows is of the revision read in October.
+  content is accepted.  Its source at 0.4.1, read on 2026-12-25: still 8
+  threads and a window of 11 cached pages, now one for each Emacs window, with
+  its own page and zoom; no search, text selection, links or annotations.
+  What follows is of the revision read in October.
 - emacs-reader ([[https://codeberg.org/MonadicSheep/emacs-reader][codeberg]], 4fca3aa): dynamic module, 8 threads with cloned
   contexts, whole-page PPM via =create-image … 'pbm t=, ±5 page cache, one
   overlay per page; a canvas port branch exists. No document lock around

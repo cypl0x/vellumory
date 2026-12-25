@@ -1231,7 +1231,7 @@ def screenBench (p : Parsed) : IO UInt32 := do
     -- Its server writes logs into ~: a home of its own.
     ("pdf-tools-vimura", emacs, s!"(screen-bench-load-vimura {repr (← requiredEnv "VELLUMORY_VIMURA")} {repr (← requiredEnv "VELLUMORY_TABLIST_LISP")} {repr (root / "target/review/screen/vimura-home").toString})"),
     ("doc-view", emacs, "(require 'doc-view)"),
-    ("reader", emacs, s!"(progn (add-to-list 'load-path {repr (← requiredEnv "VELLUMORY_READER_LISP")}) (require 'reader))"),
+    ("reader", emacs, s!"(progn (add-to-list 'load-path {repr (← requiredEnv "VELLUMORY_READER_LISP")}) (require 'emureader))"),
     -- Its default step is 50 pixels; the script's is 96.
     ("doc-tools", emacs, s!"(progn (screen-bench-load-doc-tools {repr (← requiredEnv "VELLUMORY_DOC_TOOLS")}) (setq doc-scroll-step-size 96))"),
     ("eaf", ← requiredEnv "VELLUMORY_EAF_EMACS", "(progn (require 'eaf) (require 'eaf-pdf-viewer))")]

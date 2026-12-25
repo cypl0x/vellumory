@@ -155,27 +155,27 @@ Its commands queue their work; the synchronous ones are timed instead, so that
 blocking includes the work, as for the other readers.  It shows one page at a
 time: scrolling continues onto the next page as its C-n and SPC do."
   (add-to-list 'load-path lisp)
-  (require 'reader)
+  (require 'emureader)
   (let ((start (float-time)) buffer result
         (lines (lambda (pixels) (max 1 (round pixels (frame-char-height))))))
-    (setq buffer (let ((auto-mode-alist (cons '("\\.pdf\\'" . reader-mode) auto-mode-alist))
+    (setq buffer (let ((auto-mode-alist (cons '("\\.pdf\\'" . emureader-mode) auto-mode-alist))
                        (magic-mode-alist nil))
                    (find-file file)))
     (with-current-buffer buffer
-      (reader-fit-to-width)
+      (emureader-fit-to-width)
       (redisplay t)
       (push (list :open-sharp (vellumory-bench--ms start)) result)
-      (push (list :jump (list :blocking (vellumory-bench--block (lambda () (reader-goto-page vellumory-bench-jump)))
+      (push (list :jump (list :blocking (vellumory-bench--block (lambda () (emureader-goto-page vellumory-bench-jump)))
                               :sharp 0.0))
             result)
-      (when (vellumory-bench--scroll-start) (reader-goto-page 1) (redisplay t))
+      (when (vellumory-bench--scroll-start) (emureader-goto-page 1) (redisplay t))
       (push (list :read-scroll
                   (vellumory-bench--scroll
-                   (lambda () (reader--non-queue-scroll-down-or-next-page (funcall lines 96))) 40 #'always nil))
+                   (lambda () (emureader--non-queue-scroll-down-or-next-page (funcall lines 96))) 40 #'always nil))
             result)
       (push (list :fast-scroll
                   (vellumory-bench--scroll
-                   (lambda () (reader--non-queue-scroll-down-or-next-page (funcall lines 300))) 40 #'always nil))
+                   (lambda () (emureader--non-queue-scroll-down-or-next-page (funcall lines 300))) 40 #'always nil))
             result))
     (kill-buffer buffer)
     (apply #'append (nreverse result))))

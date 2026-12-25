@@ -329,6 +329,42 @@ of 89.7 MiB in November was therefore no stray, and what was said from
 those runs, that Vellumory holds less memory than Evince, holds only
 against Evince's larger state.
 
+** ISO 32000 again, and EMuReader 0.4.1 (2026-12-25)
+pdf32000-2008.pdf (756 pages), three runs with six readers in turn, load 3 to
+5 (=screenbench --keys --runs 3 --only
+vellumory,papers,evince,okular,pdf-tools,reader=).  The reader called
+emacs-reader is still revision 4fca3aa here:
+
+| Viewer       | Open: first / settled | Jump: settled | Down: first, worst   | Wheel: first, worst  | CPU, 60 steps | RSS (peak)                |
+|--------------+-----------------------+---------------+----------------------+----------------------+---------------+---------------------------|
+| Vellumory    | 73–128 / 143–223 ms   | 23.0–28.1 ms  | 4.3–4.9, 6.3–9.0 ms  | 3.6–4.4, 6.4–6.6 ms  | 230–280 ms    | 164–168 (217–228) MiB     |
+| Evince       | 256–278 / 522–583 ms  | 24.1–40.2 ms  | 3.7–4.6, 6.5–10.8 ms | 3.9–5.0, 5.8–8.7 ms  | 120–140 ms    | 169–170 MiB               |
+| Papers       | 309–424 / 529–614 ms  | 49.0–55.3 ms  | 33.2–38.0, 39–42 ms  | 16.8–18.9, 24–27 ms  | 5000–5100 ms  | 197–198 (214) MiB         |
+| Okular       | 432–673 / 471–708 ms  | 34.6–41.4 ms  | 19.1–21.6, 24–30 ms  | 20.7–21.2, 23 ms     | 710–980 ms    | 240–242 MiB               |
+| emacs-reader | 233–285 / = ms        | 55.8–67.8 ms  | 3.7–4.3, 5.9–6.5 ms  | 3.5–4.2, 27–37 ms    | 110–150 ms    | 340–353 MiB               |
+| pdf-tools    | 554–591 / = ms        | 16.7–23.3 ms  | 3.8–5.0, 39–67 ms    | 5.5–5.7, 24–77 ms    | 2550–2900 ms  | 2236–2343 (2864–2943) MiB |
+
+Then EMuReader 0.4.1 (tag 0.4.1, 5b03231) with Vellumory, three runs on each
+document:
+
+| Viewer              | Open: first / settled | Jump: settled | Down: first, worst   | Wheel: first, worst  | CPU, 60 steps | RSS (peak)            |
+|---------------------+-----------------------+---------------+----------------------+----------------------+---------------+-----------------------|
+| Vellumory, ISO      | 60–76 / 100–111 ms    | 41.9–42.7 ms  | 4.2–4.8, 9.9–12.4 ms | 4.3–4.4, 6.2–11.8 ms | 230–270 ms    | 164–168 (221–224) MiB |
+| EMuReader, ISO      | 237–276 / = ms        | 47.3–59.5 ms  | 3.9–4.3, 6.1–7.0 ms  | 3.5–4.3, 28–32 ms    | 130 ms        | 332–345 MiB           |
+| Vellumory, 14 pages | 54–135 / 119–135 ms   | 21.9–25.8 ms  | 4.3–4.7, 6.4–12.2 ms | 4.3, 6.3–6.4 ms      | 240–250 ms    | 140–147 (170) MiB     |
+| EMuReader, 14 pages | 223–244 / = ms        | 65.3–67.6 ms  | 3.6–4.5, 6.5 ms      | 3.5–4.5, 29–36 ms    | 120–140 ms    | 283–289 MiB           |
+
+- Vellumory's memory on the long document went from 303–310 MiB in October to
+  164–168.  Its strips on tmpfs are not in that: sampled once a second, the
+  directory grew to 42 MiB on ISO 32000 and 41 on the short paper.  With them it
+  holds about 210 and 185 MiB: less than Okular and the readers in Emacs, more
+  than Evince and Papers.
+- Its jumps settled in 23–28 ms in the first series and 42–43 in the second,
+  minutes later; why is not known.
+- pdf-tools' memory still grew in the three seconds after the last step.
+- DocView was left out: with it the run had not ended in time before.  That it
+  was the cause was not tested.
+
 ** Opening came out slower than in October (explained, 2026-12-24)
 In the table of 2026-12-24 in the README, beside Alberti's pdf-tools, Vellumory's
 own opening came out slower than in October (143–209 ms against 64–72 ms on
