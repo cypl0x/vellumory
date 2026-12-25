@@ -319,6 +319,7 @@ Nil outside the book view.")
 (defvar-local vellumory--geometry nil)
 (defvar-local vellumory--live-images 0)
 (defvar-local vellumory--timer nil)
+(defvar-local vellumory--idle-timer nil "Refreshes the buffer once whenever Emacs came to rest.")
 (defvar-local vellumory--refine-timer nil)
 (defvar-local vellumory--state-timer nil)
 (defvar-local vellumory--animation nil)
@@ -1590,18 +1591,24 @@ margin changed, keeping every window's place."
   (vellumory--update-thumbnails))
 
 (defun vellumory--tick (buffer)
-  "Refresh BUFFER, and schedule the next refresh of it.
-That is in 0.2 s while documents are read, in 1 s once nothing was read for
-five seconds.  Hooks report most changes of the view at once; this catches
-the rest, and an idle Emacs wakes a fifth as often (it measured 300 wakeups
-a minute for one open document)."
+  "Refresh BUFFER, and schedule the next refresh of it, a second later.
+Hooks report most changes of the view at once; this catches the rest, and
+so does a refresh 0.2 s after input stopped (`vellumory--idle-timer').
+It is no faster than that while a document is read: on a GTK display any
+timer that runs within a frame before a key or a wheel notch makes the
+step's picture wait for the next frame (measured with an empty timer:
+runs of steps shown after 19 ms in place of 5)."
   (when (buffer-live-p buffer)
     (with-current-buffer buffer
       (unwind-protect (vellumory--refresh)
         (when (buffer-live-p buffer)
           (setq vellumory--timer
-                (run-with-timer (if (< (- (float-time) vellumory--gc-activity) 5) 0.2 1.0)
-                                nil #'vellumory--tick buffer)))))))
+                (run-with-timer 1.0 nil #'vellumory--tick buffer)))))))
+
+(defun vellumory--rested (buffer)
+  "Refresh BUFFER, as input has stopped for a moment."
+  (when (buffer-live-p buffer)
+    (with-current-buffer buffer (vellumory--refresh))))
 
 (defvar-local vellumory--scroll-refresh nil "A refresh is due after a window scrolled.")
 
@@ -2820,7 +2827,7 @@ That is its timers, file watch, sidebar buffers and place in the worker."
   (condition-case err (vellumory--save-position)
     (error (message "Vellumory position: %s" (error-message-string err))))
   (vellumory--stop-animation)
-  (dolist (timer (list vellumory--timer vellumory--refine-timer vellumory--state-timer vellumory--reload-timer
+  (dolist (timer (list vellumory--timer vellumory--idle-timer vellumory--refine-timer vellumory--state-timer vellumory--reload-timer
                       vellumory--search-input-timer))
     (when (timerp timer) (cancel-timer timer)))
   (when vellumory--watch (file-notify-rm-watch vellumory--watch) (setq vellumory--watch nil))
@@ -3286,6 +3293,7 @@ old entry is dropped when it is next closed."
   (add-hook 'window-scroll-functions #'vellumory--window-scrolled nil t)
   (let ((buffer (current-buffer)))
     (vellumory--tick buffer)
+    (setq vellumory--idle-timer (run-with-idle-timer 0.2 t #'vellumory--rested buffer))
     (setq vellumory--state-timer
           (run-with-idle-timer 2 t (lambda () (when (buffer-live-p buffer)
                                                (with-current-buffer buffer (vellumory--save-position))))))))

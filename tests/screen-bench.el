@@ -178,6 +178,9 @@ compared with: the viewer's page prompt on M-g g, Down and the wheel."
   (screen-bench--mark "open")
   (funcall (plist-get (screen-bench--ops viewer) :open) file)
   (screen-bench--write log)
+  ;; An experiment's own set-up, for finding where time goes.
+  (when-let* ((form (getenv "VELLUMORY_SCREEN_BENCH_EVAL")))
+    (run-with-timer 3 nil (lambda () (message "screen-bench eval: %S" (eval (car (read-from-string form)) t)))))
   t)
 
 (provide 'screen-bench)
