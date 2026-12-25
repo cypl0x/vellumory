@@ -1129,8 +1129,8 @@ page with the second.  ~vellumory-book-cover~ is the default for that.
 The pages follow the window as its size changes.  In a window taller than
 wide the book view shows one page, as two would be small there; set
 ~vellumory-book-adapt~ to nil to have two in any case.  Lists in the
-minibuffer cover the lower end of the pages for a moment, but do not make
-them smaller.  ~+~ and ~-~ enlarge the pages, and the arrow keys then move
+minibuffer, key hints and menus cover the lower end of the pages for a
+moment, but do not make them smaller.  ~+~ and ~-~ enlarge the pages, and the arrow keys then move
 within them; ~w~ fits both to the window's width, and ~P~ shows them whole
 again.
 

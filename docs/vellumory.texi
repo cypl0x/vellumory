@@ -1756,8 +1756,8 @@ page with the second.  @code{vellumory-book-cover} is the default for that.
 The pages follow the window as its size changes.  In a window taller than
 wide the book view shows one page@comma{} as two would be small there; set
 @code{vellumory-book-adapt} to nil to have two in any case.  Lists in the
-minibuffer cover the lower end of the pages for a moment@comma{} but do not make
-them smaller.  @code{+} and @code{-} enlarge the pages@comma{} and the arrow keys then move
+minibuffer@comma{} key hints and menus cover the lower end of the pages for a
+moment@comma{} but do not make them smaller.  @code{+} and @code{-} enlarge the pages@comma{} and the arrow keys then move
 within them; @code{w} fits both to the window's width@comma{} and @code{P} shows them whole
 again.
 

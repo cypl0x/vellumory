@@ -1004,6 +1004,19 @@ a click beside the pages turn it, and leaving returns to the view before."
               (should (equal (shown) '(5 6)))
               (vellumory-previous-screen)
               (should (equal (shown) '(3 4)))
+              ;; Key hints and menus at the bottom do not make the pages smaller.
+              (let* ((width vellumory--width) (place (vellumory--absolute-position))
+                     (hints (display-buffer-in-side-window (get-buffer-create " *hints*")
+                                                           '((side . bottom) (window-height . 8)))))
+                (unwind-protect
+                    (progn (vellumory--refresh)
+                           (should (= vellumory--width width))
+                           (should (= (vellumory--absolute-position) place)))
+                  (delete-window hints)
+                  (kill-buffer " *hints*"))
+                (vellumory--refresh)
+                (should (= vellumory--width width))
+                (should (= (vellumory--absolute-position) place)))
               ;; The leaf goes over in frames above the new spread, whose
               ;; strips are untouched, and a key ends it at once.
               (let ((vellumory-smooth-scroll t) (vellumory-book-turn 0.3) (executing-kbd-macro nil))

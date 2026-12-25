@@ -297,7 +297,7 @@ Nil outside the book view.")
 (defvar-local vellumory--typical-ratio nil
   "(PAGES . RATIO): the height by width nine of ten pages stay within.")
 (defvar-local vellumory--usual-height nil
-  "(BODY . MINIBUFFER): heights in pixels before the minibuffer grew.")
+  "(BODY . PASSING): heights in pixels before `vellumory--passing-height' grew.")
 (defvar-local vellumory--visible nil "Visible tiles, highest priority first.")
 (defvar-local vellumory--visible-and-near nil "Tiles allowed to hold images.")
 (defvar-local vellumory--inflight nil "Request id → job plist.")
@@ -607,17 +607,31 @@ That is the largest scale factor of their frames, at least 1.0."
   "Return the body width in pixels of this buffer's window, or 800 without one."
   (if-let* ((w (vellumory--window))) (window-body-width w t) 800))
 
+(defun vellumory--passing-height (frame)
+  "Return the pixels FRAME's minibuffer and passing windows take from its others.
+Passing are those of key hints and menus (which-key, transient), whose
+buffers' names begin with a space."
+  (apply #'+ (window-pixel-height (minibuffer-window frame))
+         (mapcar (lambda (window)
+                   (if (and (eq (aref (buffer-name (window-buffer window)) 0) ?\s)
+                            (window-full-width-p window))
+                       (window-pixel-height window) 0))
+                 (window-list frame 'no-minibuffer))))
+
 (defun vellumory--body-height ()
   "Return the body height in pixels the book view is fitted to, or 600.
-While the minibuffer takes lines from the window, that is the height without
-it: the pages must not shrink and grow with each completion list."
+While the minibuffer, key hints or a menu take lines from the window, that
+is the height without them: the pages must not shrink and grow with each."
   (if-let* ((window (vellumory--window)))
       (let ((body (window-body-height window t))
-            (mini (window-pixel-height (minibuffer-window (window-frame window)))))
+            (passing (vellumory--passing-height (window-frame window))))
         (pcase vellumory--usual-height
-          (`(,usual . ,least) (unless (and (> mini least) (= (+ body mini) (+ usual least)))
-                                (setq vellumory--usual-height (cons body mini))))
-          (_ (setq vellumory--usual-height (cons body mini))))
+          ;; What the window lost is what they gained, up to a line's rounding.
+          (`(,usual . ,least) (unless (and (> passing least)
+                                           (< (abs (- (+ body passing) usual least))
+                                              (frame-char-height (window-frame window))))
+                                (setq vellumory--usual-height (cons body passing))))
+          (_ (setq vellumory--usual-height (cons body passing))))
         (car vellumory--usual-height))
     600))
 
