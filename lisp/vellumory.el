@@ -281,6 +281,8 @@ Lisp run by emacsclient) would have one fire within them."
 (defvar-local vellumory--refine-timer nil)
 (defvar-local vellumory--state-timer nil)
 (defvar-local vellumory--animation nil)
+(defvar-local vellumory--animation-target nil
+  "Window and offset, a cons, that the latest animated scroll leads to.")
 (defvar pixel-scroll-precision-mode)
 (defvar-local vellumory--watch nil)
 (defvar-local vellumory--read-stamp nil
@@ -1563,10 +1565,16 @@ With one page at a time, stop at the page's edge, and turn the page there."
           ;; A page is turned at once, not slid to across the gap.
           (and vellumory--single (vellumory--at-edge-p pixels)))
       (vellumory-scroll pixels)
-    (vellumory--stop-animation)
     (let* ((buffer (current-buffer)) (window (selected-window))
            (origin (vellumory--absolute-position window))
-           (target (vellumory--scroll-target origin pixels window)) (start (float-time)))
+           ;; The same way again before the last scroll arrived: from where that
+           ;; leads, or its rest would be lost and quick presses fall short.
+           (pending (and (timerp vellumory--animation) (eq (car vellumory--animation-target) window)
+                         (cdr vellumory--animation-target)))
+           (from (if (and pending (> (* pixels (- pending origin)) 0)) pending origin))
+           (target (vellumory--scroll-target from pixels window)) (start (float-time)))
+      (vellumory--stop-animation)
+      (setq vellumory--animation-target (cons window target))
       (vellumory--note-motion pixels)
       (setq vellumory--animation
             (run-with-timer

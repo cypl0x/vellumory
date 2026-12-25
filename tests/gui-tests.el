@@ -544,6 +544,32 @@ window's first line, and on point's line under a line highlight."
       (vellumory-first-page)
       (vellumory-gui--settle))))
 
+(ert-deftest vellumory-gui-quick-half-screens-add-up ()
+  "Half screens pressed while the last one still slides all count; the other
+way starts from the place in view."
+  (skip-unless (display-graphic-p))
+  (with-selected-window (get-buffer-window "reader.pdf" t)
+    (let ((vellumory-smooth-scroll t) (vellumory--single nil)
+          (half (round (* .5 (vellumory--screen-height))))
+          (arrive (lambda () (let ((deadline (+ (float-time) 3)))
+                               (while (and vellumory--animation (< (float-time) deadline))
+                                 (accept-process-output nil .01))))))
+      (unwind-protect
+          (progn
+            (vellumory-first-page)
+            (vellumory-gui--settle)
+            (dotimes (_ 3) (vellumory-half-screen-down) (sleep-for .02))
+            (funcall arrive)
+            (should (< (abs (- (vellumory--absolute-position) (* 3 half))) 2))
+            (vellumory-half-screen-down)
+            (sleep-for .03)
+            (let ((here (vellumory--absolute-position)))
+              (vellumory-half-screen-up)
+              (funcall arrive)
+              (should (< (abs (- (vellumory--absolute-position) (- here half))) 2))))
+        (vellumory-first-page)
+        (vellumory-gui--settle)))))
+
 (ert-deftest vellumory-gui-new-windows-show-the-same-place ()
   "A window split off a reader, below or beside, and a window showing it again
 show its place, as image-mode's new windows take the latest one's properties.

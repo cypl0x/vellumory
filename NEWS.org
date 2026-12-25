@@ -29,6 +29,8 @@ where the prebuilt archives are.
   is opened, with some of the page above it in view.
 - Highlighting or editing a document that is not a PDF, an EPUB say, says
   that only PDF files can be edited.
+- Corrected: scrolling by a screen or half a screen again before the last
+  scroll had arrived lost the rest of that one, so quick presses fell short.
 - ~beacon-mode~ no longer blinks over pages, which made them flash.
 - Reading mode reads untagged documents, most LaTeX papers among them, much
   better: the words of a drawing are no longer repeated below its picture,
