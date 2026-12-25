@@ -245,6 +245,16 @@ def darwinLinks (file : String) : IO (Array String) := do
     let path := ((line.trimAscii.toString.splitOn " (").head!)
     if path.startsWith "/nix/store/" then some path else none
 
+/-- Each of the store libraries PATHS with the name it has in one directory:
+    its own, or, when another library has that already, its package's before
+    it. The worker and qpdf were built with different OpenSSLs, say, and each
+    needs its own. A macOS program names every library it links by its path,
+    so any name serves. -/
+def libraryNames (paths : Array String) : Array (String × String) :=
+  paths.foldl (init := #[]) fun named path =>
+    let name := (FilePath.mk path).fileName.getD path
+    named.push (if named.any (·.1 == name) then s!"{storePackage path}-{name}" else name, path)
+
 /-- macOS: the worker in bin and the TOOLS in tools, every store library they
     link (and those link) in lib, found there by their run path, and every
     file signed again. The answer names each library, and each tool, with its
@@ -265,7 +275,7 @@ def bundleDarwin (package output : FilePath) (tools : List FilePath) : IO (Array
     unless found.contains next do
       found := found.push next
       pending := pending ++ (← darwinLinks next)
-  let named := found.map fun path => ((FilePath.mk path).fileName.getD path, path)
+  let named := libraryNames found
   for (name, path) in named do
     if let some (_, other) := named.find? fun (other, file) => other == name && file != path then
       throw <| IO.userError s!"Two different {name}: {path} and {other}"
