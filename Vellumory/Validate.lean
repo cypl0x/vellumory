@@ -246,10 +246,11 @@ def noteAssumed (file flavour : String) (profile : Option String) (report : Json
     directory that is the user's alone and gone afterwards; or OTHERWISE, if
     FILE is not encrypted or PASSWORD does not open it.
 
-    veraPDF 1.30 cannot read some documents encrypted with AES-256 (/R 6)
-    that qpdf and MuPDF read: of about one in sixty of those qpdf writes it
-    says that the right password is incorrect, and of about one in a hundred
-    that a string cannot be decrypted. -/
+    veraPDF before 1.30.3 cannot read some documents encrypted with AES-256
+    (/R 6) that qpdf and MuPDF read: of about one in forty it says that the
+    right password is incorrect (its hash of the password stops a round late,
+    veraPDF-library issue 1632), and of some that a string cannot be
+    decrypted. -/
 def withDecrypted (file password : String) (action : String → IO α) (otherwise : IO α) : IO α := do
   let qpdf ← Shell.locate Tools.qpdf
   let encrypted ← Shell.run <| Shell.capture { program := qpdf, args := #["--is-encrypted", file] }

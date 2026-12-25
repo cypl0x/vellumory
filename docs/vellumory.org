@@ -2721,7 +2721,8 @@ comparison tries the same password on the earlier version, so one from
 before you changed the password cannot be compared.  Batch validation in
 Dired asks for no passwords and reports such documents as errors.
 
-veraPDF 1.30 cannot read some documents encrypted with AES-256: it says that
+veraPDF before 1.30.3 cannot read some documents encrypted with AES-256
+(about one in forty): it says that
 their password is incorrect when it is the right one, or that a string
 cannot be decrypted; qpdf and MuPDF read them.  Vellumory then validates a copy without the encryption, in a
 directory only you can enter and deleted at once, and the report says so.
