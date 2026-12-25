@@ -29,6 +29,9 @@ where the prebuilt archives are.
   1.30.3 cannot read some documents encrypted with AES-256 that qpdf and
   MuPDF read (about one in forty).  A copy without the encryption
   is checked then, and the report says so.
+- In Doom, the menus are shown across the frame where the window is too
+  narrow for them, beside the page previews say; and a menu under the
+  window of a book does not make its pages smaller there either.
 - With one page at a time, a resting finger on the trackpad no longer turns
   the page.
 - Corrected: a click on the desk left of a page counted as one on the page,

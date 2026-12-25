@@ -215,6 +215,28 @@ Changing it shows at once in the documents in view.")
     ("a" "Inverted with a dark theme" vellumory-theme-auto :transient t)
     ("n" "Night mode" vellumory-night-mode :transient t)]])
 
+(defvar vellumory-dispatch--action nil
+  "A list of `transient-display-buffer-action' as it was, while a menu changed it.")
+
+(defun vellumory-dispatch--restore ()
+  "Show menus where they were shown before `vellumory-dispatch--roomy'."
+  (remove-hook 'transient-exit-hook #'vellumory-dispatch--restore)
+  (when vellumory-dispatch--action
+    (setq transient-display-buffer-action (car vellumory-dispatch--action)
+          vellumory-dispatch--action nil)))
+
+(defun vellumory-dispatch--roomy (columns)
+  "Show the menu about to open across the frame if it would be cut off.
+It needs COLUMNS.  Doom shows menus under the selected window, as wide as
+it: beside the page previews that is too narrow for the wider ones."
+  (when (and (null vellumory-dispatch--action)
+             (< (window-total-width) columns)
+             (> (frame-width) (window-total-width)))
+    (setq vellumory-dispatch--action (list transient-display-buffer-action)
+          transient-display-buffer-action
+          '(display-buffer-in-side-window (side . bottom) (dedicated . t) (inhibit-same-window . t)))
+    (add-hook 'transient-exit-hook #'vellumory-dispatch--restore)))
+
 (transient-define-prefix vellumory-dispatch-settings ()
   "How documents look and behave; every change shows at once.
 A change holds for this session: a star marks what is not the default.
@@ -270,7 +292,10 @@ Save keeps the changes, Copy gives them as Lisp for an init file."
     ("S" "Save for later sessions" vellumory-options-save :transient t)
     ("Y" "Copy as Lisp" vellumory-options-copy :transient t)
     ("X" "Back to the defaults" vellumory-options-reset :transient t)
-    ("," "Customize…" vellumory-dispatch--customize)]])
+    ("," "Customize…" vellumory-dispatch--customize)]]
+  (interactive)
+  (vellumory-dispatch--roomy 104)
+  (transient-setup 'vellumory-dispatch-settings))
 
 (transient-define-prefix vellumory-dispatch-book ()
   "The book view: turning, how this document is shown, how books look and turn.
@@ -314,7 +339,10 @@ every document, for this session unless saved."
     #("When a document opens" 0 21 (face transient-heading))
     ("ob" vellumory-dispatch-set-open-as-book)
     ("oc" vellumory-dispatch-set-book-cover)
-    ("oD" vellumory-dispatch-set-follow-document-display)]])
+    ("oD" vellumory-dispatch-set-follow-document-display)]]
+  (interactive)
+  (vellumory-dispatch--roomy 80)
+  (transient-setup 'vellumory-dispatch-book))
 
 (transient-define-prefix vellumory-dispatch ()
   "Every Vellumory command, grouped; each shows its own key too."
@@ -399,7 +427,10 @@ every document, for this session unless saved."
     ("!" "Check the setup (doctor)" vellumory-doctor)
     ("S" "The snapshot store" vellumory-store)
     ("s" "Settings…" vellumory-dispatch-settings)
-    ("," "Customize…" vellumory-dispatch--customize)]])
+    ("," "Customize…" vellumory-dispatch--customize)]]
+  (interactive)
+  (vellumory-dispatch--roomy 104)
+  (transient-setup 'vellumory-dispatch))
 
 (defun vellumory-dispatch--customize ()
   "Show every Vellumory option."

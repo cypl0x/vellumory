@@ -613,14 +613,20 @@ That is the largest scale factor of their frames, at least 1.0."
   "Return the body width in pixels of this buffer's window, or 800 without one."
   (if-let* ((w (vellumory--window))) (window-body-width w t) 800))
 
-(defun vellumory--passing-height (frame)
+(defun vellumory--passing-height (frame &optional below)
   "Return the pixels FRAME's minibuffer and passing windows take from its others.
 Passing are those of key hints and menus (which-key, transient), whose
-buffers' names begin with a space."
+buffers' names begin with a space: those as wide as FRAME, and one right
+under the window BELOW and as wide as it, where Doom shows a menu."
   (apply #'+ (window-pixel-height (minibuffer-window frame))
          (mapcar (lambda (window)
                    (if (and (eq (aref (buffer-name (window-buffer window)) 0) ?\s)
-                            (window-full-width-p window))
+                            (or (window-full-width-p window)
+                                (and below
+                                     (= (window-pixel-left window) (window-pixel-left below))
+                                     (= (window-pixel-width window) (window-pixel-width below))
+                                     (= (window-pixel-top window)
+                                        (+ (window-pixel-top below) (window-pixel-height below))))))
                        (window-pixel-height window) 0))
                  (window-list frame 'no-minibuffer))))
 
@@ -630,7 +636,7 @@ While the minibuffer, key hints or a menu take lines from the window, that
 is the height without them: the pages must not shrink and grow with each."
   (if-let* ((window (vellumory--window)))
       (let ((body (window-body-height window t))
-            (passing (vellumory--passing-height (window-frame window))))
+            (passing (vellumory--passing-height (window-frame window) window)))
         (pcase vellumory--usual-height
           ;; What the window lost is what they gained, up to a line's rounding.
           (`(,usual . ,least) (unless (and (> passing least)
