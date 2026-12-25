@@ -4411,7 +4411,12 @@ when it does not fit, written as Lisp when it is not the default, and reset."
         (should (string-match-p "vellumory-book-turn-style 'fade" lisp))
         (should (equal (car (read-from-string lisp))
                        (car (read-from-string (with-temp-buffer (vellumory-options-copy) (current-kill 0)))))))
-      (cl-letf (((symbol-function 'y-or-n-p) #'always)) (vellumory-options-reset))
+      ;; Only the options bound here: the suite's own settings stay as they are.
+      (let ((vellumory-options--known
+             (seq-filter (lambda (entry) (memq (car entry) '(vellumory-book-spine vellumory-book-turn-style
+                                                             vellumory-book-turn vellumory-smooth-scroll)))
+                         vellumory-options--known)))
+        (cl-letf (((symbol-function 'y-or-n-p) #'always)) (vellumory-options-reset)))
       (should (= vellumory-book-spine 14))
       (should (eq vellumory-book-turn-style 'leaf)))))
 
@@ -4483,6 +4488,13 @@ In another Emacs: a menu left open in batch keeps its keys active."
        (prin1-to-string
         `(progn
            (load "vellumory-autoloads" nil t)
+           ;; First, before a menu on a key has loaded anything: the
+           ;; right-click menu of a book no page of which was turned yet.
+           (require 'vellumory)
+           (require 'vellumory-context)
+           (with-temp-buffer
+             (setq vellumory--book-view t)
+             (vellumory-context--common (make-sparse-keymap)))
            (dolist (mode '(fundamental-mode dired-mode org-mode vellumory-mode))
              (with-temp-buffer
                (let ((major-mode mode))

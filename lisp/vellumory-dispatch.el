@@ -251,26 +251,26 @@ Save keeps the changes, Copy gives them as Lisp for an init file."
     ("bm" vellumory-dispatch-set-book-margin)
     ("bt" vellumory-dispatch-set-book-turn-style)
     ("bd" vellumory-dispatch-set-book-turn)]
-   ["Notes"
-    ("ni" vellumory-dispatch-set-note-input)
-    ("ns" vellumory-dispatch-set-annotation-text-size)]]
-  [["Presenting"
-    ("rt" vellumory-dispatch-set-present-transitions)
-    ("rd" vellumory-dispatch-set-present-follow-durations)
-    ("rm" vellumory-dispatch-set-present-monitor)
-    ("rb" vellumory-dispatch-set-present-background)]
-   ["Keep"
-    ("S" "Save for later sessions" vellumory-options-save :transient t)
-    ("Y" "Copy as Lisp for an init file" vellumory-options-copy :transient t)
-    ("X" "Back to the defaults" vellumory-options-reset :transient t)
-    ("," "Customize…" vellumory-dispatch--customize)]
    [:description "This document" :if vellumory-dispatch--document-p
     ("vb" vellumory-toggle-book-view :description vellumory-dispatch--book-state :transient t)
     ("v1" vellumory-toggle-single-page :description vellumory-dispatch--single-state :transient t)
     ("vd" vellumory-toggle-direction :description vellumory-dispatch--direction-state :transient t)
     ("vn" vellumory-night-mode :description vellumory-dispatch--night-state :transient t)
     ("vc" "Page colours…" vellumory-dispatch-colours)
-    ("B" "Book…" vellumory-dispatch-book)]])
+    ("B" "Book…" vellumory-dispatch-book)]]
+  [["Presenting"
+    ("rt" vellumory-dispatch-set-present-transitions)
+    ("rd" vellumory-dispatch-set-present-follow-durations)
+    ("rm" vellumory-dispatch-set-present-monitor)
+    ("rb" vellumory-dispatch-set-present-background)]
+   ["Notes"
+    ("ni" vellumory-dispatch-set-note-input)
+    ("ns" vellumory-dispatch-set-annotation-text-size)]
+   ["Keep"
+    ("S" "Save for later sessions" vellumory-options-save :transient t)
+    ("Y" "Copy as Lisp" vellumory-options-copy :transient t)
+    ("X" "Back to the defaults" vellumory-options-reset :transient t)
+    ("," "Customize…" vellumory-dispatch--customize)]])
 
 (transient-define-prefix vellumory-dispatch-book ()
   "The book view: turning, how this document is shown, how books look and turn.
@@ -310,7 +310,7 @@ every document, for this session unless saved."
     ("oD" vellumory-dispatch-set-follow-document-display)]
    ["Keep"
     ("S" "Save for later sessions" vellumory-options-save :transient t)
-    ("Y" "Copy as Lisp for an init file" vellumory-options-copy :transient t)
+    ("Y" "Copy as Lisp" vellumory-options-copy :transient t)
     ("X" "Back to the defaults" vellumory-options-reset :transient t)
     ("," "All settings…" vellumory-dispatch-settings)]])
 

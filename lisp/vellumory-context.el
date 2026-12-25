@@ -310,6 +310,8 @@
 (defun vellumory-context--common (menu)
   "Add the view, the colours, the panels, the settings and all commands to MENU."
   (require 'vellumory-options)
+  ;; Its options are shown, also before a page was ever turned.
+  (require 'vellumory-book)
   (vellumory-context--separator menu)
   (vellumory-context--layout menu)
   (when vellumory--book-view (vellumory-context--book menu))
