@@ -2159,7 +2159,47 @@ def testPageReflow : IO Unit := do
   ensure ((page.splitOn "Line 1: text and shapes").length > 1) "the page's words"
   let rejected ← try let _ ← Native.pageReflow doc 99 0; pure false catch _ => pure true
   ensure rejected "a page outside the document is refused"
-  IO.println "PASS a page as XHTML for reflowed reading"
+  -- An untagged page of two columns, as LaTeX makes them, with a diagram:
+  -- MuPDF divides it into parts, which are no tags of the document.
+  let line (font : String) (size x y : Nat) (text : String) := s!"BT /{font} {size} Tf {x} {y} Td ({text}) Tj ET\n"
+  let body (x y : Nat) (lines : List String) :=
+    String.join (lines.mapIdx fun i text => line "F1" 10 x (y - 12 * i) text)
+  let boxes := String.join ((List.range 5).map fun i =>
+    s!"330 {480 - 40 * i} 80 20 re S 370 {480 - 40 * i} m 370 {460 - 40 * i} l S\n" ++
+      line "F1" 8 340 (487 - 40 * i) s!"layer {i + 1}")
+  let turned := String.join ((List.range 5).map fun i =>
+    s!"430 {480 - 40 * i} 40 20 re S 410 {490 - 40 * i} m 430 {490 - 40 * i} l S\nBT /F1 6 Tf 0 1 -1 0 {450} {482 - 40 * i} Tm (turn{i}) Tj ET\n")
+  let page := line "F1" 9 60 760 "A running title" ++ line "F1" 9 540 760 "7" ++
+    "BT /F1 14 Tf 0 1 -1 0 30 300 Tm (stamp 1234.5678) Tj ET\n" ++
+    line "F2" 10 60 700 "2.1" ++ line "F2" 10 85 700 "Reading in columns" ++
+    body 60 680 ["The first paragraph of this column has words bro-", "ken at the ends of its lines, and well-known com-",
+      "pounds too. It has several lines so that the page is", "read as a column of text by whatever looks at it.",
+      "This sentence is not finished at the end, but goes on"] ++
+    body 320 700 ["at the top of the next column, where it ends. Then",
+      "comes the drawing, with words in it that belong to", "the drawing and to nothing else on this page."] ++
+    boxes ++ turned ++
+    body 320 270 ["Figure 1: Layers, one below the other."]
+  let doc ← Native.openDocument (Fixtures.document #["<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R /F2 6 0 R >> >> /Contents 4 0 R >>",
+    Fixtures.stream page, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>"]).toUTF8 ""
+  let html ← Native.pageReflow doc 0 0
+  let count (text : String) := (html.splitOn text).length - 1
+  let elements := html.splitOn "\n"
+  let whole (tag text : String) := elements.any fun e => e.startsWith s!"<{tag} " && (e.splitOn text).length == 2
+  ensure (whole "h3" "2.1 Reading in columns") s!"a heading is its number and title: {html}"
+  ensure (whole "p" "words broken at the ends") s!"a word broken at a line's end is one again: {html}"
+  ensure (count "well-known compounds" == 1) s!"a compound keeps its hyphen: {html}"
+  ensure (whole "p" "but goes on at the top of the next column") s!"a sentence goes on in the next column: {html}"
+  ensure (whole "vellumory-running" "A running title" && whole "vellumory-running" ">7<" && whole "vellumory-running" "stamp 1234.5678")
+    s!"running title and margin stamp: {html}"
+  ensure (count "<figure" == 1) s!"the drawing is one figure: {html}"
+  for i in [0:5] do
+    ensure (count s!"layer {i + 1}" == 1 && count s!"turn{i}" == 1 &&
+      !elements.any (fun e => e.startsWith "<p" && ((e.splitOn s!"turn{i}").length > 1 || (e.splitOn "layer ").length > 1)))
+      s!"a drawing's words are in the drawing only: {html}"
+  IO.println "PASS a page as XHTML for reflowed reading; columns, headings and drawings of untagged pages"
 
 def testContentBox : IO Unit := do
   let page (content : String) := s!"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents {content} >>"

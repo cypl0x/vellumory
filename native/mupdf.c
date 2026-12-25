@@ -1751,6 +1751,16 @@ typedef struct {
                           layout parts them (a line or block boundary) */
     int started;       /* the current element has text */
     float last_y, last_x;
+    int last_c;        /* the last character written, 0 after a space */
+    int compound;      /* the word being written has a hyphen already */
+    int hyphen;        /* a hyphen at a line's end, written or dropped once the
+                          next character is known */
+    /* The heading or paragraph of an untagged page still open, for a text
+       block that goes on with it: its tag, and its last block. */
+    const char *held;
+    fz_rect held_box;
+    float held_size;
+    int held_lines;
 } rf;
 
 static void rf_puts(rf *r, const char *s) { fz_append_string(r->ctx, r->out, s); }
@@ -1805,17 +1815,34 @@ static void rf_open_inline(rf *r, int style, int link) {
     r->style = style; r->link = link;
 }
 
-static void rf_open(rf *r, const char *tag, fz_rect bbox) {
-    rf_close_inline(r);
-    fz_append_printf(r->ctx, r->out, "<%s y=\"%.4f\">", tag, rf_y(r, bbox));
-    r->space = 0; r->started = 0;
-}
+static void rf_flush(rf *r);
 
 static void rf_close(rf *r, const char *tag) {
+    if (r->hyphen) rf_rune(r->ctx, r->out, r->hyphen);
     rf_close_inline(r);
     fz_append_printf(r->ctx, r->out, "</%s>\n", tag);
-    r->space = 0; r->started = 0;
+    r->space = 0; r->started = 0; r->hyphen = 0;
 }
+
+/* Close the element held open for a block that goes on with it. */
+static void rf_finish(rf *r) {
+    const char *tag = r->held;
+    if (!tag) return;
+    r->held = NULL;
+    rf_close(r, tag);
+    rf_flush(r);
+}
+
+static void rf_open(rf *r, const char *tag, fz_rect bbox) {
+    rf_finish(r);
+    rf_close_inline(r);
+    fz_append_printf(r->ctx, r->out, "<%s y=\"%.4f\">", tag, rf_y(r, bbox));
+    r->space = 0; r->started = 0; r->last_c = 0; r->compound = 0;
+}
+
+static int rf_letter(int c) { return fz_tolower(c) != fz_toupper(c); }
+static int rf_lower(int c) { return rf_letter(c) && fz_tolower(c) == c; }
+static int rf_hyphen(int c) { return c == '-' || c == 0x2010; }
 
 static int rf_link_at(rf *r, const fz_stext_char *ch) {
     fz_point c = { (ch->quad.ll.x + ch->quad.ur.x) / 2, (ch->quad.ll.y + ch->quad.ur.y) / 2 };
@@ -1825,8 +1852,19 @@ static int rf_link_at(rf *r, const fz_stext_char *ch) {
 }
 
 static void rf_char(rf *r, int c, int style, int link, const fz_stext_char *ch) {
+    if (r->hyphen) {
+        /* A word broken at the line's end is one again; a compound (a second
+           hyphen, or a capital or digit after this one) keeps its hyphen. */
+        int same_line = fabsf(ch->origin.y - r->last_y) < 0.6f * ch->size;
+        if (same_line || r->compound || !rf_lower(c)) {
+            rf_rune(r->ctx, r->out, r->hyphen);
+            r->compound = 1;
+        }
+        r->hyphen = 0; r->space = 0;
+    }
     int space = r->started && (r->space == 1 || (r->space == 2 &&
         !(fabsf(ch->origin.y - r->last_y) < 0.6f * ch->size && ch->quad.ll.x - r->last_x < 0.2f * ch->size)));
+    if (space) r->compound = 0;
     if (style != r->style || link != r->link) {
         rf_close_inline(r);
         if (space) fz_append_byte(r->ctx, r->out, ' ');
@@ -1834,8 +1872,10 @@ static void rf_char(rf *r, int c, int style, int link, const fz_stext_char *ch) 
         rf_open_inline(r, style, link);
     }
     if (space) fz_append_byte(r->ctx, r->out, ' ');
+    if (rf_hyphen(c)) r->compound = 1;
     r->space = 0;
     rf_rune(r->ctx, r->out, c);
+    r->last_c = c;
     r->started = 1;
     r->last_x = fmaxf(ch->quad.ur.x, ch->quad.lr.x);
     r->last_y = ch->origin.y;
@@ -1860,6 +1900,16 @@ static void rf_text(rf *r, const fz_stext_block *b) {
             int c = ch->c == '\t' ? ' ' : ch->c;
             if (rf_ignorable(c)) continue;
             if (c == ' ' && !r->pre) { r->space = 1; continue; }
+            if (!r->pre && rf_hyphen(c) && r->started && !r->space && rf_letter(r->last_c)) {
+                const fz_stext_char *rest = ch->next;
+                while (rest && (rest->c == ' ' || rf_ignorable(rest->c))) rest = rest->next;
+                if (!rest) {
+                    r->hyphen = c;
+                    r->last_x = fmaxf(ch->quad.ur.x, ch->quad.lr.x);
+                    r->last_y = ch->origin.y;
+                    break;
+                }
+            }
             int style = 0;
             if ((ch->flags & FZ_STEXT_BOLD) || (ch->font && fz_font_is_bold(r->ctx, ch->font))) style |= RF_BOLD;
             if (ch->font && fz_font_is_italic(r->ctx, ch->font)) style |= RF_ITALIC;
@@ -1912,6 +1962,7 @@ static void rf_image(rf *r, fz_rect area, fz_buffer *alt, int inline_image) {
     area = fz_intersect_rect(area, r->page);
     float w = area.x1 - area.x0, h = area.y1 - area.y0;
     if (fz_is_empty_rect(area) || w < 4 || h < 4) return;
+    if (!inline_image) rf_finish(r);
     if (!inline_image) fz_append_printf(ctx, r->out, "<figure y=\"%.4f\">", rf_y(r, area));
     fz_append_printf(ctx, r->out, "<img pw=\"%.1f\" ph=\"%.1f\" alt=\"", w, h);
     if (alt) {
@@ -1967,8 +2018,16 @@ static void rf_element(rf *r, const char *tag, fz_rect bbox, const fz_stext_bloc
     rf_flush(r);
 }
 
+/* Whether S is one of the divisions MuPDF makes of a page's columns and parts
+   when it segments it (stext-boxer.c).  They give the reading order; they are
+   not tags of the document, and its blocks are read as if S were not there. */
+static int rf_split(const fz_stext_struct *s) {
+    return s->standard == FZ_STRUCTURE_DIV && !strcmp(s->raw, "Split");
+}
+
 static void rf_struct(rf *r, const fz_stext_struct *s, int top) {
     const fz_stext_block *first = s->first_block;
+    if (rf_split(s)) { rf_blocks(r, first, top); return; }
     fz_rect bbox = rf_bbox(first, 0);
     /* Artifacts, and the nameless elements MuPDF makes of marked content
        outside the structure tree: running text at the top of a tagged
@@ -2051,6 +2110,15 @@ static int rf_lines(const fz_stext_block *b) {
     return n;
 }
 
+/* Whether block B is one line to the eye: a running title and the page number
+   far from it are two of MuPDF's lines side by side. */
+static int rf_one_line(const fz_stext_block *b) {
+    const fz_stext_line *first = b->u.t.first_line;
+    for (const fz_stext_line *line = first; line; line = line->next)
+        if (line->bbox.y0 >= first->bbox.y1 || line->bbox.y1 <= first->bbox.y0) return 0;
+    return first != NULL;
+}
+
 /* The element for a text block by its layout: a heading, code or a paragraph. */
 static const char *rf_layout_tag(rf *r, const fz_stext_block *b) {
     float sum = 0;
@@ -2073,9 +2141,74 @@ static const char *rf_layout_tag(rf *r, const fz_stext_block *b) {
     return "p";
 }
 
+/* The size of block B's first character, and that character in *C. */
+static float rf_first(const fz_stext_block *b, int *c) {
+    for (fz_stext_line *line = b->u.t.first_line; line; line = line->next)
+        for (fz_stext_char *ch = line->first_char; ch; ch = ch->next)
+            if (ch->c != ' ' && !rf_ignorable(ch->c)) { *c = ch->c; return ch->size; }
+    *c = 0;
+    return 0;
+}
+
+/* Whether block B goes on with the element TAG that block BOX of LINES lines
+   ended, whose last character is LAST: MuPDF breaks a paragraph at a line that
+   ends short, after a displayed formula and at the end of a column. */
+static int rf_goes_on(rf *r, const char *tag, fz_rect box, int lines, float size, int last,
+                      const fz_stext_block *b) {
+    int c;
+    float next = rf_first(b, &c), left = b->bbox.x0 - box.x0;
+    if (!c || fabsf(next - size) > 0.05f * size) return 0;
+    /* A heading's number and its title stand on one line. */
+    if (tag[0] == 'h' && lines == 1 && rf_lines(b) == 1 && fabsf(b->bbox.y0 - box.y0) < 0.3f * size)
+        return b->bbox.x0 >= box.x1 && b->bbox.x0 - box.x1 < 3 * size;
+    /* A sentence goes on: at the same left edge just below, or at the top of
+       a column further right.  Short labels are not sentences. */
+    if (!rf_lower(c) || last == '.' || last == '!' || last == '?' || last == ':' || last == ';'
+        || box.x1 - box.x0 < 12 * size)
+        return 0;
+    if (b->bbox.x0 > box.x1 - size) return b->bbox.y0 < box.y0;
+    return fabsf(left) < 2.5f * size && b->bbox.y0 >= box.y1 - size && b->bbox.y0 - box.y1 < 1.2f * size;
+}
+
+/* The last character of block B. */
+static int rf_last(const fz_stext_block *b) {
+    int c = 0;
+    for (fz_stext_line *line = b->u.t.first_line; line; line = line->next)
+        for (fz_stext_char *ch = line->first_char; ch; ch = ch->next)
+            if (ch->c != ' ' && !rf_ignorable(ch->c)) c = ch->c;
+    return c;
+}
+
+/* Text block B of an untagged page as a heading or paragraph TAG, or as more
+   of the one before it. */
+static void rf_held_element(rf *r, const char *tag, const fz_stext_block *b) {
+    int c;
+    float size = rf_first(b, &c);
+    int lines = rf_lines(b);
+    const fz_stext_block *next = b->next;
+    int last = rf_last(b);
+    /* A bold line that a sentence runs on from is no heading. */
+    if (tag[0] == 'h' && (rf_hyphen(last) || last == ',' ||
+        (next && next->type == FZ_STEXT_BLOCK_TEXT && rf_goes_on(r, "p", b->bbox, lines, size, last, next))))
+        tag = "p";
+    if (r->held && rf_goes_on(r, r->held, r->held_box, r->held_lines, r->held_size, r->last_c, b) &&
+        (r->held[0] == 'p' || !strcmp(r->held, tag))) {
+        if (r->space != 1) r->space = 2;
+    } else {
+        rf_open(r, tag, b->bbox);
+        r->held = tag;
+    }
+    rf_text(r, b);
+    r->held_box = b->bbox; r->held_size = size; r->held_lines = lines;
+}
+
 /* Text block B as one element TAG; "pre" keeps its lines. */
 static void rf_text_element(rf *r, const char *tag, const fz_stext_block *b) {
     int code = tag[0] == 'p' && tag[1] == 'r';
+    if (!r->structured && !r->inline_depth && !code && tag[0] != 'v') {
+        rf_held_element(r, tag, b);
+        return;
+    }
     rf_open(r, tag, b->bbox);
     if (code) r->pre = 1; else r->inline_depth++;
     rf_text(r, b);
@@ -2120,13 +2253,13 @@ static void rf_region_figure(rf *r, int i) {
 static void rf_region_emit(rf *r, int i) {
     if (r->regions[i].done) return;
     r->regions[i].done = 1;
-    if ((r->inline_depth || r->pre) && r->npending < (int)(sizeof r->pending / sizeof *r->pending))
+    if ((r->inline_depth || r->pre || r->held) && r->npending < (int)(sizeof r->pending / sizeof *r->pending))
         r->pending[r->npending++] = i;
     else rf_region_figure(r, i);
 }
 
 static void rf_flush(rf *r) {
-    if (r->inline_depth || r->pre) return;
+    if (r->inline_depth || r->pre || r->held) return;
     for (int k = 0; k < r->npending; ++k) rf_region_figure(r, r->pending[k]);
     r->npending = 0;
 }
@@ -2162,7 +2295,13 @@ static void rf_blocks(rf *r, const fz_stext_block *first, int top) {
             if (top && !r->structured) {
                 float h = r->page.y1 - r->page.y0;
                 int margin = b->bbox.y1 <= r->page.y0 + 0.08f * h || b->bbox.y0 >= r->page.y1 - 0.08f * h;
-                if (margin && rf_lines(b) == 1) { rf_text_element(r, "vellumory-running", b); break; }
+                /* Turned text at the page's side, as arXiv's stamp, is no more. */
+                float w = r->page.x1 - r->page.x0;
+                fz_stext_line *line = b->u.t.first_line;
+                if (line && fabsf(line->dir.y) > 0.9f &&
+                    (b->bbox.x1 <= r->page.x0 + 0.08f * w || b->bbox.x0 >= r->page.x1 - 0.08f * w))
+                    margin = 1;
+                if (margin && rf_one_line(b)) { rf_text_element(r, "vellumory-running", b); break; }
             }
             /* Text outside a tagged page's structure is an artifact. */
             if (top && r->structured) { rf_text_element(r, "vellumory-running", b); break; }
@@ -2199,7 +2338,7 @@ static void rf_sizes(const fz_stext_block *first, int *histogram) {
 static int rf_tagged(const fz_stext_block *first) {
     for (const fz_stext_block *b = first; b; b = b->next)
         if (b->type == FZ_STEXT_BLOCK_STRUCT && b->u.s.down &&
-            (b->u.s.down->raw[0] || rf_tagged(b->u.s.down->first_block)))
+            ((b->u.s.down->raw[0] && !rf_split(b->u.s.down)) || rf_tagged(b->u.s.down->first_block)))
             return 1;
     return 0;
 }
@@ -2231,14 +2370,16 @@ static void rf_candidates(rf *r, const fz_stext_block *first, int capacity) {
         float w = box.x1 - box.x0, h = box.y1 - box.y0;
         if (fz_is_empty_rect(box)) continue;
         if (b->type == FZ_STEXT_BLOCK_VECTOR) {
-            /* Page backgrounds and rules are not drawings. */
-            if (w * h > 0.7f * page_area || w < 1.5f || h < 1.5f) continue;
+            /* Page backgrounds are not drawings.  Rules are none by
+               themselves, but one that touches parts of a drawing, as the
+               arrows between boxes do, holds them together. */
+            if (w * h > 0.7f * page_area) continue;
         } else if (b->type == FZ_STEXT_BLOCK_IMAGE) {
             /* Small images stay in their line of text. */
             if (rf_skip_image(r, box) || (h < 2.5f * r->body && w < 8 * r->body)) continue;
         } else continue;
         rf_region *g = &r->regions[r->nregions++];
-        g->rect = box; g->members = 1; g->images = b->type == FZ_STEXT_BLOCK_IMAGE; g->done = 0;
+        g->rect = box; g->members = b->type == FZ_STEXT_BLOCK_IMAGE || (w >= 1.5f && h >= 1.5f); g->images = b->type == FZ_STEXT_BLOCK_IMAGE; g->done = 0;
     }
 }
 
@@ -2369,6 +2510,7 @@ lean_obj_res vellumory_native_page_reflow(b_lean_obj_arg handle, uint32_t number
         fz_append_printf(ctx, r.out, "<vellumory-page n=\"%u\" size=\"%.1f\" width=\"%.1f\">\n",
                          number + 1, r.body, r.page.x1 - r.page.x0);
         rf_blocks(&r, text->first_block, 1);
+        rf_finish(&r);
         rf_flush(&r);
         rf_close_inline(&r);
         rf_puts(&r, "</vellumory-page>\n");
