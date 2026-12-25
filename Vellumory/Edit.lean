@@ -447,7 +447,7 @@ def Operation.qpdfArgs (op : Operation) (input output : String) (pdfa : Option N
   | .attach file key description _ => #[input, s!"--update-from-json={output}.update.json", output,
       "--add-attachment", pathArg file, s!"--key={key}",
       s!"--description={if description.isEmpty then (FilePath.mk file).fileName.getD file else description}",
-      s!"--mimetype={mimeType file}", "--replace", "--"] ++ deterministic
+      s!"--mimetype={mimeType file}", s!"@{output}.dates", "--replace", "--"] ++ deterministic
   | .detach key => #[input, s!"--update-from-json={output}.update.json", output, s!"--remove-attachment={key}",
       s!"@{output}.args"] ++ deterministic
   -- veraPDF's work, not qpdf's (`repairMetadata`): these are never run.
@@ -489,7 +489,7 @@ inductive Step where
     removed after the edit). -/
 def sideFiles (output : String) : Array String :=
   #[s!"{output}.fixed", s!"{output}.update.json", s!"{output}.xmp", s!"{output}.args", s!"{output}.password", s!"{output}.annotated",
-    s!"{output}.stage.pdf", s!"{output}.stage.pdf.update.json", s!"{output}.stage.pdf.args", s!"{output}.attachment"]
+    s!"{output}.stage.pdf", s!"{output}.stage.pdf.update.json", s!"{output}.stage.pdf.args", s!"{output}.stage.pdf.dates", s!"{output}.attachment"]
 
 /-- qpdf can lose a JSON update of an object inside an object stream: a PDF/A-4f
     document's /AF array kept its old value, and qpdf exited 0 (qpdf 12.3.2). As
@@ -604,6 +604,7 @@ def Operation.steps (op : Operation) (input output scratch : String) (pdfa : Opt
     -- in the file; then the new one joins them.
     #[.native (Metadata.checkAttachable input file), .native (streamArguments input pdfa s!"{output}.args"),
       .tool Tools.qpdf (flatten input scratch), .native (Metadata.dissociate scratch key s!"{stage}.update.json"),
+      .native (Metadata.attachmentDates file s!"{stage}.dates"),
       .tool Tools.qpdf (op.qpdfArgs scratch stage pdfa),
       .native (Metadata.associate stage key relationship s!"{output}.update.json"),
       .tool Tools.qpdf ((Operation.metadata #[] #[] "").qpdfArgs stage output pdfa)]

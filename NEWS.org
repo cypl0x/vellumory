@@ -60,6 +60,8 @@ where the prebuilt archives are.
   ~vellumory-immediate-budget~: scaling the preview up kept Emacs busy
   longer than the page took to render (on the screen the first change
   came after 46 to 58 ms, now 22 to 29).
+- An attachment keeps the modification date of the file attached, as the
+  file system has it.  It got the time of attaching (qpdf's =--moddate=).
 - In a validation report ~l~ validates again and shows veraPDF's log too:
   what its parser noted of the file, such as which stream lacks its
   end-of-line marker (veraPDF's =--addlogs=).

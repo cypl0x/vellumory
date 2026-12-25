@@ -64,6 +64,28 @@ def isoDate? (pdf : String) : Option String := do
     if oh == "00" && om == "00" then return time ++ "Z"
     return time ++ s!"{sign}{oh}:{om}"
 
+/-- The PDF date, in UTC, of SECONDS since the Unix epoch (the civil date
+    from the day count, as in Howard Hinnant's `civil_from_days`). -/
+def pdfDateOfEpoch (seconds : Int) : String :=
+  let rest := (seconds.fmod 86400).toNat
+  let z := seconds.fdiv 86400 + 719468
+  let era := z.fdiv 146097
+  let doe := (z - era * 146097).toNat
+  let yoe := (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365
+  let doy := doe - (365 * yoe + yoe / 4 - yoe / 100)
+  let mp := (5 * doy + 2) / 153
+  let day := doy - (153 * mp + 2) / 5 + 1
+  let month := if mp < 10 then mp + 3 else mp - 9
+  let year := (yoe : Int) + era * 400 + (if month ≤ 2 then 1 else 0)
+  let two := fun (n : Nat) => if n < 10 then s!"0{n}" else toString n
+  s!"D:{year}{two month}{two day}{two (rest / 3600)}{two (rest % 3600 / 60)}{two (rest % 60)}Z"
+
+/-- qpdf's argument file ARGS for attaching FILE: its modification date as the
+    file system has it. qpdf alone says the time of attaching. -/
+def attachmentDates (file args : String) : IO Unit := do
+  let modified := (← System.FilePath.metadata file).modified
+  IO.FS.writeFile args s!"--moddate={pdfDateOfEpoch modified.sec}\n"
+
 /-- An ISO 8601 date or date-time (`YYYY-MM-DD[Thh:mm[:ss[.f]][Z|±hh:mm]]`)
     as a PDF date, or none if it does not parse. -/
 def pdfDate? (iso : String) : Option String := do

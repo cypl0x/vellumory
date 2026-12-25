@@ -712,6 +712,16 @@ def testAssociatedFiles : IO Unit := do
     ensure (text a "relationship" == "Source" && text a "mimetype" == "text/x-org" &&
       (a.getObjValAs? Bool "associated").toOption == some true) s!"associated source: {a.compress}"
     ensure ((← embedded ()) == before + 1) "one embedded file added"
+    -- The attachment's modification date is the file's, not the time of attaching.
+    ensure (Metadata.pdfDateOfEpoch 0 == "D:19700101000000Z" &&
+        Metadata.pdfDateOfEpoch 1580702706 == "D:20200203040506Z" &&
+        Metadata.pdfDateOfEpoch 951782400 == "D:20000229000000Z" &&
+        Metadata.pdfDateOfEpoch 1798761599 == "D:20261231235959Z")
+      s!"PDF date of an epoch: {Metadata.pdfDateOfEpoch 1580702706}"
+    let listed ← IO.Process.output { cmd := Tools.qpdf, args := #["--list-attachments", "--verbose", doc.toString] }
+    let expected := Metadata.pdfDateOfEpoch (← source.metadata).modified.sec
+    ensure ((listed.stdout.splitOn s!"modification date: {expected}").length > 1)
+      s!"attachment's date {expected}: {listed.stdout}"
     -- Replaced (as an export does again): the first version leaves the file.
     IO.FS.writeFile source "* Second version\n"
     let _ ← Edit.apply store doc (.attach source.toString "doc.org" "Org source" "Source")
