@@ -37,6 +37,10 @@
 (declare-function org-noter--valid-session "org-noter-core" (session))
 (declare-function org-noter--get-location-page "org-noter-core" (location))
 (declare-function org-noter--get-location-top "org-noter-core" (location))
+(declare-function org-noter--get-location-left "org-noter-core" (location))
+(declare-function vellumory--flash "vellumory-sync" (quads))
+(defvar org-noter-arrow-delay)
+(defvar vellumory-sync-context-points)
 (declare-function org-noter--doc-location-change-handler "org-noter-core" ())
 (declare-function org-noter--parse-root "org-noter-core" (&optional info))
 (declare-function org-noter--narrow-to-root "org-noter-core" (ast))
@@ -75,6 +79,9 @@ valid."
 (defvar-local vellumory-noter--precise-page nil
   "Page (zero-based) of the latest precise location.
 It may lie below the page at the top of the window.")
+
+(defconst vellumory-noter--line-height 14
+  "Points of the page highlighted at a note's place: about a line of text.")
 
 (defun vellumory-noter--size (page)
   "Return (WIDTH . HEIGHT) of the zero-based PAGE in points."
@@ -123,14 +130,23 @@ in `vellumory-noter--precise-page'."
 
 (defun vellumory-noter--goto-location (mode location window)
   "Scroll WINDOW to org-noter's LOCATION and return t.
-Only for MODE `vellumory-mode'.  The location's top, a fraction of its
-page's height, is shown at the top of WINDOW."
+Only for MODE `vellumory-mode'.  A place on the page is shown a little
+below the top of WINDOW and highlighted for a moment, from the note's left
+edge on when that is known; a negative `org-noter-arrow-delay', which
+turns org-noter's own arrow off, turns that off too."
   (when (eq mode 'vellumory-mode)
-    (let* ((page (1- (org-noter--get-location-page location)))
-           (top (or (org-noter--get-location-top location) 0))
-           (height (cdr (vellumory-noter--size page))))
+    (pcase-let* ((page (1- (org-noter--get-location-page location)))
+                 (top (or (org-noter--get-location-top location) 0))
+                 (`(,width . ,height) (vellumory-noter--size page))
+                 (left (* width (or (org-noter--get-location-left location) 0)))
+                 (y (* top height)))
       (with-selected-window window
-        (vellumory--restore-position `((page . ,page) (y . ,(* top height))))
+        (when (and (> top 0) (not (and (numberp (bound-and-true-p org-noter-arrow-delay))
+                                       (< org-noter-arrow-delay 0))))
+          (let ((bottom (min height (+ y vellumory-noter--line-height))))
+            (vellumory--flash `((,page ,(vector left y width y width bottom left bottom))))))
+        (vellumory--restore-position
+         `((page . ,page) (y . ,(max 0 (- y vellumory-sync-context-points)))))
         (vellumory--refresh t))
       t)))
 

@@ -932,6 +932,21 @@ without contents keeps its previews and says why."
                 (should (eq (selected-window) sidebar)))
               (select-window reader)
               (should-not (vellumory--shown vellumory--outline-buffer))
+              ;; One key hides the sidebar and shows it again as it was, from
+              ;; the document and from the sidebar.
+              (vellumory-sidebar-toggle)
+              (should-not (window-with-parameter 'window-side))
+              (vellumory-sidebar-toggle)
+              (should (vellumory--shown vellumory--thumbnail-buffer))
+              (vellumory-sidebar-switch)
+              (select-window (vellumory--shown vellumory--outline-buffer))
+              (vellumory-sidebar-toggle)
+              (should-not (window-with-parameter 'window-side))
+              (should (eq (selected-window) reader))
+              (vellumory-sidebar-toggle)
+              (should (vellumory--shown vellumory--outline-buffer))
+              (should (eq (selected-window) reader))
+              (vellumory-sidebar-switch)
               ;; Closing the sidebar closes it rather than showing the other view.
               (vellumory-thumbnails)
               (should-not (vellumory--shown vellumory--thumbnail-buffer))

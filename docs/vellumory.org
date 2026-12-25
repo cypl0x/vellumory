@@ -1156,7 +1156,8 @@ right-click menu has the same choices as radio buttons.
 The recolouring is done by the renderer, so text stays crisp, and the
 page previews in the sidebar follow the pages.  Parts of a page not yet
 rendered are filled with the colour the paper will have, so a dark page
-never flashes white while it renders.  Search and selection highlights
+never flashes white while it renders.  What surrounds the pages is a shade
+of their paper (~vellumory-desk-follows-pages~).  Search and selection highlights
 are blended to stay visible on dark pages.  When you change your Emacs
 theme, documents in theme colours, or inverted with a dark theme, are
 drawn again to match.  Set ~vellumory-theme~ to start every document in the
@@ -1233,8 +1234,10 @@ read are kept in the buffer.
 - Key: = :: Larger text (~text-scale-increase~).
 - Key: - :: Smaller text (~text-scale-decrease~).
 - Key: 0 (vellumory-reflow-reset-size) :: The normal text size again.
-- Key: { (vellumory-reflow-narrower) :: Shorter lines, by five characters.
-- Key: } (vellumory-reflow-wider) :: Longer lines, by five characters.
+- Key: { (vellumory-reflow-narrower) :: Shorter lines, by five characters
+  (with evil ~<~).
+- Key: } (vellumory-reflow-wider) :: Longer lines, by five characters (with
+  evil ~>~).
 - Key: C (vellumory-reflow-cycle-colours) :: Cycle the colours (next
   section).
 - Key: I (vellumory-reflow-toggle-images) :: Show figures as pictures, or as
@@ -1681,6 +1684,9 @@ its label (see [[*Moving by page]]).
 #+attr_texinfo: :compact t
 - Key: T (vellumory-thumbnails) :: Show or hide page previews in the left
   sidebar.
+- Key: b (vellumory-sidebar-toggle) :: Hide the sidebar, or show it again as it
+  was; the first time with the contents, if the document has any.  The key
+  works in the document and in the sidebar.
 - Key: s (vellumory-sidebar-switch) :: Switch the sidebar between the page
   previews and the contents.  With no sidebar, show the previews.  A click
   on the "Pages" or "Contents" tab at the top of the sidebar does the same.
@@ -2999,7 +3005,9 @@ org-noter keeps notes in step with a document.  Once org-noter is loaded,
 its sessions run on Vellumory documents:
 
 - the notes follow the page in view;
-- a note opens its page, at its height;
+- a note opens its page, at its height, and its place is highlighted for a
+  moment (~vellumory-sync-flash-seconds~; a negative ~org-noter-arrow-delay~
+  turns that off);
 - precise notes start at the selected text, or at a click on any visible
   page, not only the top one;
 - the selected text starts the note's text;
@@ -3013,6 +3021,15 @@ A session also runs on what Vellumory reads through a conversion: DjVu,
 DVI and office documents (see [[*Other formats]]).  The notes name that file,
 not its conversion, and the first session on a file waits until it is
 converted.  pdf-tools is not needed for any of this.
+
+By default org-noter opens a frame for each session and closes the session's
+frame when it ends, also when the session was started in the frame you work
+in.  To stay in one frame, as with an Emacs daemon:
+
+#+begin_src emacs-lisp
+(setq org-noter-always-create-frame nil
+      org-noter-kill-frame-at-session-end nil)
+#+end_src
 
 * Batch work in Dired
 :PROPERTIES:
@@ -3630,6 +3647,10 @@ A small example:
   theme is dark and the original while it is light.  ~C-c C-d~ cycles the
   first three, and ~vellumory-night-mode~ inverts one document's pages.
   Default: ~nil~.
+- User Option: vellumory-desk-follows-pages :: Colour what surrounds inverted
+  or theme-coloured pages after them.  ~nil~ always uses the face
+  ~vellumory-desk~; so does a customized face, and so do pages in their
+  original colours.  Default: ~t~.
 - User Option: vellumory-content-padding :: Pixels of paper kept on each
   side when fitting the content to the window (~c~).  Default: ~12~.
 - User Option: vellumory-header-line :: Show the page, zoom and status in

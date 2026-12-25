@@ -45,6 +45,7 @@
 (declare-function vellumory--theme-params "vellumory" ())
 (declare-function vellumory--confidential-p "vellumory" ())
 (declare-function vellumory-sidebar-switch "vellumory-navigation" (&optional event))
+(declare-function vellumory-sidebar-toggle "vellumory-navigation" ())
 (declare-function vellumory--pump "vellumory" ())
 (declare-function vellumory-mark-page "vellumory-edit" (&optional page))
 (declare-function vellumory-unmark-all "vellumory-edit" ())
@@ -396,6 +397,7 @@ Those on the screen stay until the new ones are rendered, as the pages do."
     (define-key map (kbd "RET") #'vellumory-thumbnail-visit)
     (define-key map (kbd "T") #'quit-window)
     (define-key map (kbd "s") #'vellumory-sidebar-switch)
+    (define-key map (kbd "b") #'vellumory-sidebar-toggle)
     ;; Marking pages for export, as files are marked in Dired.
     (define-key map (kbd "m") #'vellumory-thumbnail-mark-page)
     (define-key map (kbd "u") #'vellumory-thumbnail-unmark-page)

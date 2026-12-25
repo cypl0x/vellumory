@@ -378,6 +378,18 @@ everything back.  Without consult it is an ordinary completion."
   (defvar consult-buffer-sources)
   (add-to-list 'consult-buffer-sources 'vellumory-consult-source-documents 'append))
 
+;;;; beacon: no blinking over pages
+
+(defun vellumory--no-beacon-p ()
+  "Whether this buffer is a document or its page previews.
+Point there is a place in the strip of page images, not a cursor to find
+again, and beacon's blink inserts text beside the images: each scroll by a
+screen would shift them and flash."
+  (derived-mode-p 'vellumory-mode 'vellumory-thumbnails-mode))
+
+(with-eval-after-load 'beacon
+  (add-hook 'beacon-dont-blink-predicates #'vellumory--no-beacon-p))
+
 ;;;; embark: the selection or the page in view
 
 (defun vellumory-embark-target ()

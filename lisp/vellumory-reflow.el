@@ -570,6 +570,15 @@ That is with the night colours, or `auto' while the pages are inverted."
     buffer))
 
 ;;;###autoload
+(defun vellumory-reflow--show-in (window buffer)
+  "Show BUFFER in WINDOW, which stays dedicated if it was.
+The pages and their reflowed text are one document in two views; a window
+kept for the document, as org-noter keeps one, shows either."
+  (let ((dedicated (window-dedicated-p window)))
+    (set-window-dedicated-p window nil)
+    (set-window-buffer window buffer)
+    (set-window-dedicated-p window dedicated)))
+
 (defun vellumory-reflow (&optional window automatic)
   "Read this document reflowed to the window, or return to its pages.
 The text flows in one column at `vellumory-reflow-measure' characters, in
@@ -590,7 +599,7 @@ for being narrow, to give it back to the pages when it widens."
            (height (with-current-buffer source (alist-get 'height (aref vellumory--pages page))))
            (target (cons page (/ (alist-get 'y position) (max 1 height))))
            (buffer (vellumory-reflow--buffer-for source)))
-      (set-window-buffer window buffer)
+      (vellumory-reflow--show-in window buffer)
       (with-current-buffer buffer
         (setq vellumory-reflow--automatic automatic)
         (let ((dark (vellumory-reflow--dark-p)))
@@ -629,7 +638,7 @@ for being narrow, to give it back to the pages when it widens."
           (setf (alist-get window vellumory--window-positions)
                 (cons position (vellumory--window-size window))))))
     (set-window-margins window nil nil)
-    (set-window-buffer window source)))
+    (vellumory-reflow--show-in window source)))
 
 (defun vellumory-reflow-goto-page (page)
   "Read from one-based PAGE on."

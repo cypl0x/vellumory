@@ -136,6 +136,11 @@ inverts one document's pages."
   :type '(choice (const :tag "Original" nil) (const :tag "Theme colours" tint)
                  (const :tag "Inverted luminance" invert)
                  (const :tag "Inverted with a dark theme" auto)))
+(defcustom vellumory-desk-follows-pages t
+  "Colour the surround of inverted or theme-coloured pages after them.
+Nil always uses the face `vellumory-desk', as pages in their original
+colours do.  A customized face is used in any case."
+  :type 'boolean)
 (defcustom vellumory-smooth-scroll t "Animate screen-wise scrolling." :type 'boolean)
 (defcustom vellumory-smooth-scroll-duration 0.11 "Seconds per animated scroll." :type 'number)
 (defcustom vellumory-header-line t "Show document status in the header line." :type 'boolean)
@@ -650,6 +655,7 @@ alternate between two; LEFT, a tile's edge in its page, says which."
 ;;;; Layout
 
 (defvar-local vellumory--paper-remap nil "Face remapping that colours unrendered pages, or nil.")
+(defvar-local vellumory--desk-remap nil "Face remapping that colours what surrounds pages, or nil.")
 
 (defun vellumory--invert-luminance (colour)
   "COLOUR with its luminance inverted and its hue kept.
@@ -667,12 +673,31 @@ with `tint' paper is the theme's background, inverted it is black."
     ('tint (face-background 'default nil t))
     ('invert (vellumory--invert-luminance (face-background 'vellumory-paper nil t)))))
 
+(defun vellumory--desk-colour ()
+  "The colour around pages in the page colours in effect, or nil for the face's.
+A shade of the paper: a bright surround beside dark pages, or a grey one
+beside a theme's own, would be the most conspicuous thing in the window.
+Nil too when `vellumory-desk' was customized or set by a theme."
+  (when-let* ((vellumory-desk-follows-pages)
+              ((not (or (get 'vellumory-desk 'customized-face) (get 'vellumory-desk 'saved-face)
+                        (get 'vellumory-desk 'theme-face))))
+              (paper (vellumory--paper-colour))
+              (rgb (color-name-to-rgb paper)))
+    (let ((toward (if (color-dark-p rgb) 1.0 0.0)))
+      (apply #'color-rgb-to-hex
+             (append (mapcar (lambda (c) (+ (* 0.86 c) (* 0.14 toward))) rgb) '(2))))))
+
 (defun vellumory--update-paper ()
-  "Colour unrendered pages as `vellumory--paper-colour' says."
+  "Colour unrendered pages and what surrounds pages after the page colours.
+See `vellumory--paper-colour' and `vellumory--desk-colour'."
   (when vellumory--paper-remap (face-remap-remove-relative vellumory--paper-remap))
+  (when vellumory--desk-remap (face-remap-remove-relative vellumory--desk-remap))
   (setq vellumory--paper-remap
         (when-let* ((colour (vellumory--paper-colour)))
-          (face-remap-add-relative 'vellumory-paper :background colour))))
+          (face-remap-add-relative 'vellumory-paper :background colour))
+        vellumory--desk-remap
+        (when-let* ((colour (vellumory--desk-colour)))
+          (face-remap-add-relative 'vellumory-desk :background colour))))
 
 (defun vellumory--layout ()
   "Lay out every page as placeholder tiles.  No raster work is requested."
@@ -2459,7 +2484,8 @@ Mouse events inside an area arrive prefixed with its id.")
                        ("v" . vellumory-visual) ("M-s l" . vellumory-consult-line)
                        ("t" . vellumory-page-text) ("r" . vellumory-reload) ("R" . vellumory-reload)
                        ("o" . vellumory-outline) ("i" . vellumory-consult-heading) ("L" . vellumory-goto-page-label)
-                       ("T" . vellumory-thumbnails) ("s" . vellumory-sidebar-switch) ("C-c C-d" . vellumory-cycle-theme)
+                       ("T" . vellumory-thumbnails) ("s" . vellumory-sidebar-switch) ("b" . vellumory-sidebar-toggle)
+                       ("C-c C-d" . vellumory-cycle-theme)
                        ("/" . vellumory-search) ("C-s" . vellumory-search) ("C-M-s" . vellumory-search-regexp)
                        ("M-n" . vellumory-search-next) ("M-p" . vellumory-search-previous)
                        ("M-s c" . vellumory-search-clear) ("M-s o" . vellumory-occur) ("M-w" . vellumory-copy-selection)
@@ -2523,6 +2549,7 @@ Mouse events inside an area arrive prefixed with its id.")
     ["Columns that follow each other" vellumory-follow-split]
     ["Zoom in" vellumory-zoom-in] ["Zoom out" vellumory-zoom-out]
     ["Cycle page colours" vellumory-cycle-theme] "--"
+    ["Show or hide the sidebar" vellumory-sidebar-toggle]
     ["Page previews" vellumory-thumbnails] ["Contents sidebar" vellumory-outline]
     ["Switch sidebar: previews or contents" vellumory-sidebar-switch] "--"
     ["Find text…" vellumory-search] ["Next match" vellumory-search-next]

@@ -171,6 +171,7 @@
    ["Around"
     ("t" "Page previews" vellumory-thumbnails)
     ("O" "Contents" vellumory-outline)
+    ("b" "Show or hide the sidebar" vellumory-sidebar-toggle)
     ("TAB" "Switch the sidebar" vellumory-sidebar-switch)
     ("P" "Present" vellumory-present)
     ("F" "Follow across windows" vellumory-follow-split)]]

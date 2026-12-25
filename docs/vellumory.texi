@@ -1793,7 +1793,8 @@ right-click menu has the same choices as radio buttons.
 The recolouring is done by the renderer@comma{} so text stays crisp@comma{} and the
 page previews in the sidebar follow the pages.  Parts of a page not yet
 rendered are filled with the colour the paper will have@comma{} so a dark page
-never flashes white while it renders.  Search and selection highlights
+never flashes white while it renders.  What surrounds the pages is a shade
+of their paper (@code{vellumory-desk-follows-pages}).  Search and selection highlights
 are blended to stay visible on dark pages.  When you change your Emacs
 theme@comma{} documents in theme colours@comma{} or inverted with a dark theme@comma{} are
 drawn again to match.  Set @code{vellumory-theme} to start every document in the
@@ -1923,11 +1924,13 @@ The normal text size again.
 @item @kbd{@{} (@code{vellumory-reflow-narrower})
 @kindex @{
 @findex vellumory-reflow-narrower
-Shorter lines@comma{} by five characters.
+Shorter lines@comma{} by five characters
+  (with evil @code{<}).
 @item @kbd{@}} (@code{vellumory-reflow-wider})
 @kindex @}
 @findex vellumory-reflow-wider
-Longer lines@comma{} by five characters.
+Longer lines@comma{} by five characters (with
+  evil @code{>}).
 @item @kbd{C} (@code{vellumory-reflow-cycle-colours})
 @kindex C
 @findex vellumory-reflow-cycle-colours
@@ -2581,6 +2584,12 @@ its label (see @ref{Moving by page}).
 @findex vellumory-thumbnails
 Show or hide page previews in the left
   sidebar.
+@item @kbd{b} (@code{vellumory-sidebar-toggle})
+@kindex b
+@findex vellumory-sidebar-toggle
+Hide the sidebar@comma{} or show it again as it
+  was; the first time with the contents@comma{} if the document has any.  The key
+  works in the document and in the sidebar.
 @item @kbd{s} (@code{vellumory-sidebar-switch})
 @kindex s
 @findex vellumory-sidebar-switch
@@ -4538,7 +4547,9 @@ its sessions run on Vellumory documents:
 @item
 the notes follow the page in view;
 @item
-a note opens its page@comma{} at its height;
+a note opens its page@comma{} at its height@comma{} and its place is highlighted for a
+moment (@code{vellumory-sync-flash-seconds}; a negative @code{org-noter-arrow-delay}
+turns that off);
 @item
 precise notes start at the selected text@comma{} or at a click on any visible
 page@comma{} not only the top one;
@@ -4556,6 +4567,15 @@ A session also runs on what Vellumory reads through a conversion: DjVu@comma{}
 DVI and office documents (see @ref{Other formats}).  The notes name that file@comma{}
 not its conversion@comma{} and the first session on a file waits until it is
 converted.  pdf-tools is not needed for any of this.
+
+By default org-noter opens a frame for each session and closes the session's
+frame when it ends@comma{} also when the session was started in the frame you work
+in.  To stay in one frame@comma{} as with an Emacs daemon:
+
+@lisp
+(setq org-noter-always-create-frame nil
+      org-noter-kill-frame-at-session-end nil)
+@end lisp
 
 @node Batch work in Dired
 @chapter Batch work in Dired
@@ -5489,6 +5509,13 @@ Page colours: @code{nil} for the original@comma{} @code{tint}
   theme is dark and the original while it is light.  @code{C-c C-d} cycles the
   first three@comma{} and @code{vellumory-night-mode} inverts one document's pages.
   Default: @code{nil}.
+@end defopt
+
+@defopt vellumory-desk-follows-pages
+Colour what surrounds inverted
+  or theme-coloured pages after them.  @code{nil} always uses the face
+  @code{vellumory-desk}; so does a customized face@comma{} and so do pages in their
+  original colours.  Default: @code{t}.
 @end defopt
 
 @defopt vellumory-content-padding

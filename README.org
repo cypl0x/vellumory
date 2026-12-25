@@ -314,7 +314,8 @@ figure as a picture and its caption below, in the Emacs theme's colours./
 - *Every line of text* (=M-s l=): with consult, pages follow your choice
   as you move through the candidates; =consult-line= and Doom's
   =SPC s s= are remapped to it in documents.
-- *Contents sidebar* (=o=), page previews (=T=), =s= to switch between
+- *Contents sidebar* (=o=), page previews (=T=), =b= to hide the sidebar
+  or show it again, =s= to switch between
   them; headings (=i=, Doom's =SPC m .=): with consult, as
   =consult-org-heading= in Org, each by its path of titles, narrowed by
   level, its place shown as you move; those of every open document with
@@ -1304,6 +1305,7 @@ only with a reason.  The manual lists every option.
 | Regexp search, occur         | =C-M-s=, =M-s o=                      | same                              |
 | Back, forward                | =B= =N=                               | =C-o= =C-i=                       |
 | Contents, previews, switch   | =o=, =T=, =s=                         | =o=, =t=, =s=                     |
+| Show or hide the sidebar     | =b=                                   | =b=                               |
 | Text of the page             | =t=                                   | =T=                               |
 | Follow a link by its label   | =f=                                   | =f=                               |
 | Keyboard caret, copy         | =v=, =M-w=                            | =v=, =y=                          |
@@ -1357,6 +1359,8 @@ you:
   keep yours.
 - evil-snipe is turned off in documents and their sidebars, where =s=,
   =f= and =t= mean the sidebar, links and previews.
+- =beacon-mode= does not blink in documents and page previews: its blink
+  shifts the page images, which then flash.
 
 * Troubleshooting
 :PROPERTIES:

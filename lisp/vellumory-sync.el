@@ -95,22 +95,28 @@ The first to return a list (FILE LINE COLUMN) replaces the location; AUCTeX's
                    (y . ,(max 0 (- (alist-get 'y box) vellumory-sync-context-points))))))
     (display-buffer buffer)
     (with-current-buffer buffer
-      (setq vellumory--sync-flash (vellumory--sync-boxes boxes))
+      (vellumory--flash (vellumory--sync-boxes boxes))
       (if (not vellumory--pages)
           ;; Still opening: the first layout goes there.
           (setq vellumory--pending-position target)
         (vellumory--remember-position)
         (vellumory--restore-position target)
-        (vellumory--refresh t))
-      (when (timerp vellumory--sync-flash-timer) (cancel-timer vellumory--sync-flash-timer))
-      (setq vellumory--sync-flash-timer
-            (run-with-timer vellumory-sync-flash-seconds nil
-                            (lambda ()
-                              (when (buffer-live-p buffer)
-                                (with-current-buffer buffer
-                                  (setq vellumory--sync-flash nil)
-                                  (vellumory--refresh t)))))))
+        (vellumory--refresh t)))
     buffer))
+
+(defun vellumory--flash (quads)
+  "Highlight QUADS, page → list of quad vectors, for a moment.
+They show from the next refresh on, for `vellumory-sync-flash-seconds'."
+  (setq vellumory--sync-flash quads)
+  (when (timerp vellumory--sync-flash-timer) (cancel-timer vellumory--sync-flash-timer))
+  (let ((buffer (current-buffer)))
+    (setq vellumory--sync-flash-timer
+          (run-with-timer vellumory-sync-flash-seconds nil
+                          (lambda ()
+                            (when (buffer-live-p buffer)
+                              (with-current-buffer buffer
+                                (setq vellumory--sync-flash nil)
+                                (vellumory--refresh t))))))))
 
 ;;;###autoload
 (defun vellumory-sync-forward (&optional pdf)

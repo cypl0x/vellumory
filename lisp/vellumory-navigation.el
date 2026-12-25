@@ -231,6 +231,7 @@ the one-based entry number."
     (define-key map (kbd "p") #'outline-previous-visible-heading)
     (define-key map (kbd "o") #'vellumory-outline-return)
     (define-key map (kbd "s") #'vellumory-sidebar-switch)
+    (define-key map (kbd "b") #'vellumory-sidebar-toggle)
     map))
 
 (define-derived-mode vellumory-outline-mode special-mode "PDF Contents"
@@ -342,10 +343,40 @@ switches that sidebar.  The selected window stays selected."
                    (user-error (if (eq vellumory--navigation-state 'loading) "The contents are still loading"
                                  "This document has no contents (outline); its pages are shown")))
                (vellumory--show-thumbnails)))))
-      ;; Closing the sidebar later closes it, not shows the other view again.
+      ;; Closing the sidebar later closes it, not shows the other view again:
+      ;; neither as the window's former buffer nor as the one it was made for.
       (set-window-prev-buffers window nil)
+      (set-window-parameter window 'quit-restore
+                            (list 'window 'window (get-buffer-window source) (window-buffer window)))
+      (set-window-parameter window 'quit-restore-prev nil)
       (when from-sidebar (select-window window))
       window)))
+
+(defvar-local vellumory--sidebar-last nil
+  "View `vellumory-sidebar-toggle' last closed: `thumbnails' or `outline'.")
+
+(defun vellumory-sidebar-toggle ()
+  "Close the sidebar, or show it again with the view it had.
+The first time that is the contents, or the page previews of a document
+without contents.  The document's window stays selected."
+  (interactive)
+  (let ((source (or (vellumory--sidebar-source) (user-error "Not a document or its sidebar"))))
+    (unless (buffer-live-p source) (user-error "The PDF buffer has been closed"))
+    ;; First, from a sidebar: its window is deleted below, and selecting makes
+    ;; the document's buffer current for the caller too.
+    (when-let* (((not (eq source (current-buffer)))) (reader (get-buffer-window source)))
+      (select-window reader))
+    (with-current-buffer source
+      (let ((outline (vellumory--shown vellumory--outline-buffer))
+            (thumbnails (vellumory--shown vellumory--thumbnail-buffer)))
+        (cond
+         ((or outline thumbnails)
+          (setq vellumory--sidebar-last (if outline 'outline 'thumbnails))
+          (dolist (window (list outline thumbnails))
+            (when (window-live-p window) (delete-window window))))
+         ((and (vellumory--has-contents-p) (not (eq vellumory--sidebar-last 'thumbnails)))
+          (vellumory--show-outline))
+         (t (vellumory--show-thumbnails)))))))
 
 (defvar vellumory--sidebar-tab-map
   (let ((map (make-sparse-keymap)))

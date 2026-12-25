@@ -16,6 +16,20 @@ where the prebuilt archives are.
 - Corrected: an SVG picture in an EPUB, as the cover of most of Project
   Gutenberg's books is, was put together from wrongly stretched parts and
   looked cut or doubled.
+- ~b~ hides the sidebar, or shows it again as it was
+  (~vellumory-sidebar-toggle~).
+- Corrected: a sidebar opened as the contents and switched to the page
+  previews showed the contents again when it was closed.
+- What surrounds inverted or theme-coloured pages takes a shade of their
+  paper (~vellumory-desk-follows-pages~).
+- Reading mode works in a dedicated window, as org-noter's document window
+  is; it failed with "Window is dedicated".  With evil, ~<~ and ~>~ make its
+  lines shorter and longer.
+- org-noter: the place of a note is highlighted for a moment when the note
+  is opened, with some of the page above it in view.
+- Highlighting or editing a document that is not a PDF, an EPUB say, says
+  that only PDF files can be edited.
+- ~beacon-mode~ no longer blinks over pages, which made them flash.
 - The worker also finds veraPDF and ocrmypdf where Homebrew and MacPorts put
   them, which an Emacs started from the Dock does not have on its PATH; a
   program that is missing is named, with what to do.

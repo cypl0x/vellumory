@@ -53,6 +53,19 @@
     (insert-file-contents-literally file nil 0 2)
     (equal (buffer-string) "\x1f\x8b")))
 
+(defun vellumory--pdf-p (file)
+  "Whether FILE is a PDF, or may be one and is for the worker to try.
+A PDF says so in its first kilobyte; a damaged one may not, and one
+compressed with gzip, which is edited packed, does not."
+  (or (not (file-readable-p file))
+      (string-match-p "\\.pdf\\'" (downcase file))
+      (vellumory--gzip-p file)
+      (with-temp-buffer
+        (set-buffer-multibyte nil)
+        (insert-file-contents-literally file nil 0 1024)
+        (goto-char (point-min))
+        (and (search-forward "%PDF-" nil t) t))))
+
 (defun vellumory--edit-file ()
   "Return the local file that edits of this document change.
 Signal a user error for virtual and converted documents, and for
@@ -70,6 +83,9 @@ documents not visited from a local file."
                   (user-error "%s is remote or in an archive and only read: write a copy (%s) and edit that"
                               (file-name-nondirectory (or buffer-file-name (buffer-name)))
                               (substitute-command-keys "\\<vellumory-mode-map>\\[vellumory-write-copy]")))))
+    (unless (vellumory--pdf-p file)
+      (user-error "%s is not a PDF: Vellumory shows it, but highlights, notes and other edits are made in PDF files only"
+                  (file-name-nondirectory file)))
     ;; An edit replaces the file by a new one written beside it.
     (unless (and (file-writable-p file) (file-writable-p (file-name-directory file)))
       (user-error "%s or its folder is read-only: write a copy (%s) and edit that"

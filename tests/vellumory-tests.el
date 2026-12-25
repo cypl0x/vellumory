@@ -2165,6 +2165,30 @@ its position names: the layout counts positions, inserting the text once."
             ;; A note's place opens the reader there.
             (org-noter--doc-goto-location '(3 . 0.5))
             (should (= (alist-get 'page (vellumory--reading-position (get-buffer-window reader))) 2))
+            ;; It is in view with some of the page above it, and highlighted.
+            ;; Batch Emacs scrolls by whole strips: what is asked for counts.
+            (let* ((y (* 0.5 (cdr (vellumory-noter--size 1)))) asked
+                   (spy (lambda (position &rest _) (setq asked position))))
+              (advice-add 'vellumory--restore-position :before spy)
+              (unwind-protect (org-noter--doc-goto-location '(2 0.5 . 0.25))
+                (advice-remove 'vellumory--restore-position spy))
+              (should (equal asked `((page . 1) (y . ,(- y vellumory-sync-context-points)))))
+              (pcase-let ((`((1 ,quad)) vellumory--sync-flash))
+                (should (= (aref quad 1) y))
+                (should (= (aref quad 0) (* 0.25 (car (vellumory-noter--size 1)))))))
+            (let ((org-noter-arrow-delay -1) (vellumory--sync-flash nil))
+              (org-noter--doc-goto-location '(3 0.5 . 0.25))
+              (should-not vellumory--sync-flash))
+            ;; Reading mode shows in the session's dedicated window, and the
+            ;; pages again, and the window stays the session's.
+            (let ((window (get-buffer-window reader)))
+              (set-window-dedicated-p window t)
+              (with-selected-window window (vellumory-reflow))
+              (should (eq (buffer-local-value 'major-mode (window-buffer window)) 'vellumory-reflow-mode))
+              (should (window-dedicated-p window))
+              (with-selected-window window (vellumory-reflow-quit))
+              (should (eq (window-buffer window) reader))
+              (should (window-dedicated-p window)))
             (vellumory--update-page)
             (should (equal (org-noter--doc-approx-location) '(3 . 0)))
             (should (equal (org-noter--get-current-view) [paged 3]))
@@ -4179,7 +4203,40 @@ the theme's background with `tint', black when inverted."
       (vellumory--update-paper)
       (should (equal (plist-get (cadr (assq 'vellumory-paper face-remapping-alist)) :background)
                      (face-background 'default nil t)))
-      (should (= (length face-remapping-alist) 1)))))
+      (should (= (cl-count 'vellumory-paper face-remapping-alist :key #'car) 1)))))
+
+(ert-deftest vellumory-surround-takes-the-page-colours ()
+  "What surrounds pages is a shade of their paper; pages in their original
+colours, a customized face and the option leave the face alone."
+  (with-temp-buffer
+    (let ((desk (lambda () (vellumory--update-paper)
+                  (plist-get (cadr (assq 'vellumory-desk face-remapping-alist)) :background))))
+      (let ((vellumory-theme nil)) (should-not (funcall desk)))
+      (let ((vellumory-theme 'invert))
+        (should (equal (funcall desk) "#232323"))
+        (let ((vellumory-desk-follows-pages nil)) (should-not (funcall desk)))
+        (unwind-protect (progn (put 'vellumory-desk 'saved-face '((t :background "red")))
+                               (should-not (funcall desk)))
+          (put 'vellumory-desk 'saved-face nil))
+        (should (funcall desk)))
+      ;; A light theme's paper has a darker surround.
+      (cl-letf (((symbol-function 'vellumory--paper-colour) (lambda () "white")))
+        (should (equal (funcall desk) "#dbdbdb"))))))
+
+(ert-deftest vellumory-edits-refuse-what-is-not-a-pdf ()
+  "An EPUB is refused by name; a PDF is one by its start or its name."
+  (let ((directory (make-temp-file "vellumory-kind-" t)))
+    (unwind-protect
+        (cl-flet ((file (name text) (let ((file (expand-file-name name directory)))
+                                      (write-region text nil file nil 'quiet) file)))
+          (with-temp-buffer
+            (setq-local vellumory--source-file (file "book.epub" "PK\3\4mimetype"))
+            (should (string-match-p "book.epub is not a PDF"
+                                    (cadr (should-error (vellumory--edit-file) :type 'user-error))))
+            (dolist (pdf (list (file "download" "junk\n%PDF-1.7\n") (file "damaged.PDF" "junk")))
+              (setq vellumory--source-file pdf)
+              (should (equal (vellumory--edit-file) pdf)))))
+      (delete-directory directory t))))
 
 (ert-deftest vellumory-theme-commands ()
   "Page-colour commands set the document's colours and redraw its pages and

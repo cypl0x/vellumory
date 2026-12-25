@@ -155,7 +155,7 @@ state."
     "/" #'vellumory-search "?" #'vellumory-evil-search-backward
     "n" #'vellumory-search-next "N" #'vellumory-search-previous
     "f" #'vellumory-follow-link "F" #'vellumory-follow-link
-    "o" #'vellumory-outline "O" #'vellumory-consult-heading "s" #'vellumory-sidebar-switch
+    "o" #'vellumory-outline "O" #'vellumory-consult-heading "s" #'vellumory-sidebar-switch "b" #'vellumory-sidebar-toggle
     "t" #'vellumory-thumbnails "T" #'vellumory-page-text "I" #'vellumory-details "V" #'vellumory-validate "gS" #'vellumory-syntax "D" #'vellumory-diff
     "y" #'vellumory-copy-selection
     "m" #'vellumory-point-to-register "'" #'vellumory-jump-to-register
@@ -173,11 +173,11 @@ state."
     (kbd "RET") #'vellumory-outline-activate "go" #'vellumory-outline-activate
     (kbd "TAB") #'outline-cycle (kbd "<backtab>") #'outline-cycle-buffer
     "j" #'outline-next-visible-heading "k" #'outline-previous-visible-heading
-    "q" #'quit-window "o" #'quit-window "s" #'vellumory-sidebar-switch)
+    "q" #'quit-window "o" #'quit-window "s" #'vellumory-sidebar-switch "b" #'vellumory-sidebar-toggle)
   (evil-define-key* 'normal vellumory-thumbnails-mode-map
     (kbd "RET") #'vellumory-thumbnail-visit
     "j" #'vellumory-thumbnail-next "k" #'vellumory-thumbnail-previous
-    "q" #'quit-window "t" #'quit-window "s" #'vellumory-sidebar-switch
+    "q" #'quit-window "t" #'quit-window "s" #'vellumory-sidebar-switch "b" #'vellumory-sidebar-toggle
     ;; Marking pages for export, as in the plain map.
     "m" #'vellumory-thumbnail-mark-page "u" #'vellumory-thumbnail-unmark-page
     "U" #'vellumory-thumbnail-unmark-all "x" #'vellumory-thumbnail-export-marked)
@@ -201,6 +201,9 @@ state."
 (declare-function vellumory-reflow-reset-size "vellumory-reflow" ())
 (declare-function vellumory-reflow-cycle-colours "vellumory-reflow" ())
 (declare-function vellumory-reflow-outline "vellumory-reflow" ())
+(declare-function vellumory-reflow-narrower "vellumory-reflow" (count))
+(declare-function vellumory-reflow-wider "vellumory-reflow" (count))
+(declare-function vellumory-reflow-toggle-images "vellumory-reflow" ())
 (declare-function vellumory-reflow-next-page "vellumory-reflow" (count))
 (declare-function vellumory-reflow-previous-page "vellumory-reflow" (count))
 (declare-function shr-next-link "shr" ())
@@ -211,6 +214,9 @@ state."
   (evil-define-key* 'normal vellumory-reflow-mode-map
     "q" #'vellumory-reflow-quit "zr" #'vellumory-reflow "g?" #'vellumory-reflow-menu "?" #'vellumory-reflow-menu
     "+" #'text-scale-increase "-" #'text-scale-decrease "=" #'vellumory-reflow-reset-size
+    ;; { and } stay evil's paragraphs; its shifts have nothing to do here.
+    "<" #'vellumory-reflow-narrower ">" #'vellumory-reflow-wider
+    "I" #'vellumory-reflow-toggle-images
     "C" #'vellumory-reflow-cycle-colours "gO" #'vellumory-reflow-outline
     "]]" #'vellumory-reflow-next-page "[[" #'vellumory-reflow-previous-page
     (kbd "TAB") #'shr-next-link (kbd "<backtab>") #'shr-previous-link))
