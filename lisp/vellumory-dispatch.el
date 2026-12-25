@@ -276,14 +276,14 @@ Save keeps the changes, Copy gives them as Lisp for an init file."
   "The book view: turning, how this document is shown, how books look and turn.
 The entries under This document are remembered for it; the options hold for
 every document, for this session unless saved."
-  [:if vellumory-dispatch--document-p
-   [:description vellumory-dispatch--book-heading
+  ;; Three columns a row: a frame of 80 columns shows all of them.
+  [[:description vellumory-dispatch--book-heading :if vellumory-dispatch--document-p
     ("n" "Forward" vellumory-next-page :transient t)
     ("p" "Back" vellumory-previous-page :transient t)
     ("<" "First page" vellumory-first-page :transient t)
     (">" "Last page" vellumory-last-page :transient t)
     ("g" "Page…" vellumory-goto-page)]
-   ["This document"
+   [:description "This document" :if vellumory-dispatch--document-p
     ("b" vellumory-toggle-book-view :description vellumory-dispatch--book-state :transient t)
     ("c" vellumory-cycle-spread :description vellumory-dispatch--cover-state
      :inapt-if-not vellumory-dispatch--book-p :transient t)
@@ -293,26 +293,28 @@ every document, for this session unless saved."
     ("+" "Larger" vellumory-zoom-in :transient t)
     ("-" "Smaller" vellumory-zoom-out :transient t)
     ("N" vellumory-night-mode :description vellumory-dispatch--night-state :transient t)
-    ("C" "Page colours…" vellumory-dispatch-colours)]]
+    ("C" "Page colours…" vellumory-dispatch-colours)]
+   ["Keep"
+    ("S" "Save for later sessions" vellumory-options-save :transient t)
+    ("Y" "Copy as Lisp" vellumory-options-copy :transient t)
+    ("X" "Back to the defaults" vellumory-options-reset :transient t)
+    ("," "All settings…" vellumory-dispatch-settings)]]
   [["How books look"
     ("os" vellumory-dispatch-set-book-spine)
     ("om" vellumory-dispatch-set-book-margin)
     ("oa" vellumory-dispatch-set-book-adapt)
     ("ok" vellumory-dispatch-set-desk-follows-pages)
     ("of" "Colour of the surround…" vellumory-dispatch--desk-face)]
+   ;; Two columns: a window beside the page previews shows no more.
    ["How pages turn"
     ("op" vellumory-dispatch-set-book-turn-style)
     ("od" vellumory-dispatch-set-book-turn)
-    ("oS" vellumory-dispatch-set-smooth-scroll)]
-   ["When a document opens"
+    ("oS" vellumory-dispatch-set-smooth-scroll)
+    ""
+    #("When a document opens" 0 21 (face transient-heading))
     ("ob" vellumory-dispatch-set-open-as-book)
     ("oc" vellumory-dispatch-set-book-cover)
-    ("oD" vellumory-dispatch-set-follow-document-display)]
-   ["Keep"
-    ("S" "Save for later sessions" vellumory-options-save :transient t)
-    ("Y" "Copy as Lisp" vellumory-options-copy :transient t)
-    ("X" "Back to the defaults" vellumory-options-reset :transient t)
-    ("," "All settings…" vellumory-dispatch-settings)]])
+    ("oD" vellumory-dispatch-set-follow-document-display)]])
 
 (transient-define-prefix vellumory-dispatch ()
   "Every Vellumory command, grouped; each shows its own key too."
