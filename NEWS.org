@@ -36,6 +36,8 @@ where the prebuilt archives are.
   a mouse that has come to rest.  A selection cleared at once stays cleared.
 - Corrected: a document left alone for more than five minutes while others
   were read could come back as an empty page.
+- Pages without colour take half the memory for the parts drawn ahead (21 MB
+  instead of 44 on the PDF standard).
 - Pinching with two fingers on a trackpad zooms, around the spot under the
   pointer; it did nothing to be seen before.
 - Corrected: reading mode took a whole chapter of an EPUB for its heading and

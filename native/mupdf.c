@@ -499,11 +499,30 @@ static int write_all(int fd, const void *data, size_t length) {
     return 1;
 }
 
-/* Write the P6 raster of PIX (HEADER, then ROWS rows of STRIDE bytes) to PATH:
+/* Make PIX, RGB of WIDTH by ROWS pixels, one byte a pixel, row after row at the
+   start of its samples, if all of them are grey: most pages are black text on
+   white.  Returns 0, with PIX as it was, when one has a colour. */
+static int make_grey(fz_pixmap *pix, size_t width, size_t rows) {
+    for (size_t y = 0; y < rows; ++y) {
+        const unsigned char *p = pix->samples + y * pix->stride;
+        unsigned char coloured = 0;
+        for (size_t x = 0; x < width; ++x)
+            coloured |= (unsigned char)((p[3 * x] ^ p[3 * x + 1]) | (p[3 * x] ^ p[3 * x + 2]));
+        if (coloured) return 0;
+    }
+    unsigned char *out = pix->samples;
+    for (size_t y = 0; y < rows; ++y) {
+        const unsigned char *p = pix->samples + y * pix->stride;
+        for (size_t x = 0; x < width; ++x) *out++ = p[3 * x];
+    }
+    return 1;
+}
+
+/* Write the raster of PIX (HEADER, then ROWS rows of STRIDE bytes) to PATH:
    to a pending file first, renamed into place, so a reader never sees part of
    one. Written from here, the pixels need no second buffer. */
 static void write_ppm_file(fz_context *ctx, const char *path, const char *header, size_t header_length,
-                           const fz_pixmap *pix, size_t stride, size_t rows) {
+                           const fz_pixmap *pix, size_t stride, size_t rows, int packed) {
     static unsigned counter;
     char pending[4096];
     if (snprintf(pending, sizeof(pending), "%s.pending-%ld-%u", path, (long)getpid(),
@@ -512,7 +531,7 @@ static void write_ppm_file(fz_context *ctx, const char *path, const char *header
     int fd = open(pending, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
     if (fd < 0) fz_throw(ctx, FZ_ERROR_SYSTEM, "Cannot create %s: %s", pending, strerror(errno));
     int ok = write_all(fd, header, header_length);
-    if (pix->stride == (ptrdiff_t)stride) ok = ok && write_all(fd, pix->samples, stride * rows);
+    if (packed || pix->stride == (ptrdiff_t)stride) ok = ok && write_all(fd, pix->samples, stride * rows);
     else for (size_t y = 0; ok && y < rows; ++y) ok = write_all(fd, pix->samples + y * pix->stride, stride);
     int saved = errno;
     if (close(fd) != 0 && ok) { ok = 0; saved = errno; }
@@ -637,7 +656,11 @@ lean_obj_res vellumory_native_render(b_lean_obj_arg handle, b_lean_obj_arg cooki
         size_t length = header_length + stride * rows;
         size = length;
         if (*lean_string_cstr(path)) {
-            write_ppm_file(ctx, lean_string_cstr(path), header, (size_t)header_length, pix, stride, rows);
+            /* A third of the bytes to write, to hold in memory (the strips are
+               on a tmpfs) and for Emacs to read. */
+            int grey = make_grey(pix, right - left, rows);
+            if (grey) { header[1] = '5'; stride /= 3; size = header_length + stride * rows; }
+            write_ppm_file(ctx, lean_string_cstr(path), header, (size_t)header_length, pix, stride, rows, grey);
             result = lean_alloc_sarray(1, 0, 0);
         } else {
             result = lean_alloc_sarray(1, length, length);
@@ -3937,7 +3960,8 @@ static int ppm_number(const unsigned char *b, size_t n, size_t *i, unsigned *out
     return 1;
 }
 
-/* The pixels of a binary PPM file (8-bit RGB), or NULL; *bytes is the whole file. */
+/* The pixels of a binary PPM or PGM file as 8-bit RGB, or NULL; *bytes is what
+   holds them. */
 static unsigned char *ppm_read(const char *path, unsigned *w, unsigned *h, unsigned char **bytes) {
     FILE *f = fopen(path, "rb");
     if (!f) return NULL;
@@ -3956,10 +3980,17 @@ static unsigned char *ppm_read(const char *path, unsigned *w, unsigned *h, unsig
     fclose(f);
     size_t i = 2;
     unsigned maxval;
-    if (n < 2 || b[0] != 'P' || b[1] != '6' || !ppm_number(b, n, &i, w) || !ppm_number(b, n, &i, h) ||
+    if (n < 2 || b[0] != 'P' || (b[1] != '6' && b[1] != '5') || !ppm_number(b, n, &i, w) || !ppm_number(b, n, &i, h) ||
         !ppm_number(b, n, &i, &maxval) || maxval != 255 || i >= n) { free(b); return NULL; }
     ++i; /* the single whitespace before the pixels */
-    if (n - i < (size_t)*w * *h * 3) { free(b); return NULL; }
+    size_t pixels = (size_t)*w * *h;
+    if (b[1] == '5') {
+        unsigned char *rgb = n - i < pixels ? NULL : malloc(pixels ? pixels * 3 : 1);
+        if (rgb) for (size_t k = 0; k < pixels; ++k) memset(rgb + 3 * k, b[i + k], 3);
+        free(b);
+        return *bytes = rgb;
+    }
+    if (n - i < pixels * 3) { free(b); return NULL; }
     *bytes = b;
     return b + i;
 }

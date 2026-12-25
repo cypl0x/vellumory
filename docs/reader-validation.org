@@ -553,6 +553,22 @@ after 26.5 → 23.7, page 5 after 20.9 → 20.4.  On the screen (=screenbench --
 the six runs printed the same morning without it, in 20.6–49.5.  Scrolling did
 not change: worst steps 2.7–4.5 ms with it, 2.9–12.7 without (ten runs each).
 
+** Pages without colour are written as grey (2026-12-25)
+A strip whose pixels are all grey is now written with one byte a pixel (PGM)
+instead of three (PPM).  Emacs reads both in the same loop.  The strips are on
+a tmpfs, so they are memory.  120 steps from page 5 of ISO 32000, and through
+the 15 pages of a paper, old and new in turn, two or three runs each with
+a white and with a dark default face (Emacs 31.1 on X):
+
+| Document  | Strips | Of them grey | Before  | After   |
+|-----------+--------+--------------+---------+---------|
+| ISO 32000 |     23 |           18 | 43.8 MB | 21.5 MB |
+| paper     |     25 |           20 | 43.7 MB | 21.2 MB |
+
+The CPU time of Emacs (360–390 and 360–400 ms on ISO 32000, 480–500 and
+490–520 on the paper) and of the worker, the time of a step and the memory of
+both processes did not change beyond the spread of the runs.
+
 ** One worker for every document (measured, 2026-10-28)
 The worker used to be one process per document: a worker with one small
 document has 40.5 MB resident and 10 threads (6 render, 1 document, runtime),

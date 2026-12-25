@@ -1780,6 +1780,15 @@ def testNative : IO Unit := do
     ensure (written.bytes.isEmpty && written.size == returned.size) "a raster written to a file is returned too"
     ensure ((← IO.FS.readBinFile target) == returned) "a raster written to a file differs from the returned one"
     ensure ((← rasters.readDir).size == 1) "a pending raster file was left behind"
+    -- One without any colour is written as grey, a byte a pixel, the same pixels.
+    let grey ← Native.renderTimed doc cookie 0 612 10 0 600 193 (file := some target)
+    let coloured := ppmPixels (← Native.renderPpm doc cookie 0 612 10 0 600 193)
+    let packed ← IO.FS.readBinFile target
+    let header := "P5\n590 193\n255\n".toUTF8
+    ensure (packed.extract 0 header.size == header && packed.size == header.size + 590 * 193) "grey raster header"
+    ensure (grey.size == packed.size) "the size reported for a grey raster"
+    ensure ((List.range (590 * 193)).all fun i => (List.range 3).all fun c =>
+      packed.get! (header.size + i) == coloured.get! (3 * i + c)) "a grey raster differs from the coloured one"
     let refused ← try
       let _ ← Native.renderTimed doc cookie 0 612 0 0 10 10 (file := some (rasters / "missing" / "strip.ppm"))
       pure false
@@ -2326,6 +2335,10 @@ def testTransitionFrames : IO Unit := do
     let half ← frame "Fade" 0.5
     ensure (half.size == w * h * 3 && half.toList.all (· == 127)) "Fade at 0.5 is half of each page"
     ensure ((← frame "Fade" 0.0).toList.all (· == 0) && (← frame "Fade" 1.0).toList.all (· == 255)) "Fade ends"
+    -- A page without colour comes as a grey raster (P5); it mixes the same.
+    IO.FS.writeBinFile new (s!"P5\n{w} {h}\n255\n".toUTF8 ++ ⟨Array.replicate (w * h) 255⟩)
+    ensure ((← frame "Fade" 0.5) == half) "Fade to a grey raster"
+    IO.FS.writeBinFile new (plain 255)
     -- Dissolve: about the share of the progress, a growing set, the same every time.
     let third ← frame "Dissolve" 0.3
     let twoThirds ← frame "Dissolve" 0.6

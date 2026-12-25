@@ -36,7 +36,7 @@ previews, an edit and its history, reading mode./
 - *Quick and light*: ISO 32000 (756 pages) opens sharp in 136–166 ms, and a
   jump to page 300 holds up input for under 5 ms; on a 14-page paper it
   opens and jumps faster than Evince, Papers and Okular.  With Emacs it
-  holds 140 MiB on the paper and 168 on the standard, and up to 42 more in
+  holds 140 MiB on the paper and 168 on the standard, and up to 21 more in
   drawn strips (see [[#benchmarks][Benchmarks]]).
 
 It is young: version 0.1.7, used by its author on Linux, and tested there
@@ -804,8 +804,8 @@ an Emacs that runs.
 Memory, all of a viewer's processes after the steps (resident sets), for
 Vellumory with Emacs itself, on the same paper.  Vellumory also keeps the
 strips it has drawn in files in memory (=$XDG_RUNTIME_DIR=), which a resident
-set does not count: about 41 MiB here and 42 on ISO 32000-1.  With them it
-holds more than Evince and Papers:
+set does not count: about 20 MiB here and on ISO 32000-1, twice that on pages in
+colour.  With them it holds more than Evince:
 
 | Viewer       | Memory          | Measured                                       |
 |--------------+-----------------+------------------------------------------------|

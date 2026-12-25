@@ -229,7 +229,7 @@ structure Overlay where
 /-- Binary PPM (P6) of pixels `[left,right) × [top,bottom)` of the page scaled
     to `width` pixels wide, with timing. With `file`, the raster is written
     there (whole or not at all) instead of returned: the pixels then never
-    pass through a Lean array. -/
+    pass through a Lean array. A raster without colour is written as grey (P5). -/
 def renderTimed (doc : Document) (cookie : Cookie) (page width left top right bottom : UInt32)
     (theme : Theme := .none) (overlay : Overlay := {}) (file : Option System.FilePath := none) :
     IO RenderResult :=
