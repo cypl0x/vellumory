@@ -989,15 +989,51 @@ Do nothing until the preview has arrived."
     (setf (vellumory--tile-image tile) image (vellumory--tile-quality tile) 2
           (vellumory--tile-signature tile) signature)
     (vellumory--put-display tile (vellumory--decorate-tile tile image))
-    ;; Emacs decodes an image when it is first drawn: about 5 ms for a
-    ;; strip.  A tile rendered ahead is decoded now, between input events,
-    ;; not in the scroll step that brings it into view.  Emacs keeps an image
-    ;; for the colours of the text it stands in; `image-size' takes those of
-    ;; the default face, and under a dark theme the strip would be decoded
-    ;; again when it is shown.  Measuring the text in the window takes its own.
-    (unless (memq tile vellumory--visible)
-      (when-let* ((window (vellumory--window)) (position (vellumory--tile-position tile)))
-        (ignore-errors (window-text-pixel-size window position (1+ position)))))))
+    (unless (memq tile vellumory--visible) (vellumory--decode-soon tile))))
+
+;; Emacs decodes an image when it is first drawn: about 5 ms for a strip.  A
+;; tile rendered ahead is decoded between input events, not in the scroll step
+;; that brings it into view, but never before a strip the reader waits for: on
+;; a jump to another page that took up to half of the time.
+(defconst vellumory--decode-pause 0.01
+  "Seconds before a tile rendered ahead is decoded, and between two of them.
+Emacs draws what has arrived and takes input meanwhile.")
+
+(defvar-local vellumory--to-decode nil "Tiles rendered ahead and not decoded yet, in order of arrival.")
+(defvar-local vellumory--decode-timer nil "The timer that decodes the next of them, or nil.")
+
+(defun vellumory--decode-soon (tile)
+  "Have the image of TILE, outside the windows, decoded in a moment."
+  (setq vellumory--to-decode (nconc (delq tile vellumory--to-decode) (list tile)))
+  (unless vellumory--decode-timer
+    (setq vellumory--decode-timer
+          (run-with-timer vellumory--decode-pause nil #'vellumory--decode-next (current-buffer)))))
+
+(defun vellumory--decode (tile)
+  "Have Emacs decode the image of TILE now.
+It keeps an image for the colours of the text it stands in; `image-size'
+takes those of the default face, and under a dark theme the strip would be
+decoded again when it is shown.  Measuring the text in the window takes its
+own."
+  (when-let* ((window (vellumory--window)) (position (vellumory--tile-position tile)))
+    (ignore-errors (window-text-pixel-size window position (1+ position)))))
+
+(defun vellumory--decode-next (buffer)
+  "Decode one tile rendered ahead in BUFFER, and come back for the rest.
+None while the raster of a visible tile is on its way."
+  (when (buffer-live-p buffer)
+    (with-current-buffer buffer
+      (setq vellumory--decode-timer nil)
+      (unless (cl-some #'vellumory--tile-job vellumory--visible)
+        ;; One released or shown meanwhile needs nothing.
+        (setq vellumory--to-decode
+              (seq-drop-while (lambda (tile) (or (null (vellumory--tile-image tile)) (memq tile vellumory--visible)
+                                                 (not (memq tile vellumory--visible-and-near))))
+                              vellumory--to-decode))
+        (when vellumory--to-decode (vellumory--decode (pop vellumory--to-decode))))
+      (when vellumory--to-decode
+        (setq vellumory--decode-timer
+              (run-with-timer vellumory--decode-pause nil #'vellumory--decode-next buffer))))))
 
 (defun vellumory--decorate-tile (tile image)
   "Put TILE's clickable areas, and annotations' hover text, into IMAGE.

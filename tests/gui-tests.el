@@ -205,8 +205,10 @@ stands in; under a dark theme those are not the default face's."
                  ahead without)
             ;; It arrives while it is outside the window and its links are not known.
             (clear-image-cache t)
+            (setq vellumory--to-decode nil)
             (let ((vellumory--visible nil) (vellumory--links nil))
-              (vellumory--show-sharp tile path signature))
+              (vellumory--show-sharp tile path signature)
+              (vellumory--decode-next (current-buffer)))
             (setq ahead (image-cache-size) without (funcall areas))
             (should (> ahead 0))
             (should (= ahead (funcall draw)))

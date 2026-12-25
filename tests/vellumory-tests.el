@@ -1821,6 +1821,31 @@ without veraPDF the list says what is missing."
       (kill-buffer buffer))
     (delete-directory vellumory-state-directory t)))
 
+(ert-deftest vellumory-strips-ahead-are-decoded-after-the-awaited-ones ()
+  "Decoding strips outside the window waits for those in it, then goes one by one."
+  (with-temp-buffer
+    (let ((tiles (vellumory-test--tiles 4)) decoded sent cancelled)
+      (vellumory-test--with-worker sent cancelled
+        (cl-letf (((symbol-function 'vellumory--decode) (lambda (tile) (push tile decoded)))
+                  ((symbol-function 'run-with-timer) (lambda (&rest _) 'timer)))
+          (setq vellumory--visible (list (nth 0 tiles)) vellumory--visible-and-near (seq-take tiles 3))
+          (setf (vellumory--tile-job (nth 0 tiles)) 7)
+          (dolist (tile (cdr tiles)) (vellumory--show-sharp tile "/run/a.ppm" nil))
+          (should (eq vellumory--decode-timer 'timer))
+          ;; The visible one is on its way.
+          (vellumory--decode-next (current-buffer))
+          (should-not decoded)
+          (should (eq vellumory--decode-timer 'timer))
+          (setf (vellumory--tile-job (nth 0 tiles)) nil)
+          (vellumory--decode-next (current-buffer))
+          (should (equal decoded (list (nth 1 tiles))))
+          ;; Shown meanwhile: the redisplay has decoded it.  The last is not near.
+          (push (nth 2 tiles) vellumory--visible)
+          (vellumory--decode-next (current-buffer))
+          (should (= (length decoded) 1))
+          (should-not vellumory--to-decode)
+          (should-not vellumory--decode-timer))))))
+
 (ert-deftest vellumory-links-arriving-after-sharp-tiles-gain-maps ()
   (with-temp-buffer
     (let ((tiles (vellumory-test--tiles 1)) display sent cancelled)

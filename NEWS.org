@@ -36,6 +36,8 @@ where the prebuilt archives are.
   a mouse that has come to rest.  A selection cleared at once stays cleared.
 - Corrected: a document left alone for more than five minutes while others
   were read could come back as an empty page.
+- Going to another page is quicker and more even: the page no longer waits
+  while parts of its neighbours are prepared.
 - Scrolling is smoother: Emacs decoded each part of a page twice, once more
   when its links had arrived, and under a dark theme again when it came into
   view.  The slowest scroll step in Emacs went from 7–11 to 3–5 ms.
