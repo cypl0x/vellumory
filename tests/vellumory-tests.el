@@ -2602,7 +2602,14 @@ Nothing readable of it stays in a file, and no command line has the password."
                   (should-not (string-match-p "did not finish\\|Comparing…" (buffer-string)))
                   (kill-buffer))
                 (vellumory-validate "2b" 'none)
-                (should (vellumory-test--wait (lambda () (null vellumory--runs)) 120))
+                ;; Nothing runs for a moment between our own checks and veraPDF's.
+                (should (vellumory-test--wait
+                         (lambda ()
+                           (and (null vellumory--runs)
+                                (or (not (executable-find "verapdf"))
+                                    (buffer-local-value 'vellumory--validation-report
+                                                        (get-buffer "*Validation: doc.pdf*")))))
+                         120))
                 (with-current-buffer "*Validation: doc.pdf*"
                   (should (> (length vellumory--preflight) 0))
                   (when (executable-find "verapdf") (should vellumory--validation-report))
