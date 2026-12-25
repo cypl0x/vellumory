@@ -55,6 +55,11 @@ where the prebuilt archives are.
   combination: assembly, forms, annotations, other.  qpdf's levels, which
   were all it offered, each include those below (qpdf's =--assemble=,
   =--form=, =--annotate=, =--modify-other=).
+- A jump to a page you scrolled past quickly before no longer shows its
+  coarse preview first when the sharp page comes within
+  ~vellumory-immediate-budget~: scaling the preview up kept Emacs busy
+  longer than the page took to render (on the screen the first change
+  came after 46 to 58 ms, now 22 to 29).
 - In a validation report ~l~ validates again and shows veraPDF's log too:
   what its parser noted of the file, such as which stream lacks its
   end-of-line marker (veraPDF's =--addlogs=).

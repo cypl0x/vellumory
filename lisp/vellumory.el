@@ -1129,6 +1129,17 @@ See `vellumory-deep-rest-delay'."
                  (unless (gethash page pages) (plist-put preview :images nil)))
                vellumory--previews))))
 
+(defun vellumory--preview-worth-p (tile)
+  "Non-nil if showing TILE's page preview first is worth its cost.
+Scaling a preview up to the page takes Emacs some 25 ms, in which nothing
+else is shown: worth it while the view moves over pages that take long,
+not after a jump to a page whose sharp tile comes within
+`vellumory-immediate-budget' (measured on the screen: the first change
+after 46 to 58 ms in place of 22 to 29, the sharp page after 86 to 108
+in place of 27 to 50)."
+  (or (vellumory--moving-p)
+      (> (vellumory--expected-raster-ms tile) vellumory-immediate-budget)))
+
 (defun vellumory--show-preview (tile)
   "Show TILE as a slice of its page's preview while it shows a placeholder.
 Do nothing until the preview has arrived."
@@ -1584,7 +1595,8 @@ margin changed, keeping every window's place."
             (unless (gethash tile keep) (vellumory--release-tile tile)))
           (setq vellumory--visible visible vellumory--visible-and-near near)
           (vellumory--trim-previews near)
-          (dolist (tile visible) (vellumory--show-preview tile)))
+          (dolist (tile visible)
+            (when (vellumory--preview-worth-p tile) (vellumory--show-preview tile))))
         (vellumory--update-page)
         (vellumory--arm-refine)
         (vellumory--pump))))

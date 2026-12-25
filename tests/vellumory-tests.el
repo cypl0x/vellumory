@@ -1692,6 +1692,17 @@ password is still veraPDF's error, and nothing of the copy stays."
             (should-not (directory-files temporary nil directory-files-no-dot-files-regexp))))
       (delete-directory directory t))))
 
+(ert-deftest vellumory-preview-only-where-it-pays ()
+  "At rest a page that renders quickly is shown sharp, not as a preview first."
+  (let ((vellumory-immediate-budget 14) (moving nil) (cost 5.0))
+    (cl-letf (((symbol-function 'vellumory--moving-p) (lambda () moving))
+              ((symbol-function 'vellumory--expected-raster-ms) (lambda (_tile) cost)))
+      (should-not (vellumory--preview-worth-p 'tile))
+      (setq cost 40.0)
+      (should (vellumory--preview-worth-p 'tile))
+      (setq cost 5.0 moving t)
+      (should (vellumory--preview-worth-p 'tile)))))
+
 (ert-deftest vellumory-validation-report-and-next-error ()
   (let ((report '((compliant) (profile . "PDF/A-2b validation profile") (failed_rules . 2) (failed_checks . 3)
                   (passed_rules . 10) (passed_checks . 99)
