@@ -186,7 +186,7 @@ heights.  FORWARD goes on in the document, otherwise back."
          (turn (list :window window :canvas canvas :request request :leftward leftward
                      :width (vellumory--row-width) :height (car heights)
                      :generation vellumory--generation :extent extent
-                     :start (float-time) :overlay nil :image nil :timer nil :waiting nil))
+                     :start (float-time) :overlay nil :image nil :timer nil :waiting nil :asked 0.0))
          (deadline (+ (float-time) vellumory-book--patience)))
     (setq vellumory-book--turn turn vellumory-book--frames 0)
     (vellumory-book--ask turn (current-buffer))
@@ -216,6 +216,7 @@ heights.  FORWARD goes on in the document, otherwise back."
         (vellumory-book--finish))
        ((not (plist-get turn :waiting))
         (plist-put turn :waiting t)
+        (plist-put turn :asked (float-time))
         (let* ((eased (* passed passed (- 3 (* 2 passed)))) ; slow at both ends, as a hand
                (progress (if (plist-get turn :leftward) eased (- 1.0 eased))))
           (vellumory--rpc "turn-frame" `((progress . ,progress) ,@(plist-get turn :request))
@@ -226,8 +227,11 @@ heights.  FORWARD goes on in the document, otherwise back."
                                 (when (eq vellumory-book--turn turn)
                                   (if-let* ((path (alist-get 'path (alist-get 'result reply))))
                                       (progn
-                                        ;; The worker bends the next one while this is drawn.
-                                        (when (plist-get turn :overlay) (vellumory-book--ask turn buffer))
+                                        ;; The worker bends the next one while this is drawn, but
+                                        ;; no more of them than a screen shows: then the timer asks.
+                                        (when (and (plist-get turn :overlay)
+                                                   (> (- (float-time) (plist-get turn :asked)) 0.008))
+                                          (vellumory-book--ask turn buffer))
                                         (when (eq vellumory-book--turn turn) (vellumory-book--show turn path)))
                                     ;; A strip gone meanwhile: the page is there.
                                     (vellumory-book--finish)))))))))))))

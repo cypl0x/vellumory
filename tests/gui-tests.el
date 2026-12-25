@@ -1040,6 +1040,25 @@ a click beside the pages turn it, and leaving returns to the view before."
                 (should-not vellumory-book--turn)
                 (vellumory-previous-page)
                 (should (equal (shown) '(3 4))))
+              ;; A click beside the pages turns when the button is let go, to
+              ;; that side, at the height of the pages too; a drag does not.
+              (vellumory--set-zoom 0.6)
+              (redisplay t)
+              (cl-flet ((click (x up)
+                          (let ((posn (posn-at-x-y x (/ (window-body-height nil t) 2))))
+                            (should-not (vellumory--event-location posn))
+                            (setq unread-command-events
+                                  (list `(mouse-movement ,posn) (if (eq up 'mouse-1) (list up posn) (list up posn posn))))
+                            (vellumory-mouse-press (list 'down-mouse-1 posn))
+                            (should-not unread-command-events))))
+                (click (- (window-body-width nil t) 5) 'mouse-1)
+                (should (equal (shown) '(5 6)))
+                (click 5 'drag-mouse-1)
+                (should (equal (shown) '(5 6)))
+                (click 5 'mouse-1)
+                (should (equal (shown) '(3 4))))
+              (vellumory--set-zoom 1.0)
+              (redisplay t)
               ;; A swipe with its momentum is one turn.
               (setq vellumory--wheeled 0.0)
               (dotimes (_ 12) (swipe 'wheel-right 20))

@@ -133,6 +133,8 @@ Its corners are X0 Y0, X1 Y0, X1 Y1 and X0 Y1, in one flat vector."
 (defun vellumory--event-location (posn)
   "(PAGE X Y) in page points for the tile under POSN, or nil."
   (when-let* ((pos (posn-point posn))
+              ;; Left of the page is the line's prefix, a string at the tile's position.
+              ((not (posn-string posn)))
               (tile (and (integer-or-marker-p pos) (get-text-property pos 'vellumory-tile)))
               (xy (posn-object-x-y posn)))
     (let* ((row (vellumory--tile-row tile)) (page (vellumory--tile-page tile))
@@ -423,6 +425,15 @@ Clearing the selection before the worker has answered prevails."
   (cl-incf vellumory--selection-clearings)
   (when vellumory--selection (setq vellumory--selection nil) (vellumory--refresh t)))
 
+(defun vellumory--clicked-p ()
+  "Wait for the button pressed to be let go; return non-nil if it was a click.
+The page turns only then: input after it would end the turn being drawn."
+  (let ((next (track-mouse (cl-loop for next = (read-event) while (mouse-movement-p next)
+                                    finally return next))))
+    (if (eq (event-basic-type next) 'mouse-1) (not (memq 'drag (event-modifiers next)))
+      (push next unread-command-events)
+      nil)))
+
 (defun vellumory-mouse-press (event)
   "Follow a link, or select text by dragging from EVENT.
 Dragging a note or another placed annotation moves it instead."
@@ -431,7 +442,8 @@ Dragging a note or another placed annotation moves it instead."
     (when (windowp window)
       ;; Beside the pages of the book view, but not when the click selects the window.
       (when (and vellumory--book-view (eq window (selected-window)) (not (posn-area posn))
-                 (not (vellumory--event-location posn)) (vellumory--turns-sideways-p))
+                 (not (vellumory--event-location posn)) (vellumory--turns-sideways-p)
+                 (vellumory--clicked-p))
         (vellumory--turn-sideways (if (< (* 2 (car (posn-x-y posn))) (window-body-width window t)) 'left 'right) 1))
       (select-window window)
       (when-let* ((start (vellumory--event-location posn)))
