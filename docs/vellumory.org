@@ -2732,8 +2732,11 @@ removed attachment leaves nothing behind in the file.
 - Key: e E (vellumory-encrypt) :: Encrypt with AES-256.  You give a password
   to open the document (empty for none), a password to change its
   permissions, and the permissions: printing (full, low resolution or
-  none), changes (all, annotations only, forms only, assembly only, or
-  none), and whether text and images may be copied.
+  none), changes, and whether text and images may be copied.  Changes are
+  a level, each with all below it: all, annotations (with forms and
+  assembly), forms (with assembly), assembly, or none.  =single
+  permissions= asks for any of assembly, form, annotate and other instead,
+  which the levels cannot say: annotations and forms without assembly.
   With a prefix argument the XMP metadata stay readable without the
   password, so that a search can find the title.
 - Key: e e (vellumory-copy-encryption) :: Encrypt as another document is:

@@ -541,18 +541,34 @@ watermark behind the text)."
   (vellumory--edit `((op . "stamp") (file . ,(expand-file-name file)) (under . ,(if under t :false))
                      (pages . ,pages))))
 
+(defun vellumory--read-modify-permission ()
+  "Read what may be changed in an encrypted document.
+One of qpdf's levels, each with all below it, or single permissions joined
+by +, which the levels cannot say."
+  (let ((level (completing-read
+                "Changes allowed: "
+                '("all" "annotate" "form" "assembly" "none" "single permissions") nil t nil nil "all")))
+    (if (not (equal level "single permissions")) level
+      (let ((parts (delete-dups
+                    (completing-read-multiple "Allow (separated by commas): "
+                                              '("assembly" "form" "annotate" "other") nil t))))
+        (if parts (string-join parts "+") "none")))))
+
 ;;;###autoload
 (defun vellumory-encrypt (user owner print modify extract &optional readable-metadata)
   "Encrypt with AES-256.  USER opens the document (empty: no password to open);
 OWNER is needed to change the permissions PRINT, MODIFY and EXTRACT.
+MODIFY is a level, each with all below it: all, annotate (annotations,
+forms and assembly), form (forms and assembly), assembly or none.  Or it
+is single permissions joined by +, of assembly, form, annotate and other:
+\"form+annotate\" allows forms and annotations and no assembly.
 Neither password is recorded in the history.
 With a prefix argument, READABLE-METADATA, the title and the other metadata
 in XMP stay readable without the password, so that a search can find them."
   (interactive (list (read-passwd "Password to open (empty for none): " t)
                      (read-passwd "Password to change permissions: " t)
                      (completing-read "Printing: " '("full" "low" "none") nil t nil nil "full")
-                     (completing-read "Changes allowed: " '("all" "annotate" "form" "assembly" "none")
-                                      nil t nil nil "all")
+                     (vellumory--read-modify-permission)
                      (y-or-n-p "Allow copying text and images? ")
                      current-prefix-arg))
   (vellumory--edit-password user

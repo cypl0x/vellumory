@@ -910,6 +910,18 @@ def testStampAndEncryption : IO Unit := do
       let out ← IO.Process.output
         { cmd := qpdf, args := #[s!"--password={password}", "--show-encryption", file.toString] }
       return out.stdout
+    -- Single permissions, which qpdf's levels cannot say: annotations and
+    -- forms, but no assembly.
+    let single := dir / "single.pdf"
+    IO.FS.writeFile single Fixtures.reader
+    let _ ← Edit.apply store single (.encrypt "" owner "full" "form+annotate" true)
+    let granted ← encryption single ""
+    ensure ((granted.splitOn "modify forms: allowed").length == 2 &&
+        (granted.splitOn "modify annotations: allowed").length == 2 &&
+        (granted.splitOn "modify document assembly: not allowed").length == 2 &&
+        (granted.splitOn "modify other: not allowed").length == 2) s!"single permissions: {granted}"
+    ensure (rejected (.encrypt "a" "b" "full" "form+form" true) && rejected (.encrypt "a" "b" "full" "form+all" true) &&
+      rejected (.encrypt "a" "b" "full" "" true)) "single permissions are checked"
     for (name, open_) in [("restricted.pdf", ""), ("locked.pdf", user)] do
       let file := dir / name
       IO.FS.writeFile file Fixtures.reader

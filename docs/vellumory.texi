@@ -4170,8 +4170,11 @@ Set the version of PDF the document
 Encrypt with AES-256.  You give a password
   to open the document (empty for none)@comma{} a password to change its
   permissions@comma{} and the permissions: printing (full@comma{} low resolution or
-  none)@comma{} changes (all@comma{} annotations only@comma{} forms only@comma{} assembly only@comma{} or
-  none)@comma{} and whether text and images may be copied.
+  none)@comma{} changes@comma{} and whether text and images may be copied.  Changes are
+  a level@comma{} each with all below it: all@comma{} annotations (with forms and
+  assembly)@comma{} forms (with assembly)@comma{} assembly@comma{} or none.  @samp{single
+  permissions} asks for any of assembly@comma{} form@comma{} annotate and other instead@comma{}
+  which the levels cannot say: annotations and forms without assembly.
   With a prefix argument the XMP metadata stay readable without the
   password@comma{} so that a search can find the title.
 @item @kbd{e e} (@code{vellumory-copy-encryption})

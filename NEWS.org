@@ -51,6 +51,10 @@ where the prebuilt archives are.
   On a GTK display a timer that runs just before a key or a wheel notch
   makes the step's picture wait for the next frame (about 19 ms in place
   of 5); runs of such steps came from that refresh.
+- ~e E~ (~vellumory-encrypt~) can allow single kinds of change, in any
+  combination: assembly, forms, annotations, other.  qpdf's levels, which
+  were all it offered, each include those below (qpdf's =--assemble=,
+  =--form=, =--annotate=, =--modify-other=).
 - In a validation report ~l~ validates again and shows veraPDF's log too:
   what its parser noted of the file, such as which stream lacks its
   end-of-line marker (veraPDF's =--addlogs=).

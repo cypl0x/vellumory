@@ -117,6 +117,23 @@ def transforms : Array (String × String × Array String) := #[
 def transformOf (kind : String) : Option (String × Array String) :=
   (transforms.find? (·.1 == kind)).map (·.2)
 
+/-- qpdf's levels of what may be changed, each with all below it. -/
+def modifyLevels : List String := ["all", "annotate", "form", "assembly", "none"]
+
+/-- Single permissions to change a document, and qpdf's option for each. -/
+def modifyParts : List (String × String) :=
+  [("assembly", "--assemble=y"), ("form", "--form=y"), ("annotate", "--annotate=y"),
+   ("other", "--modify-other=y")]
+
+/-- qpdf's arguments for MODIFY: one of its levels, or single permissions
+    joined by `+` (`form+annotate`: forms and annotations, not assembly),
+    which its levels cannot say. None for what is neither. -/
+def modifyArguments (modify : String) : Option (List String) :=
+  if modifyLevels.contains modify then some [s!"--modify={modify}"] else
+    let parts := modify.splitOn "+"
+    if parts.isEmpty || parts.eraseDups.length != parts.length then none else
+      (parts.mapM fun part => (modifyParts.find? (·.1 == part)).map (·.2)).map ("--modify=none" :: ·)
+
 def pageList (pages : Array Nat) : String := ",".intercalate (pages.toList.map toString)
 
 def Operation.label : Operation → String
@@ -376,8 +393,9 @@ def Operation.validate (count : Nat) (op : Operation) : Except String Unit := ma
     if user == owner then throw "the passwords to open and to change permissions must differ"
     if (user ++ owner).any (· == '\n') then throw "passwords cannot contain line breaks"
     unless ["full", "low", "none"].contains print do throw "print is full, low or none"
-    unless ["all", "annotate", "form", "assembly", "none"].contains modify do
-      throw "modify is all, annotate, form, assembly or none"
+    if (modifyArguments modify).isNone then
+      throw "modify is all, annotate, form, assembly or none, or some of assembly, form, annotate and other \
+        joined by +"
   | _ => pure ()
 
 /-- A file name where a tool expects one by position: a relative name that
@@ -489,7 +507,7 @@ def streamArguments (input : String) (pdfa : Option Nat) (file : String) : IO Un
 def encryptionArguments (user owner print modify : String) (extract : Bool) (readableMetadata : Bool := false) :
     String :=
   "\n".intercalate (["--encrypt", s!"--user-password={user}", s!"--owner-password={owner}", "--bits=256",
-    s!"--print={print}", s!"--modify={modify}", s!"--extract={if extract then "y" else "n"}"] ++
+    s!"--print={print}"] ++ (modifyArguments modify).getD [] ++ [s!"--extract={if extract then "y" else "n"}"] ++
     (if readableMetadata then ["--cleartext-metadata"] else []) ++ ["--"]) ++ "\n"
 
 /-- The qpdf argument file that gives a document the encryption of FILE, which
