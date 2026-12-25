@@ -1649,21 +1649,35 @@ pages, also through another object, and what a page names leads to it."
             (vellumory-features-toggle '(4))
             (re-search-forward "gone")
             (should-error (vellumory-features-visit) :type 'user-error))
-        (kill-buffer source))))
-  ;; The worker's own report, of all kinds and of one.
+        (kill-buffer source)))))
+
+(ert-deftest vellumory-features-of-a-document ()
+  "The worker's own report of a document's objects, of all kinds and of one;
+without veraPDF the list says what is missing."
+  (require 'vellumory-features)
+  (require 'vellumory-doctor)
   (let* ((program (getenv "VELLUMORY_TEST_PROGRAM")) (file (getenv "VELLUMORY_TEST_PDF")) (vellumory-program program)
-         (buffer (format "*Objects: %s*" (file-name-nondirectory file))))
+         (buffer (format "*Objects: %s*" (file-name-nondirectory file)))
+         (verapdf (alist-get 'verapdf (alist-get 'tools (vellumory-doctor--worker-hello program)))))
     (unwind-protect
-        (with-temp-buffer
-          (setq-local vellumory--source-file file vellumory--password nil)
-          (dolist (kinds '(nil ("page")))
-            (vellumory-features kinds)
+        (if (and verapdf (or (file-executable-p verapdf) (executable-find verapdf)))
+            (with-temp-buffer
+              (setq-local vellumory--source-file file vellumory--password nil)
+              (dolist (kinds '(nil ("page")))
+                (vellumory-features kinds)
+                (with-current-buffer buffer
+                  (with-timeout (60 (ert-fail (buffer-string)))
+                    (while (not vellumory-features--tree) (accept-process-output nil 0.05)))
+                  (should (string-match-p "^▸ pages  (3)$" (buffer-string)))
+                  (should (eq (null kinds) (and (string-match-p "low level info" (buffer-string)) t)))
+                  (setq vellumory-features--tree nil))))
+          (with-temp-buffer
+            (setq-local vellumory--source-file file vellumory--password nil)
+            (vellumory-features)
             (with-current-buffer buffer
-              (with-timeout (60 (ert-fail (buffer-string)))
-                (while (not vellumory-features--tree) (accept-process-output nil 0.05)))
-              (should (string-match-p "^▸ pages  (3)$" (buffer-string)))
-              (should (eq (null kinds) (and (string-match-p "low level info" (buffer-string)) t)))
-              (setq vellumory-features--tree nil))))
+              (with-timeout (20 (ert-fail (buffer-string)))
+                (while (not (string-match-p "could not be listed: .*verapdf.*not found" (buffer-string)))
+                  (accept-process-output nil 0.05))))))
       (when (get-buffer buffer) (kill-buffer buffer)))))
 
 (ert-deftest vellumory-syntax-view-follow-imenu-and-commit ()
