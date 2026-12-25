@@ -29,6 +29,9 @@ where the prebuilt archives are.
   1.30.3 cannot read some documents encrypted with AES-256 that qpdf and
   MuPDF read (about one in forty).  A copy without the encryption
   is checked then, and the report says so.
+- In a validation report ~a~ validates again and lists the rules the
+  document keeps too, after those it fails (veraPDF's =--passed=); ~a~
+  again leaves them out.
 - ~e V~ (~vellumory-repair-metadata~) runs veraPDF's metadata fixer as an
   edit, recorded and undoable: a document that keeps every other rule of
   a standard gets its claim written, one that does not loses a claim it

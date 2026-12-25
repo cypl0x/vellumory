@@ -356,6 +356,14 @@ def testValidateAndOcr : IO Unit := do
     ensure (clauses.contains "6.1.3" && clauses.contains "6.2.11.4.1") s!"expected clauses, got {clauses}"
     ensure (rules.any fun r => ((r.getObjValAs? (Array Json) "checks").toOption.getD #[]).any fun c =>
       (c.getObjValAs? Nat "page").toOption == some 0) "checks carry page indices"
+    -- With the rules it keeps: more rules, the failed ones the same.
+    let every ← Validate.run file.toString "2b" (passed := true)
+    let statuses := fun (j : Json) => ((j.getObjValAs? (Array Json) "rules").toOption.getD #[]).map fun r =>
+      (r.getObjValAs? String "status").toOption.getD ""
+    ensure (((statuses every).filter (· == "passed")).size == (every.getObjValAs? Nat "passed_rules").toOption.getD 0)
+      s!"--passed lists every rule kept: {(statuses every).size} rules"
+    ensure (((statuses every).filter (· != "passed")).size == (statuses report).size && !(statuses report).contains "passed")
+      "the failed rules are the same with and without --passed"
     let rejected ← try let _ ← Validate.run file.toString "9z"; pure false catch _ => pure true
     ensure rejected "unknown flavour accepted"
     -- A document that claims PDF/A-4f and PDF/UA-2 and then loses its language,

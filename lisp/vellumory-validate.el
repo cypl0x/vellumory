@@ -76,6 +76,7 @@ embedded fonts, a producer.  XSLT is a program: use files you trust."
 (defvar-local vellumory--validation-source nil)
 (defvar-local vellumory--validation-flavour nil "What this report validated against.")
 (defvar-local vellumory--validation-policy nil "The policy file of this report, or nil.")
+(defvar-local vellumory--validation-passed nil "Non-nil if this report lists the rules kept too.")
 
 (defun vellumory--validation-jump (page)
   "Show zero-based PAGE of the validated document."
@@ -201,7 +202,9 @@ Under each rule, identical checks share one line."
                 (concat (propertize summary 'face 'bold) "\n\n")
               "\n"))
     (vellumory--policy-insert (alist-get 'policy report))
-    (cl-loop for rule across (alist-get 'rules report) do
+    (cl-loop for rule across (cl-remove "passed" (alist-get 'rules report)
+                                        :key (lambda (rule) (alist-get 'status rule)) :test #'equal)
+             do
              (when (and (> (length profiles) 1) (not (equal shown (alist-get 'profile rule))))
                (setq shown (alist-get 'profile rule))
                (insert (propertize (concat shown "\n") 'face 'bold) "\n"))
@@ -225,7 +228,22 @@ Under each rule, identical checks share one line."
                  (insert " · " (or (alist-get 'message check) "")
                          (if (> count 1) (propertize (format "  ×%d" count) 'face 'shadow) "") "\n")
                  (put-text-property start (point) 'vellumory-check check)))
-             (insert "\n"))))
+             (insert "\n"))
+    (when vellumory--validation-passed
+      (let ((kept (seq-filter (lambda (rule) (equal (alist-get 'status rule) "passed")) (alist-get 'rules report))))
+        (insert (propertize (format "Rules kept (%d)\n" (length kept)) 'face 'bold) "\n")
+        (setq shown nil)
+        (seq-doseq (rule kept)
+          (when (and (> (length profiles) 1) (not (equal shown (alist-get 'profile rule))))
+            (setq shown (alist-get 'profile rule))
+            (insert (propertize (concat shown "\n") 'face 'shadow)))
+          (insert (propertize "✓ " 'face 'success)
+                  (propertize (format "%s §%s-%s" (alist-get 'specification rule) (alist-get 'clause rule)
+                                      (alist-get 'test_number rule))
+                              'face 'font-lock-keyword-face)
+                  "\n"
+                  (propertize (concat "  " (alist-get 'description rule) "\n") 'face 'shadow)))
+        (insert "\n")))))
 
 (defun vellumory--validation-next-error (n &optional reset)
   "`next-error-function': visit the Nth next check that names a page.
@@ -262,11 +280,22 @@ A negative N visits earlier checks; RESET starts from the top."
   (beginning-of-line)
   (when (eq (window-buffer) (current-buffer)) (recenter 0)))
 
-(defun vellumory--validation-repeat (flavour policy)
-  "Validate this report's document again, against FLAVOUR and POLICY."
-  (let ((source vellumory--validation-source))
+(defun vellumory--validation-repeat (flavour policy &optional passed)
+  "Validate this report's document again, against FLAVOUR and POLICY.
+PASSED is whether to list the rules kept too: t does, the symbol `off'
+does not, and nil does as this report."
+  (let ((source vellumory--validation-source)
+        (passed (if (memq passed '(t nil)) (or passed vellumory--validation-passed) nil)))
     (unless (buffer-live-p source) (user-error "The document has been closed"))
-    (with-current-buffer source (vellumory-validate flavour (or policy 'none)))))
+    (with-current-buffer source (vellumory-validate flavour (or policy 'none) passed))))
+
+(defun vellumory-validation-toggle-passed ()
+  "Validate again and list the rules the document keeps too, or no longer.
+veraPDF then reports every rule of the standard it checked, not only
+those the document fails."
+  (interactive nil vellumory-validation-mode)
+  (vellumory--validation-repeat vellumory--validation-flavour vellumory--validation-policy
+                                (if vellumory--validation-passed 'off t)))
 
 (defun vellumory-validation-again ()
   "Validate the document again, as this report did."
@@ -288,6 +317,7 @@ With a prefix argument, validate without a policy."
     (keymap-set map "n" #'vellumory-validation-next-rule)
     (keymap-set map "p" #'vellumory-validation-previous-rule)
     (keymap-set map "b" #'vellumory-validation-beyond)
+    (keymap-set map "a" #'vellumory-validation-toggle-passed)
     (keymap-set map "TAB" #'forward-button)
     (keymap-set map "<backtab>" #'backward-button)
     map))
@@ -300,22 +330,25 @@ RET on a page shows it; \\[next-error] walks checks.
   (setq-local truncate-lines nil next-error-function #'vellumory--validation-next-error))
 
 ;;;###autoload
-(defun vellumory-validate (flavour &optional policy)
+(defun vellumory-validate (flavour &optional policy passed)
   "Validate against FLAVOUR and show the report.
 FLAVOUR is one of veraPDF's profiles or the absolute name of a file with
 one of your own (`vellumory-validation-own-profiles').  POLICY is a file
 of rules of your own to check as well, by default
-`vellumory-validation-policy'; the symbol `none' means no policy."
+`vellumory-validation-policy'; the symbol `none' means no policy.
+With PASSED the report lists the rules the document keeps too (\\`a' in
+the report)."
   (interactive (list (vellumory--read-validation-profile)))
   (let* ((file (or vellumory--source-file (user-error "Validation needs a local file")))
          (source (current-buffer))
          (policy (if (eq policy 'none) nil (or policy vellumory-validation-policy)))
-         (arguments (vellumory--validation-arguments flavour policy))
+         (arguments (append (vellumory--validation-arguments flavour policy) (and passed '("--passed"))))
          (buffer (get-buffer-create (format "*Validation: %s*" (file-name-nondirectory file)))))
     (with-current-buffer buffer
       (vellumory-validation-mode)
       (setq vellumory--validation-source source vellumory--validation-report nil vellumory--preflight nil
-            vellumory--validation-flavour flavour vellumory--validation-policy policy)
+            vellumory--validation-flavour flavour vellumory--validation-policy policy
+            vellumory--validation-passed passed)
       (vellumory--validation-redraw))
     (display-buffer buffer)
     ;; The checks beyond veraPDF take milliseconds; show them while it works.

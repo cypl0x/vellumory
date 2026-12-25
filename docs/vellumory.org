@@ -2378,6 +2378,10 @@ one line with a count.  A check that names a page takes you there with
 - Key: b (vellumory-validation-beyond) :: Go to the checks beyond veraPDF
   (next section).
 - Key: g (vellumory-validation-again) :: Validate again, as this report did.
+- Key: a (vellumory-validation-toggle-passed) :: Validate again and list
+  the rules the document keeps too, under =Rules kept= after those it
+  fails: every rule of the standard veraPDF checked.  ~a~ again leaves
+  them out.
 - Key: P (vellumory-validation-check-policy) :: Validate again with a policy,
   a file of your own rules; with a prefix argument, without one.
 - Key: TAB :: Next button; ~<backtab>~, the previous one.

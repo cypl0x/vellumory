@@ -3644,6 +3644,13 @@ Go to the checks beyond veraPDF
 @kindex g
 @findex vellumory-validation-again
 Validate again@comma{} as this report did.
+@item @kbd{a} (@code{vellumory-validation-toggle-passed})
+@kindex a
+@findex vellumory-validation-toggle-passed
+Validate again and list
+  the rules the document keeps too@comma{} under @samp{Rules kept} after those it
+  fails: every rule of the standard veraPDF checked.  @code{a} again leaves
+  them out.
 @item @kbd{P} (@code{vellumory-validation-check-policy})
 @kindex P
 @findex vellumory-validation-check-policy

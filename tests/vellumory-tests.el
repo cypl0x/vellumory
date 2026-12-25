@@ -1549,7 +1549,31 @@ Names, not forms: each Emacs version writes them a little differently."
     (with-temp-buffer
       (vellumory-validation-mode)
       (vellumory--validation-render '((decrypted . t) (compliant) (profile . "PDF/A-2b") (rules . [])))
-      (should (string-match-p "A copy without the encryption was checked" (buffer-string))))))
+      (should (string-match-p "A copy without the encryption was checked" (buffer-string))))
+    ;; With the rules kept (veraPDF --passed): after the failed ones, and
+    ;; not among those that n and p walk.
+    (let ((every '((compliant) (profile . "PDF/A-2b") (failed_rules . 1) (failed_checks . 1)
+                   (passed_rules . 1) (passed_checks . 3)
+                   (rules . [((specification . "ISO 19005-2:2011") (clause . "6.1.2") (test_number . 1)
+                              (status . "passed") (description . "The header") (failed_checks . 0) (checks . []))
+                             ((specification . "ISO 19005-2:2011") (clause . "6.1.3") (test_number . 1)
+                              (status . "failed") (description . "The ID") (failed_checks . 1) (checks . []))]))))
+      (with-temp-buffer
+        (vellumory-validation-mode)
+        (vellumory--validation-render every)
+        (should (string-match-p "^✗ ISO 19005-2:2011 §6.1.3-1" (buffer-string)))
+        (should-not (string-match-p "6\\.1\\.2\\|Rules kept" (buffer-string))))
+      (with-temp-buffer
+        (vellumory-validation-mode)
+        (setq vellumory--validation-passed t)
+        (vellumory--validation-render every)
+        (should (string-match-p "✗ ISO 19005-2:2011 §6.1.3-1  1×\n  The ID\n\nRules kept (1)\n\n✓ ISO 19005-2:2011 §6.1.2-1\n  The header\n"
+                                (buffer-string)))
+        (goto-char (point-min))
+        (let ((rules 0) match)
+          (while (setq match (text-property-search-forward 'vellumory-rule)) (setq rules (1+ rules)))
+          (should (= rules 1)))))
+    (should (eq (keymap-lookup vellumory-validation-mode-map "a") #'vellumory-validation-toggle-passed))))
 
 (ert-deftest vellumory-metadata-repaired-by-verapdf ()
   "veraPDF's metadata fixer is an edit: it removes a claim that is not true,
