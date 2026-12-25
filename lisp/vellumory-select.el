@@ -69,6 +69,7 @@
 
 (defvar-local vellumory--links nil "Page → vector of link alists, or `pending'.")
 (defvar-local vellumory--selection nil "List of (PAGE TEXT QUADS) in document order.")
+(defvar-local vellumory--selection-clearings 0 "How often the selection was cleared.")
 (defvar-local vellumory--selection-mode 'chars)
 (defvar-local vellumory--hints nil "Pages → list of link quads shown as hints.")
 (defvar vellumory--annotation-drag)
@@ -404,9 +405,19 @@ On a graphical display its text also becomes the primary selection."
     (kill-new text)
     (message "Copied %d characters" (length text))))
 
+(defun vellumory--select-and-set (start end mode)
+  "Make the text from START to END, in units of MODE, the selection.
+Clearing the selection before the worker has answered prevails."
+  (let ((clearings vellumory--selection-clearings))
+    (vellumory--select-range start end mode
+                             (lambda (selections)
+                               (when (eql clearings vellumory--selection-clearings)
+                                 (vellumory--set-selection selections))))))
+
 (defun vellumory-clear-selection ()
   "Remove the text selection."
   (interactive)
+  (cl-incf vellumory--selection-clearings)
   (when vellumory--selection (setq vellumory--selection nil) (vellumory--refresh t)))
 
 (defun vellumory-mouse-press (event)
@@ -420,7 +431,23 @@ Dragging a note or another placed annotation moves it instead."
         (if-let* ((annotation (vellumory--movable-annotation-at start)))
             (vellumory--drag-annotation annotation start)
           (let ((link (apply #'vellumory--link-at start)) (field (apply #'vellumory--form-field-at start))
-                (moved nil) (last start) (busy nil))
+                (moved nil) (last start) (busy nil) (dragging t) (buffer (current-buffer)) extend)
+            ;; One request at a time.  When its answer comes and the mouse has
+            ;; moved on meanwhile, ask again: the mouse may rest now, and the
+            ;; highlight would stay behind it until the next movement.
+            (setq extend
+                  (lambda ()
+                    (let ((asked last))
+                      (setq busy t)
+                      (vellumory--select-range
+                       start asked 'chars
+                       (lambda (selections)
+                         (setq busy nil)
+                         (when (and dragging (buffer-live-p buffer))
+                           (with-current-buffer buffer
+                             (setq vellumory--selection selections)
+                             (vellumory--refresh t)
+                             (unless (equal asked last) (funcall extend)))))))))
             (track-mouse
               (cl-loop for next = (read-event)
                        while (mouse-movement-p next)
@@ -431,15 +458,9 @@ Dragging a note or another placed annotation moves it instead."
                                              (if (= (car here) (car start)) 0 1000))
                                           2))
                               (setq moved t last here)
-                              (unless busy
-                                (setq busy t)
-                                (vellumory--select-range
-                                 start here 'chars
-                                 (lambda (selections)
-                                   (setq busy nil)
-                                   (setq vellumory--selection selections)
-                                   (vellumory--refresh t))))))))
-            (cond (moved (vellumory--select-range start last 'chars #'vellumory--set-selection))
+                              (unless busy (funcall extend))))))
+            (setq dragging nil)
+            (cond (moved (vellumory--select-and-set start last 'chars))
                   (field (vellumory-fill-field field))
                   (link (vellumory--visit-link link))
                   (vellumory-caret-mode (apply #'vellumory-caret--place-at start))
@@ -448,7 +469,7 @@ Dragging a note or another placed annotation moves it instead."
 (defun vellumory--mouse-select-unit (event mode)
   "Select the unit of MODE, `words' or `lines', under EVENT."
   (when-let* ((posn (event-start event)) (here (vellumory--event-location posn)))
-    (vellumory--select-range here here mode #'vellumory--set-selection)))
+    (vellumory--select-and-set here here mode)))
 
 (defun vellumory-mouse-select-word (event)
   "Select the word under EVENT." (interactive "e")

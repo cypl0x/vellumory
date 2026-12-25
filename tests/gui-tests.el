@@ -544,6 +544,50 @@ window's first line, and on point's line under a line highlight."
       (vellumory-first-page)
       (vellumory-gui--settle))))
 
+(ert-deftest vellumory-gui-selection-reaches-a-resting-mouse ()
+  "While dragging, the highlight reaches the place where the mouse rests, also
+when it got there during a request; tiles without selected text stay as drawn."
+  (skip-unless (display-graphic-p))
+  (let ((window (get-buffer-window "reader.pdf" t)))
+    (with-selected-window window
+      (unwind-protect
+          (progn
+            (vellumory-clear-selection)
+            (vellumory-first-page)
+            (vellumory-gui--settle)
+            (let* ((from (vellumory-gui--posn-over window 0 45 50))
+                   (via (vellumory-gui--posn-over window 0 120 50))
+                   (to (vellumory-gui--posn-over window 0 250 50))
+                   (events (list `(mouse-movement ,via) `(mouse-movement ,to)))
+                   resting drawn)
+              (should (and from via to))
+              (cl-letf (((symbol-function 'read-event)
+                         (lambda (&rest _)
+                           (or (pop events)
+                               ;; The mouse rests: only the worker speaks.
+                               (let ((deadline (+ (float-time) 1)))
+                                 (while (< (float-time) deadline)
+                                   (accept-process-output vellumory--process .02))
+                                 (setq resting (vellumory-selection-text)
+                                       drawn (mapcar (lambda (tile) (and (cadr (vellumory--tile-signature tile)) t))
+                                                     vellumory--visible))
+                                 `(drag-mouse-1 ,from ,to))))))
+                (vellumory-mouse-press `(down-mouse-1 ,from)))
+              (vellumory-gui--settle)
+              (should (> (length resting) 0))
+              (should (equal resting (vellumory-selection-text)))
+              (should (memq t drawn))
+              (when (cdr drawn) (should (memq nil drawn)))
+              ;; Cleared before the worker has answered: it stays cleared.
+              (vellumory--select-and-set '(0 45 50) '(0 200 50) 'chars)
+              (vellumory-clear-selection)
+              (let ((deadline (+ (float-time) 1)))
+                (while (< (float-time) deadline)
+                  (accept-process-output vellumory--process .02)))
+              (should-not (vellumory-selection-text))))
+        (vellumory-clear-selection)
+        (vellumory-gui--settle)))))
+
 (ert-deftest vellumory-gui-quick-half-screens-add-up ()
   "Half screens pressed while the last one still slides all count; the other
 way starts from the place in view."

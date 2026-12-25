@@ -31,6 +31,9 @@ where the prebuilt archives are.
   that only PDF files can be edited.
 - Corrected: scrolling by a screen or half a screen again before the last
   scroll had arrived lost the rest of that one, so quick presses fell short.
+- Selecting with the mouse is quicker: only the parts of a page whose
+  highlight changes are drawn again, and the highlight no longer stays behind
+  a mouse that has come to rest.  A selection cleared at once stays cleared.
 - ~beacon-mode~ no longer blinks over pages, which made them flash.
 - Reading mode reads untagged documents, most LaTeX papers among them, much
   better: the words of a drawing are no longer repeated below its picture,

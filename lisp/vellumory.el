@@ -1096,22 +1096,42 @@ background as packed RGB integers, or nil."
                                                              rgb '(16 8 0)))))
                `((fg . ,(pack fg)) (bg . ,(pack bg))))))))
 
-(defun vellumory--signature (page)
-  "Everything besides geometry that a sharp raster of PAGE depends on."
-  (list (vellumory--theme-params) (vellumory--page-overlay page)))
+(defun vellumory--tile-overlay (tile)
+  "The part of its page's overlay that TILE shows, or nil.
+Only that belongs to its raster: extending a selection by a line redraws
+the tiles the line is on, not every tile of the page."
+  (when-let* ((page (vellumory--tile-page tile)) (overlay (vellumory--page-overlay page)))
+    (let* ((k (vellumory--points-per-pixel page)) (row (vellumory--tile-row tile))
+           ;; Two pixels more: smoothed edges and rounding to device pixels.
+           (left (* k (- (vellumory--tile-left tile) 2))) (right (* k (+ (vellumory--tile-right tile) 2)))
+           (top (* k (- (vellumory--row-top row) 2))) (bottom (* k (+ (vellumory--row-bottom row) 2)))
+           quads kinds)
+      (cl-loop for quad across (alist-get 'quads overlay) for kind across (alist-get 'kinds overlay)
+               for x0 = (min (aref quad 0) (aref quad 2) (aref quad 4) (aref quad 6))
+               for x1 = (max (aref quad 0) (aref quad 2) (aref quad 4) (aref quad 6))
+               for y0 = (min (aref quad 1) (aref quad 3) (aref quad 5) (aref quad 7))
+               for y1 = (max (aref quad 1) (aref quad 3) (aref quad 5) (aref quad 7))
+               when (and (<= x0 right) (>= x1 left) (<= y0 bottom) (>= y1 top))
+               do (push quad quads) (push kind kinds))
+      (when quads
+        `((quads . ,(vconcat (nreverse quads))) (kinds . ,(vconcat (nreverse kinds)))
+          (palette . ,(alist-get 'palette overlay)) (blend . ,(alist-get 'blend overlay)))))))
+
+(defun vellumory--signature (tile)
+  "Everything besides geometry that a sharp raster of TILE depends on."
+  (list (vellumory--theme-params) (vellumory--tile-overlay tile)))
 
 (defun vellumory--needs-sharp (tile)
-  "Return non-nil if TILE lacks a sharp raster for its page's signature."
+  "Return non-nil if TILE lacks a sharp raster for its signature."
   (or (< (vellumory--tile-quality tile) 2)
-      (not (equal (vellumory--tile-signature tile)
-                  (vellumory--signature (vellumory--tile-page tile))))))
+      (not (equal (vellumory--tile-signature tile) (vellumory--signature tile)))))
 
 (defun vellumory--request-sharp (tile rank)
   "Ask the worker for a sharp raster of TILE with priority RANK."
   (let* ((row (vellumory--tile-row tile))
          (page (vellumory--tile-page tile))
          (scale vellumory--scale)
-         (signature (vellumory--signature page))
+         (signature (vellumory--signature tile))
          (overlay (cadr signature))
          (theme (car signature))
          (generation vellumory--generation)
