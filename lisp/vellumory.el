@@ -2284,7 +2284,10 @@ these keys go on alone, as after `text-scale-adjust'."
 
 (defun vellumory--book-position (place)
   "The reading position at PLACE, from `vellumory--book-place'."
-  (let* ((count (length vellumory--pages)) (exact (* place count)) (page (min (1- count) (floor exact))))
+  (let* ((count (length vellumory--pages)) (exact (* place count))
+         ;; A page's top comes back as its top, not as the last pixel before.
+         (exact (if (< (abs (- exact (fround exact))) 0.005) (fround exact) exact))
+         (page (min (1- count) (floor exact))))
     `((page . ,page) (y . ,(* (- exact page) (alist-get 'height (aref vellumory--pages page)))))))
 
 (defun vellumory--tile-place (tile)
