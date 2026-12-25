@@ -8,6 +8,12 @@ name: Release
 # the tag is made on the commit that was built and the archives are attached
 # to its GitHub release. So no tag exists whose release lacks an archive; a
 # tag is never pushed by hand.
+#
+# A release is built from the branch release/TAG: main and one commit, the
+# one that sets the version. main gets that commit when the release is
+# there, not before: until then main names the release before, whose
+# archives exist, so nobody who installs from main is sent to a release that
+# has none yet (an archive for Apple silicon can take days to get a runner).
 on:
   workflow_dispatch:
     inputs:
@@ -27,8 +33,9 @@ permissions:
 jobs:
   # Which archives this run builds: all of them for a release, else those
   # asked for. A release is refused here, before anything is built, when it
-  # is not of main, when its tag exists, or when the tag is not the version
-  # the worker, the Lisp and the flake carry.
+  # is not of its release branch, when that is more than one commit on main,
+  # when its tag exists, or when the tag is not the version the worker, the
+  # Lisp and the flake carry.
   plan:
     name: Systems
     runs-on: ubuntu-latest
@@ -39,14 +46,18 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: A release is of main, new, and of the version in the sources
+          # The commit before, to see that it is main's.
+          fetch-depth: 2
+      - name: A release is of its branch, new, and of the version in the sources
         if: ${{ inputs.tag != '' }}
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
         run: |
           fail() { echo "::error::$1"; exit 1; }
-          [ "$GITHUB_REF" = refs/heads/main ] || fail "A release is built from main, not from $GITHUB_REF"
+          [ "$GITHUB_REF" = "refs/heads/release/$TAG" ] || fail "The release $TAG is built from the branch release/$TAG, not from $GITHUB_REF"
+          git fetch --quiet --depth=200 origin main
+          git merge-base --is-ancestor HEAD^ origin/main || fail "The commit before the release's is not on main"
           version="$(sed -n 's/^  version := v!"\(.*\)"$/\1/p' lakefile.lean)"
           [ "$TAG" = "v$version" ] || fail "The tag $TAG is not v$version, the version in lakefile.lean"
           grep -qF "vellumory NOOP; [\"$version\"]" Main.lean || fail "Main.lean is not at $version"
@@ -80,12 +91,13 @@ jobs:
       # and from source.  Beside cache.nixos.org that is the project's Cachix
       # cache, which holds what the other lacks (Lean for Apple silicon, an
       # hour and more to build) and is written only with the repository's
-      # secret: by this workflow on main, and by CI's macOS job on main.
+      # secret: by this workflow on main and on a release's branch, and by
+      # CI's macOS job on main.
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31.11.5
       - uses: cachix/cachix-action@982fc1dcbd6f7b2fc2fffb14df5755bd482f4a1d # v18.0.0
         with:
           name: vellumory
-          authToken: ${{ github.ref == 'refs/heads/main' && secrets.CACHIX_AUTH_TOKEN || '' }}
+          authToken: ${{ (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/v')) && secrets.CACHIX_AUTH_TOKEN || '' }}
       - name: Build the package and run its tests
         run: nix build .#vellumory --print-build-logs
       - name: Bundle the worker, its libraries and the Lisp
