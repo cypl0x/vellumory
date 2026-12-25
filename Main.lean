@@ -311,7 +311,8 @@ def runValidate (p : Parsed) : IO UInt32 := jsonCommand do
   let password ← passwordInput p
   Edit.withUnpacked (fileArg p).toString
     (Validate.run · flavour (profile := flagText p "profile") (policy := flagText p "policy") (password := password)
-      (passed := p.hasFlag "passed"))
+      (passed := p.hasFlag "passed") (maxFailures := (p.flag? "max-failures").map (·.as! Nat))
+      (defaultFlavour := flagText p "default-flavour"))
 def validateCmd : Cmd := `[Cli|
   validate VIA runValidate;
   "Validate PDF/A, PDF/UA or WTPDF conformance with veraPDF; print normalized JSON."
@@ -320,6 +321,8 @@ def validateCmd : Cmd := `[Cli|
     profile : String; "A validation profile of your own (veraPDF's XML format), instead of a flavour."
     policy : String; "Rules of your own about the document, in Schematron (.sch) or XSLT (.xsl)."
     passed; "Report the rules the document keeps too, not only those it fails."
+    "max-failures" : Nat; "Stop after this many failed checks; the counts are then of what was checked."
+    "default-flavour" : String; "What to check a document against that claims no standard (veraPDF: 1b)."
     "password-stdin"; "Read the password that opens the document from standard input."
   ARGS:
     file : String; "Document."
@@ -381,7 +384,8 @@ def runBatchValidate (p : Parsed) : IO UInt32 := jsonCommand do
   let flavour := (flagText p "flavour").getD "0"
   let files := p.variableArgsAs! String
   return .mkObj [("results", .arr (← Validate.runMany files flavour
-    (profile := flagText p "profile") (policy := flagText p "policy")))]
+    (profile := flagText p "profile") (policy := flagText p "policy")
+    (maxFailures := (p.flag? "max-failures").map (·.as! Nat)) (defaultFlavour := flagText p "default-flavour")))]
 def batchValidateCmd : Cmd := `[Cli|
   "batch-validate" VIA runBatchValidate;
   "Validate many documents in one veraPDF run; print one normalized result per file."
@@ -389,6 +393,8 @@ def batchValidateCmd : Cmd := `[Cli|
     f, flavour : String; "As for validate; 0 detects each file's claim."
     profile : String; "As for validate."
     policy : String; "As for validate."
+    "max-failures" : Nat; "As for validate, for each file."
+    "default-flavour" : String; "As for validate."
   ARGS:
     ...files : String; "Documents."
 ]

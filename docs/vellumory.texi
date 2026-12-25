@@ -3619,7 +3619,8 @@ for reuse and for accessibility.
 A document can claim several standards@comma{} such as PDF/A-4 and PDF/UA-2.  With
 "auto" each has its own verdict in the report@comma{} and the document is
 compliant if it meets all of them.  If it claims none@comma{} veraPDF checks
-against PDF/A-1b@comma{} and the report says so.
+against PDF/A-1b@comma{} or against what @code{vellumory-validation-default-flavour}
+names@comma{} and the report says so.
 
 The report lists the failed rules by specification and clause@comma{} each with
 its failed checks.  The same check failing hundreds of times on a page is
@@ -3712,6 +3713,21 @@ A policy file that every
 @defopt vellumory-validation-own-profiles
 Profiles of your own@comma{} a
   list of pairs of a name and a file@comma{} offered beside veraPDF's.  Default: @code{nil}.
+@end defopt
+
+@defopt vellumory-validation-default-flavour
+What a document
+  that claims no standard is validated against@comma{} where the choice is left
+  to the document: one of veraPDF's flavours@comma{} such as @samp{"2b"} or @samp{"ua1"}.
+  Default: @samp{"1b"}@comma{} veraPDF's own choice.
+@end defopt
+
+@defopt vellumory-validation-max-failures
+After how many failed
+  checks veraPDF stops validating a document.  The verdict on a document
+  that does not conform comes sooner@comma{} over many files in Dired say; the
+  report says that veraPDF stopped@comma{} and its counts are of what was checked
+  until then.  Default: @code{nil}@comma{} everything is checked.
 @end defopt
 
 @node Checks beyond veraPDF

@@ -230,16 +230,48 @@ def withPassword (password : String) (action : Array String → IO α) : IO α :
     IO.FS.writeFile arguments s!"--password\n{password}\n"
     action #[s!"@{arguments}"]
 
-/-- Say in REPORT ("assumed") if FILE was checked against PDF/A-1b only because
-    FLAVOUR leaves the choice to the document and it claims no standard: that
-    is veraPDF's default then. Metadata that cannot be read say nothing. -/
-def noteAssumed (file flavour : String) (profile : Option String) (report : Json) : IO Json := do
+/-- How the name of the profile of FLAVOUR begins: PDF/A-2b, PDF/UA-1, WTPDF. -/
+def profilePrefix (flavour : String) : String :=
+  if flavour.startsWith "ua" then s!"PDF/UA-{flavour.drop 2}"
+  else if flavour.startsWith "wt" then "WTPDF"
+  else s!"PDF/A-{flavour}"
+
+/-- veraPDF's options that say how far and against what it checks: stop after
+    MAXFAILURES failed checks, and check a document that claims no standard
+    against DEFAULTFLAVOUR in place of PDF/A-1b. -/
+def extent (maxFailures : Option Nat) (defaultFlavour : Option String) : IO (Array String) := do
+  if let some flavour := defaultFlavour then
+    unless flavours.contains flavour && flavour != "0" do
+      throw <| IO.userError s!"unknown default flavour {flavour}; one of {", ".intercalate (flavours.drop 1)}"
+  if maxFailures == some 0 then throw <| IO.userError "the most failed checks is at least 1"
+  return (maxFailures.map fun n => #["--maxfailures", toString n]).getD #[] ++
+    (defaultFlavour.map fun flavour => #["--defaultflavour", flavour]).getD #[]
+
+/-- Say in REPORT ("stopped_after") that veraPDF stopped at MAXFAILURES failed
+    checks, if it did: the counts are then of what it had checked. -/
+def noteStopped (maxFailures : Option Nat) (report : Json) : Json :=
+  match maxFailures with
+  | some most =>
+    if (report.getObjValAs? Nat "failed_checks").toOption.getD 0 >= most
+    then report.setObjVal! "stopped_after" (toJson most) else report
+  | none => report
+
+/-- Say in REPORT ("assumed") if FILE was checked against DEFAULTFLAVOUR
+    (PDF/A-1b unless given) only because FLAVOUR leaves the choice to the
+    document and it claims no standard: that is veraPDF's default then.
+    Metadata that cannot be read say nothing. -/
+def noteAssumed (file flavour : String) (profile : Option String) (report : Json)
+    (defaultFlavour : Option String := none) : IO Json := do
   let single := ((report.getObjValAs? (Array Json) "profiles").toOption.getD #[]).size == 1
-  let archival := ((report.getObjValAs? String "profile").toOption.getD "").startsWith "PDF/A-1b"
+  let archival := ((report.getObjValAs? String "profile").toOption.getD "").startsWith
+    (profilePrefix (defaultFlavour.getD "1b"))
   unless flavour == "0" && profile.isNone && single && archival do return report
   try
-    let part ← Native.xmpProperty (← Metadata.packet file) "http://www.aiim.org/pdfa/ns/id/" "part"
-    return if part.isNone then report.setObjVal! "assumed" (.bool true) else report
+    let packet ← Metadata.packet file
+    let part ← Native.xmpProperty packet "http://www.aiim.org/pdfa/ns/id/" "part"
+    -- By its text: the XMP toolkit knows no PDF/UA namespace and says so aloud.
+    let accessible := (((String.fromUTF8? packet).getD "").splitOn "pdfuaid:part").length > 1
+    return if part.isNone && !accessible then report.setObjVal! "assumed" (.bool true) else report
   catch _ => return report
 
 /-- Run ACTION on a copy of FILE without its encryption, made with PASSWORD in a
@@ -271,8 +303,8 @@ def unread (code : UInt32) : Bool := code == 7 || code == 8
 /-- Validate FILE, opened by ACCESS, against FLAVOUR, or PROFILE instead, and
     check POLICY too. -/
 def runOpened (file : String) (flavour : String) (maxChecks : Nat) (profile policy : Option String)
-    (passed : Bool) (access : Array String) : IO (Except String Json) := do
-  let target := (← target flavour profile) ++ access
+    (passed : Bool) (extent : Array String) (access : Array String) : IO (Except String Json) := do
+  let target := (← target flavour profile) ++ extent ++ access
   -- --passed: the rules the document keeps are in the report too.
   let args := #["--format", "json"] ++ target ++ (if passed then #["--passed"] else #[]) ++
     #["--maxfailuresdisplayed", toString maxChecks, file]
@@ -294,23 +326,28 @@ def runOpened (file : String) (flavour : String) (maxChecks : Nat) (profile poli
     the report says so ("decrypted").  With PASSED the rules the document
     keeps are among "rules" too, their "status" passed. -/
 def run (file : String) (flavour : String) (maxChecks : Nat := 20) (profile policy : Option String := none)
-    (password : String := "") (passed : Bool := false) : IO Json := do
-  match ← withPassword password (runOpened file flavour maxChecks profile policy passed) with
-  | .ok report => if password.isEmpty then noteAssumed file flavour profile report else pure report
+    (password : String := "") (passed : Bool := false) (maxFailures : Option Nat := none)
+    (defaultFlavour : Option String := none) : IO Json := do
+  let extent ← extent maxFailures defaultFlavour
+  match ← withPassword password (runOpened file flavour maxChecks profile policy passed extent) with
+  | .ok report =>
+    let report := noteStopped maxFailures report
+    if password.isEmpty then noteAssumed file flavour profile report defaultFlavour else pure report
   | .error said =>
     -- What veraPDF said of the document itself, if the copy is no help.
     let give : IO Json := throw <| IO.userError said
     withDecrypted file password (otherwise := give) fun copy => do
-      match ← runOpened copy flavour maxChecks profile policy passed #[] with
-      | .ok report => return report.setObjVal! "decrypted" (.bool true)
+      match ← runOpened copy flavour maxChecks profile policy passed extent #[] with
+      | .ok report => return (noteStopped maxFailures report).setObjVal! "decrypted" (.bool true)
       | .error _ => give
 
 /-- Validate FILES in one veraPDF run (one JVM start; a second one beside it
     for a policy). Each result names its file; a file veraPDF could not
     validate gets an error instead. -/
 def runMany (files : Array String) (flavour : String) (maxChecks : Nat := 20)
-    (profile policy : Option String := none) : IO (Array Json) := do
-  let target ← target flavour profile
+    (profile policy : Option String := none) (maxFailures : Option Nat := none)
+    (defaultFlavour : Option String := none) : IO (Array Json) := do
+  let target := (← target flavour profile) ++ (← extent maxFailures defaultFlavour)
   if files.isEmpty then return #[]
   let args := #["--format", "json"] ++ target ++ #["--maxfailuresdisplayed", toString maxChecks] ++ files
   let ((report, exitCode), checks) ← withPolicy files target policy do
@@ -328,7 +365,7 @@ def runMany (files : Array String) (flavour : String) (maxChecks : Nat := 20)
     let name := ((job.getObjValD "itemDetails").getObjValAs? String "name").toOption.getD ""
     match normalizeJob job exitCode with
     | .ok json =>
-      let json ← noteAssumed name flavour profile json
+      let json ← noteAssumed name flavour profile (noteStopped maxFailures json) defaultFlavour
       let compliant := (json.getObjValAs? Bool "compliant").toOption == some true
       return ((judged name json).setObjVal! "exit" (.str (if compliant then "valid" else "invalid"))).setObjVal!
         "file" (.str name)

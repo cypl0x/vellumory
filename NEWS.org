@@ -41,6 +41,11 @@ where the prebuilt archives are.
   windows differ in width by a pixel, as columns in Doom do: the others
   were chained from the selected window instead, and nothing seemed to
   happen.
+- ~vellumory-validation-default-flavour~ says what a document that claims
+  no standard is validated against (veraPDF's own choice is PDF/A-1b),
+  and ~vellumory-validation-max-failures~ lets veraPDF stop after so many
+  failed checks, for a quick verdict over many files; the report says
+  when it stopped (veraPDF's =--defaultflavour= and =--maxfailures=).
 - In a validation report ~a~ validates again and lists the rules the
   document keeps too, after those it fails (veraPDF's =--passed=); ~a~
   again leaves them out.

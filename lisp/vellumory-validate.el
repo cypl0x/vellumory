@@ -57,6 +57,25 @@ embedded fonts, a producer.  XSLT is a program: use files you trust."
   :type '(choice (const :tag "None" nil) (file :tag "Policy"))
   :group 'vellumory)
 
+(defcustom vellumory-validation-default-flavour "1b"
+  "What a document that claims no standard is validated against.
+One of veraPDF's flavours, such as \"2b\" or \"ua1\"; veraPDF's own
+choice is \"1b\", PDF/A-1b.  It counts where the choice is left to the
+document (`auto'), and for the files of a batch."
+  :type '(choice (const "1a") (const "1b") (const "2a") (const "2b") (const "2u") (const "3a")
+                 (const "3b") (const "3u") (const "4") (const "4e") (const "4f") (const "ua1")
+                 (const "ua2") (const "wt1r") (const "wt1a"))
+  :group 'vellumory)
+
+(defcustom vellumory-validation-max-failures nil
+  "After how many failed checks veraPDF stops validating a document, or nil.
+With nil it checks all of every document.  With a number the answer to
+whether a document conforms comes sooner for one that does not, in a
+batch of many say; the report then says that it stopped, and its counts
+are of what was checked until then."
+  :type '(choice (const :tag "Check everything" nil) (natnum :tag "Failed checks"))
+  :group 'vellumory)
+
 (defun vellumory--read-validation-profile ()
   "Ask what to validate against: a flavour of veraPDF or a profile's file name."
   (let* ((choices (append vellumory-validation-profiles vellumory-validation-own-profiles
@@ -71,7 +90,11 @@ embedded fonts, a producer.  XSLT is a program: use files you trust."
   (dolist (file (list flavour policy))
     (when (and file (file-remote-p file)) (user-error "Not a local file: %s" file)))
   (append (list (if (file-name-absolute-p flavour) "--profile" "--flavour") flavour)
-          (and policy (list "--policy" (expand-file-name policy)))))
+          (and policy (list "--policy" (expand-file-name policy)))
+          (and (equal flavour "0") (not (equal vellumory-validation-default-flavour "1b"))
+               (list "--default-flavour" vellumory-validation-default-flavour))
+          (and (natnump vellumory-validation-max-failures) (> vellumory-validation-max-failures 0)
+               (list "--max-failures" (number-to-string vellumory-validation-max-failures)))))
 
 (defvar-local vellumory--validation-source nil)
 (defvar-local vellumory--validation-flavour nil "What this report validated against.")
@@ -190,7 +213,14 @@ Under each rule, identical checks share one line."
                 (alist-get 'profile profile) "\n"
                 (propertize (concat "  " (vellumory--validation-counts profile) "\n") 'face 'shadow))))
     (when (alist-get 'assumed report)
-      (insert (propertize "The document claims no standard; veraPDF then checks against PDF/A-1b.\n" 'face 'warning)))
+      (insert (propertize (format "The document claims no standard; it was checked against %s.\n"
+                                  (replace-regexp-in-string " validation profile\\'" ""
+                                                            (or (alist-get 'profile report) "PDF/A-1b")))
+                          'face 'warning)))
+    (when-let* ((most (alist-get 'stopped_after report)))
+      (insert (propertize (format "veraPDF stopped after %d failed %s (vellumory-validation-max-failures):\nthe counts are of what it had checked until then.\n"
+                                  most (if (= most 1) "check" "checks"))
+                          'face 'warning)))
     (when (alist-get 'decrypted report)
       (insert (propertize (concat "veraPDF could not read the document with its password, as happens with some AES-256 documents.\n"
                                   "A copy without the encryption was checked: that the document is encrypted, which\n"

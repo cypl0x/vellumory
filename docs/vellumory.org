@@ -2365,7 +2365,8 @@ for reuse and for accessibility.
 A document can claim several standards, such as PDF/A-4 and PDF/UA-2.  With
 "auto" each has its own verdict in the report, and the document is
 compliant if it meets all of them.  If it claims none, veraPDF checks
-against PDF/A-1b, and the report says so.
+against PDF/A-1b, or against what ~vellumory-validation-default-flavour~
+names, and the report says so.
 
 The report lists the failed rules by specification and clause, each with
 its failed checks.  The same check failing hundreds of times on a page is
@@ -2427,6 +2428,15 @@ validate against, or give yours names in the option below.
   Default: ~nil~.
 - User Option: vellumory-validation-own-profiles :: Profiles of your own, a
   list of pairs of a name and a file, offered beside veraPDF's.  Default: ~nil~.
+- User Option: vellumory-validation-default-flavour :: What a document
+  that claims no standard is validated against, where the choice is left
+  to the document: one of veraPDF's flavours, such as ="2b"= or ="ua1"=.
+  Default: ="1b"=, veraPDF's own choice.
+- User Option: vellumory-validation-max-failures :: After how many failed
+  checks veraPDF stops validating a document.  The verdict on a document
+  that does not conform comes sooner, over many files in Dired say; the
+  report says that veraPDF stopped, and its counts are of what was checked
+  until then.  Default: ~nil~, everything is checked.
 
 ** Checks beyond veraPDF
 #+cindex: preflight

@@ -364,6 +364,18 @@ def testValidateAndOcr : IO Unit := do
       s!"--passed lists every rule kept: {(statuses every).size} rules"
     ensure (((statuses every).filter (· != "passed")).size == (statuses report).size && !(statuses report).contains "passed")
       "the failed rules are the same with and without --passed"
+    -- Stopping at the first failed check: fewer failed rules, and said.
+    let stopped ← Validate.run file.toString "2b" (maxFailures := some 1)
+    ensure ((stopped.getObjValAs? Nat "failed_checks").toOption == some 1 &&
+        (stopped.getObjValAs? Nat "stopped_after").toOption == some 1 && report.getObjValD "stopped_after" == .null)
+      s!"--maxfailures stops and says so: {stopped.compress.take 200}"
+    -- A document that claims nothing is checked against the default one names.
+    let other ← Validate.run file.toString "0" (defaultFlavour := some "2b")
+    ensure (((other.getObjValAs? String "profile").toOption.getD "").startsWith "PDF/A-2b" &&
+        other.getObjValD "assumed" == .bool true)
+      s!"--defaultflavour: {(other.getObjValAs? String "profile").toOption}"
+    let unknown ← try let _ ← Validate.run file.toString "0" (defaultFlavour := some "0"); pure false catch _ => pure true
+    ensure unknown "a default flavour that is none is refused"
     let rejected ← try let _ ← Validate.run file.toString "9z"; pure false catch _ => pure true
     ensure rejected "unknown flavour accepted"
     -- A document that claims PDF/A-4f and PDF/UA-2 and then loses its language,

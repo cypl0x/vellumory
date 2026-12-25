@@ -1543,8 +1543,10 @@ Names, not forms: each Emacs version writes them a little differently."
     (should (equal (substring-no-properties (vellumory-batch--profiles report)) "2 standards claimed"))
     (with-temp-buffer
       (vellumory-validation-mode)
-      (vellumory--validation-render '((assumed . t) (compliant) (profile . "PDF/A-1b") (rules . [])))
-      (should (string-match-p "claims no standard" (buffer-string)))
+      (vellumory--validation-render '((assumed . t) (compliant) (profile . "PDF/A-1b validation profile")
+                                      (stopped_after . 1) (rules . [])))
+      (should (string-match-p "claims no standard; it was checked against PDF/A-1b\\.\n" (buffer-string)))
+      (should (string-match-p "veraPDF stopped after 1 failed check (" (buffer-string)))
       (should-not (string-match-p "A copy without the encryption" (buffer-string))))
     (with-temp-buffer
       (vellumory-validation-mode)
@@ -1573,7 +1575,14 @@ Names, not forms: each Emacs version writes them a little differently."
         (let ((rules 0) match)
           (while (setq match (text-property-search-forward 'vellumory-rule)) (setq rules (1+ rules)))
           (should (= rules 1)))))
-    (should (eq (keymap-lookup vellumory-validation-mode-map "a") #'vellumory-validation-toggle-passed))))
+    (should (eq (keymap-lookup vellumory-validation-mode-map "a") #'vellumory-validation-toggle-passed))
+    ;; What is asked of veraPDF beyond the flavour: only what differs from its own.
+    (let ((vellumory-validation-default-flavour "1b") (vellumory-validation-max-failures nil))
+      (should (equal (vellumory--validation-arguments "0" nil) '("--flavour" "0")))
+      (setq vellumory-validation-default-flavour "2b" vellumory-validation-max-failures 1)
+      (should (equal (vellumory--validation-arguments "0" nil)
+                     '("--flavour" "0" "--default-flavour" "2b" "--max-failures" "1")))
+      (should (equal (vellumory--validation-arguments "ua1" nil) '("--flavour" "ua1" "--max-failures" "1"))))))
 
 (ert-deftest vellumory-metadata-repaired-by-verapdf ()
   "veraPDF's metadata fixer is an edit: it removes a claim that is not true,
