@@ -53,6 +53,7 @@
 ;; Bound to ? below; it must load when the generated autoloads are not.
 (autoload 'vellumory-dispatch "vellumory-dispatch" nil t)
 (autoload 'vellumory-reflow "vellumory-reflow" nil t)
+(autoload 'vellumory-features "vellumory-features" nil t)
 (require 'vellumory-thumbnails)
 (require 'vellumory-search)
 (require 'vellumory-select)
@@ -2518,6 +2519,7 @@ Mouse events inside an area arrive prefixed with its id.")
                        ("M-n" . vellumory-search-next) ("M-p" . vellumory-search-previous)
                        ("M-s c" . vellumory-search-clear) ("M-s o" . vellumory-occur) ("M-w" . vellumory-copy-selection)
                        ("f" . vellumory-follow-link) ("I" . vellumory-details) ("V" . vellumory-validate) ("C-c C-c" . vellumory-syntax) ("d" . vellumory-diff)
+                       ("C-c C-o" . vellumory-features)
                        ;; Every command in one menu; describe-mode stays on C-h m.
                        ("?" . vellumory-dispatch) ("C-c C-v" . vellumory-dispatch)
                        ("C-c C-r" . vellumory-reflow) ("C-c C-k" . vellumory-stop-running)
@@ -2583,7 +2585,7 @@ Mouse events inside an area arrive prefixed with its id.")
     ["Find text…" vellumory-search] ["Next match" vellumory-search-next]
     ["Previous match" vellumory-search-previous] ["Clear search" vellumory-search-clear]
     ["Copy selection" vellumory-copy-selection] ["Follow link…" vellumory-follow-link]
-    ["Page text" vellumory-page-text] ["Document info…" vellumory-details] ["Validate (PDF/A, PDF/UA)…" vellumory-validate] ["PDF syntax (QDF)" vellumory-syntax] ["Compare with earlier version…" vellumory-diff] "--"
+    ["Page text" vellumory-page-text] ["Document info…" vellumory-details] ["Validate (PDF/A, PDF/UA)…" vellumory-validate] ["Fonts, images and other objects" vellumory-features] ["PDF syntax (QDF)" vellumory-syntax] ["Compare with earlier version…" vellumory-diff] "--"
     ("Annotate"
      ["Highlight selection" vellumory-highlight] ["Underline selection" vellumory-underline]
      ["Strike out selection" vellumory-strike-out] ["Squiggly underline" vellumory-squiggly]

@@ -5,6 +5,7 @@ import Vellumory.Worker
 import Vellumory.Edit
 import Vellumory.TextLayer
 import Vellumory.Validate
+import Vellumory.Features
 import Vellumory.DocDiff
 import Vellumory.Preflight
 
@@ -322,6 +323,20 @@ def validateCmd : Cmd := `[Cli|
     file : String; "Document."
 ]
 
+def runFeatures (p : Parsed) : IO UInt32 := jsonCommand do
+  let only := ((flagText p "only").getD "").splitOn "," |>.filter (!·.isEmpty)
+  let password ← passwordInput p
+  Edit.withUnpacked (fileArg p).toString (Features.run · only password)
+def featuresCmd : Cmd := `[Cli|
+  features VIA runFeatures;
+  "List what a document is made of with veraPDF: fonts, images, colour spaces, profiles, annotations and more, as JSON."
+  FLAGS:
+    only : String; "Kinds to list, separated by commas, such as font,imageXobject; without it, all."
+    "password-stdin"; "Read the password that opens the document from standard input."
+  ARGS:
+    file : String; "Document."
+]
+
 def runForm (p : Parsed) : IO UInt32 := jsonCommand do
   let doc ← openFile p
   return .mkObj [("fields", ← IO.ofExcept (Json.parse (← Native.formFields doc)))]
@@ -525,6 +540,7 @@ def rootCmd : Cmd := `[Cli|
     preflightCmd;
     validateCmd;
     batchValidateCmd;
+    featuresCmd;
     annotationsCmd;
     signaturesCmd;
     formCmd;

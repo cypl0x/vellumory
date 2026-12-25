@@ -7,6 +7,7 @@ import Vellumory.Scheduler
 import Vellumory.Edit
 import Vellumory.TextLayer
 import Vellumory.Validate
+import Vellumory.Features
 import Vellumory.DocDiff
 import Vellumory.Metadata
 import Vellumory.Preflight
@@ -453,6 +454,58 @@ def testValidateAndOcr : IO Unit := do
     let _ ← Edit.undo store scan
     ensure ((← IO.FS.readFile scan) == scannedPdf w h gray) "undo restores the scan byte for byte"
   IO.println "PASS veraPDF validation report, clauses, pages, batches; OCR text layer as an undoable edit"
+
+/-- What a document is made of, from veraPDF's XML: every object of a kind,
+    the reader's grammar, and files that cannot be read. -/
+def testFeatures : IO Unit := do
+  let read := Features.readXml
+  let text (j : Json) := (j.getObjValAs? String "text").toOption
+  let valueOf (j : Json) (k : String) := ((j.getObjValD "attributes").getObjValAs? String k).toOption
+  let some sample := (read "<?xml version=\"1.0\"?>\n<!-- a <b> comment --><r>\n<a x=\"1 &gt; 0\" y='/>'>A &amp; B</a>\
+      <a/><e z=\"q\"/>tail<c><![CDATA[1 < 2 && 3]]></c><!-- <x> --><d></d>\n</r>").toOption
+    | throw <| IO.userError "the sample does not read"
+  ensure ((Features.children sample "a").size == 2) "every element of one name is kept"
+  let first := (Features.children sample "a")[0]!
+  ensure (text first == some "A & B" && valueOf first "x" == some "1 > 0" && valueOf first "y" == some "/>")
+    s!"entities, and signs of a tag inside a value: {first.compress}"
+  ensure ((Features.children sample "e").size == 1 && (Features.children sample "d").size == 1)
+    "an empty element, in both spellings"
+  ensure (text (Features.children sample "c")[0]! == some "1 < 2 && 3") "a CDATA section"
+  ensure (text sample == some "tail" && (Features.children sample "x").isEmpty) "text around, and no comment"
+  for broken in ["", "no xml", "<a>", "<a></b>", "</a>", "<a><b></a>"] do
+    ensure (read broken).toOption.isNone s!"accepted broken XML: {broken}"
+  withScratchDir fun dir => do
+    let file := dir / "doc & co.pdf"
+    IO.FS.writeFile file Fixtures.reader
+    let elements := fun (json : Json) => (json.getObjValAs? (Array Json) "features").toOption.getD #[]
+    let named := fun (json : Json) (name : String) =>
+      (elements json).filter fun e => (e.getObjValAs? String "name").toOption == some name
+    let found ← Features.run file.toString
+    let pages := (named found "pages")[0]?.map (Features.children · "page") |>.getD #[]
+    ensure (pages.size == 3 && valueOf pages[2]! "orderNumber" == some "3") s!"three pages: {pages.size}"
+    let only ← Features.run file.toString ["lowLevelInfo"]
+    ensure ((elements only).size == 1 && (named only "lowLevelInfo").size == 1) "only the kind asked for"
+    let some fixture ← IO.getEnv "VELLUMORY_PDFA4_FIXTURE"
+      | throw <| IO.userError "VELLUMORY_PDFA4_FIXTURE is not set (nix develop provides it)"
+    let archival ← Features.run s!"{fixture}/doc.pdf" ["font", "metadata", "outputIntent"]
+    ensure ((archival.compress.splitOn "xmpmeta").length > 1 && (archival.compress.splitOn "outputIntent").length > 1)
+      "the XMP packet and the output intent"
+    let refusal := fun (action : IO Json) => do
+      try let _ ← action; pure "" catch e => pure (toString e)
+    ensure (((← refusal (Features.run file.toString ["fonts"])).splitOn "unknown kind").length == 2) "an unknown kind"
+    IO.FS.writeFile (dir / "bad.pdf") "not a pdf"
+    let bad ← refusal (Features.run (dir / "bad.pdf").toString)
+    ensure ((bad.splitOn "could not read the file").length == 2) s!"no PDF: {bad}"
+    let missing ← refusal (Features.run (dir / "none.pdf").toString)
+    ensure (!missing.isEmpty) "a missing file"
+    -- A document that needs a password, which is on no command line.
+    let store : Edit.Store := { root := dir / "store" }
+    let _ ← Edit.apply store file (.encrypt "open me" "own" "low" "none" false)
+    let locked ← refusal (Features.run file.toString ["page"])
+    ensure (!locked.isEmpty) "a locked document says so"
+    ensure (((named (← Features.run file.toString ["page"] "open me") "pages")[0]?.map
+      (Features.children · "page")).any (·.size == 3)) "its password opens it"
+  IO.println "PASS what a document is made of: veraPDF's features, every object of a kind"
 
 def testMetadata : IO Unit := do
   -- PDF dates ↔ XMP dates.
@@ -2578,6 +2631,7 @@ def main (args : List String) : IO UInt32 := do
       testStore
       testDeepOutline
       testValidateAndOcr
+      testFeatures
       testDiff
       testSynctex
       testMetadata

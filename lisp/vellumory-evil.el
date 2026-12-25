@@ -156,7 +156,7 @@ state."
     "n" #'vellumory-search-next "N" #'vellumory-search-previous
     "f" #'vellumory-follow-link "F" #'vellumory-follow-link
     "o" #'vellumory-outline "O" #'vellumory-consult-heading "s" #'vellumory-sidebar-switch "b" #'vellumory-sidebar-toggle
-    "t" #'vellumory-thumbnails "T" #'vellumory-page-text "I" #'vellumory-details "V" #'vellumory-validate "gS" #'vellumory-syntax "D" #'vellumory-diff
+    "t" #'vellumory-thumbnails "T" #'vellumory-page-text "I" #'vellumory-details "gI" #'vellumory-features "V" #'vellumory-validate "gS" #'vellumory-syntax "D" #'vellumory-diff
     "y" #'vellumory-copy-selection
     "m" #'vellumory-point-to-register "'" #'vellumory-jump-to-register
     "`" #'vellumory-jump-to-register
@@ -224,6 +224,7 @@ state."
 (defconst vellumory-evil--views
   '((vellumory-edit . vellumory-history-mode-map)
     (vellumory-validate . vellumory-validation-mode-map)
+    (vellumory-features . vellumory-features-mode-map)
     (vellumory-diff . vellumory-diff-mode-map)
     (vellumory-details . vellumory-details-mode-map)
     (vellumory-search . vellumory-occur-mode-map)

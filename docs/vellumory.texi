@@ -179,6 +179,7 @@ Annotations and forms
 Inspecting documents
 
 * Document details::
+* Fonts@comma{} images and other objects: Fonts images and other objects. 
 * Signatures::
 * Validating PDF/A@comma{} PDF/UA and WTPDF: Validating PDF/A PDF/UA and WTPDF. 
 * Checks beyond veraPDF::
@@ -3217,6 +3218,7 @@ without@comma{} signed@comma{} encrypted@comma{} archival.  Vellumory shows you 
 
 @menu
 * Document details::
+* Fonts@comma{} images and other objects: Fonts images and other objects. 
 * Signatures::
 * Validating PDF/A@comma{} PDF/UA and WTPDF: Validating PDF/A PDF/UA and WTPDF. 
 * Checks beyond veraPDF::
@@ -3300,6 +3302,70 @@ Move to the next button@comma{} such as an attachment; @code{<backtab>}
 @end table
 
 The command line prints the same report as JSON with @code{vellumory info FILE}.
+
+@node Fonts images and other objects
+@section Fonts@comma{} images and other objects
+
+@cindex objects of a document
+@cindex fonts, where used
+@cindex feature extraction
+@findex vellumory-features-mode
+
+The details count fonts and images; this list names every one@comma{} with all its
+properties and the pages that use it.  veraPDF extracts it.
+
+@table @asis
+@item @kbd{C-c C-o} (@code{vellumory-features})
+@kindex C-c C-o
+@findex vellumory-features
+List the document's objects in a
+  buffer @samp{*Objects: NAME*}.  With evil the key is @code{gI}.  With a prefix
+  argument@comma{} ask which kinds to list.
+@end table
+
+The kinds are actions@comma{} annotations@comma{} colour spaces@comma{} document structure
+elements (@samp{ds})@comma{} embedded files@comma{} graphics states@comma{} fonts@comma{} form XObjects@comma{} ICC
+profiles@comma{} images@comma{} the information dictionary@comma{} form fields@comma{} low-level
+information@comma{} XMP metadata@comma{} the outline@comma{} output intents@comma{} pages@comma{} patterns@comma{}
+PostScript XObjects@comma{} property lists@comma{} shadings and signatures.
+
+The list is a tree@comma{} closed at first.  An open object says "used on" and the
+pages@comma{} also when a page uses it only through another object@comma{} such as a font
+inside a drawing.  A page lists what it uses@comma{} and each of these leads to
+the object's description.
+
+@table @asis
+@item @kbd{@key{TAB}} (@code{vellumory-features-toggle})
+@kindex TAB
+@findex vellumory-features-toggle
+Open or close this line; with a
+  prefix argument@comma{} open everything under it.
+@item @kbd{@key{RET}} (@code{vellumory-features-visit})
+@kindex RET
+@findex vellumory-features-visit
+On a page@comma{} show it; on the name of
+  an object@comma{} go to its description; elsewhere@comma{} open or close the line.
+@item @kbd{^} (@code{vellumory-features-up})
+@kindex ^
+@findex vellumory-features-up
+Go to the line this one is under.
+@item @kbd{s} (@code{vellumory-features-find})
+@kindex s
+@findex vellumory-features-find
+Go to an object by its kind and name@comma{}
+  with completion.
+@item @kbd{x} (@code{vellumory-features-choose})
+@kindex x
+@findex vellumory-features-choose
+List only the kinds you choose.
+@item @kbd{g} (@code{vellumory-features-again})
+@kindex g
+@findex vellumory-features-again
+Read the document again.
+@end table
+
+The command line prints the list as JSON: @code{vellumory features --only
+font@comma{}imageXobject FILE}; without @code{--only}@comma{} everything.
 
 @node Signatures
 @section Signatures
@@ -4709,6 +4775,9 @@ Verify every signature: integrity of the
 signed bytes@comma{} trust of the signer.
 @item @code{vellumory preflight FILE}
 The checks beyond veraPDF (see @ref{Checks beyond veraPDF}).
+@item @code{vellumory features [--only KINDS] FILE}
+What the document is made of@comma{}
+as veraPDF extracts it@comma{} as a tree of elements in JSON (see @ref{Fonts images and other objects}).
 @item @code{vellumory validate [-f FLAVOUR] [--profile XML] [--policy SCH] FILE}
 Validate with veraPDF and print a
 normalized report.  The flavours are @samp{0} (detect from the document's

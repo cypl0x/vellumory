@@ -219,3 +219,4 @@ Anthropic
 lossy
 Schematron
 (?i)zopfli
+XObjects

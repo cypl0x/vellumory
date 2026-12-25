@@ -330,6 +330,9 @@ links arriving after sharp tiles never gaining their image map
 (--profile), for one document and in Dired batches.  Found by comparing
 veraPDF 1.30.0's options with those the worker passes.  Left out on purpose:
 --fixmetadata (the metadata edit keeps Info and XMP in agreement, with undo).
+--extract followed on 2026-12-25: all 22 kinds of objects in a foldable list
+with the pages that use them.  Read from the XML report, because the JSON one
+repeats a key for every object of a kind and a parser keeps only one
 A document that needs a password is validated too: veraPDF reads --password
 from an argument file (=@FILE=), so it is on no command line
 ** DONE Every claimed standard is judged (2026-12-24): veraPDF gives a list of

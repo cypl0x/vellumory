@@ -34,6 +34,10 @@ where the prebuilt archives are.
 - Selecting with the mouse is quicker: only the parts of a page whose
   highlight changes are drawn again, and the highlight no longer stays behind
   a mouse that has come to rest.  A selection cleared at once stays cleared.
+- New: ~C-c C-o~ (~gI~ with evil) lists what a document is made of: every
+  font, image, colour space, ICC profile, annotation and more that veraPDF
+  extracts, with its properties and the pages that use it.  On the command
+  line, ~vellumory features~ (needs the new worker).
 - A document that takes long to open, or whose details or search take long, no
   longer holds up the others: turning a page of a paper while a large EPUB
   opened waited up to 0.7 s, now 0.03 s (needs the new worker).

@@ -2135,6 +2135,45 @@ In the report:
 
 The command line prints the same report as JSON with ~vellumory info FILE~.
 
+** Fonts, images and other objects
+#+cindex: objects of a document
+#+cindex: fonts, where used
+#+cindex: feature extraction
+#+findex: vellumory-features-mode
+
+The details count fonts and images; this list names every one, with all its
+properties and the pages that use it.  veraPDF extracts it.
+
+#+attr_texinfo: :compact t
+- Key: C-c C-o (vellumory-features) :: List the document's objects in a
+  buffer =*Objects: NAME*=.  With evil the key is ~gI~.  With a prefix
+  argument, ask which kinds to list.
+
+The kinds are actions, annotations, colour spaces, document structure
+elements (=ds=), embedded files, graphics states, fonts, form XObjects, ICC
+profiles, images, the information dictionary, form fields, low-level
+information, XMP metadata, the outline, output intents, pages, patterns,
+PostScript XObjects, property lists, shadings and signatures.
+
+The list is a tree, closed at first.  An open object says "used on" and the
+pages, also when a page uses it only through another object, such as a font
+inside a drawing.  A page lists what it uses, and each of these leads to
+the object's description.
+
+#+attr_texinfo: :compact t
+- Key: TAB (vellumory-features-toggle) :: Open or close this line; with a
+  prefix argument, open everything under it.
+- Key: RET (vellumory-features-visit) :: On a page, show it; on the name of
+  an object, go to its description; elsewhere, open or close the line.
+- Key: ^ (vellumory-features-up) :: Go to the line this one is under.
+- Key: s (vellumory-features-find) :: Go to an object by its kind and name,
+  with completion.
+- Key: x (vellumory-features-choose) :: List only the kinds you choose.
+- Key: g (vellumory-features-again) :: Read the document again.
+
+The command line prints the list as JSON: ~vellumory features --only
+font,imageXobject FILE~; without ~--only~, everything.
+
 ** Signatures
 #+cindex: digital signatures
 #+cindex: signatures, verifying
@@ -3117,6 +3156,9 @@ field of the report gives the verdict.
   signed bytes, trust of the signer.
 - ~vellumory preflight FILE~ :: The checks beyond veraPDF (see [[*Checks beyond
   veraPDF]]).
+- ~vellumory features [--only KINDS] FILE~ :: What the document is made of,
+  as veraPDF extracts it, as a tree of elements in JSON (see [[*Fonts, images
+  and other objects]]).
 - ~vellumory validate [-f FLAVOUR] [--profile XML] [--policy SCH] FILE~ :: Validate with veraPDF and print a
   normalized report.  The flavours are =0= (detect from the document's
   metadata, the default), =1a= =1b= =2a= =2b= =2u= =3a= =3b= =3u= =4= =4e= =4f=

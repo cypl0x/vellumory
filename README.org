@@ -384,6 +384,9 @@ pages on, previewed over the page./
   only a person can judge, and the report says so.  Rules of your own are
   checked beside them: a policy in Schematron (=P= in the report), or a
   validation profile instead of veraPDF's.
+- *What it is made of* (=C-c C-o=, =gI= with evil): every font, image, colour
+  space, ICC profile, output intent, annotation and embedded file that
+  veraPDF extracts, with its properties and the pages that use it.
 - *Checks beyond veraPDF* (=b= in the report): links and contents entries
   that lead nowhere (MuPDF would silently send them to page 1), earlier
   versions recoverable from incremental updates, RC4 or 40-bit encryption,
@@ -1628,6 +1631,7 @@ vellumory form FILE                    # form fields
 vellumory signatures FILE              # verify every signature
 vellumory preflight FILE               # the checks beyond veraPDF
 vellumory validate -f ua1 FILE         # veraPDF, normalized
+vellumory features --only font FILE    # every font with its properties, from veraPDF; without --only, all objects
 vellumory batch-validate -f 2b A.pdf B.pdf   # one veraPDF run, one result per file
 vellumory check FILE                   # qpdf's structural check, its exit codes
 vellumory qdf FILE                     # editable QDF in the cache; prints its path

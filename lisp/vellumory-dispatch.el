@@ -179,6 +179,7 @@
    ["Inspect"
     ("i" "Details" vellumory-details)
     ("v" "Validate (PDF/A, PDF/UA)" vellumory-validate)
+    ("j" "Fonts, images, objects" vellumory-features)
     ("d" "PDF syntax" vellumory-syntax)
     ("=" "Compare versions" vellumory-diff)
     ("H" "Edit history" vellumory-history)]

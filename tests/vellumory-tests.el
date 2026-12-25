@@ -1150,9 +1150,9 @@ sections under them stay folded."
 (ert-deftest vellumory-views-record-no-undo ()
   "The read-only views are rebuilt, never edited: they keep no undo records."
   (dolist (library '(vellumory-navigation vellumory-details vellumory-diff vellumory-doctor vellumory-edit
-                     vellumory-reflow vellumory-search vellumory-thumbnails vellumory-validate))
+                     vellumory-reflow vellumory-search vellumory-thumbnails vellumory-validate vellumory-features))
     (require library))
-  (dolist (mode '(vellumory-outline-mode vellumory-details-mode vellumory-diff-mode vellumory-doctor-mode
+  (dolist (mode '(vellumory-features-mode vellumory-outline-mode vellumory-details-mode vellumory-diff-mode vellumory-doctor-mode
                   vellumory-history-mode vellumory-reflow-mode vellumory-occur-mode
                   vellumory-thumbnails-mode vellumory-validation-mode))
     (with-current-buffer (generate-new-buffer "view")
@@ -1578,6 +1578,93 @@ Names, not forms: each Emacs version writes them a little differently."
             (funcall next-error-function -1)
             (should (= visited 1))))
       (kill-buffer source))))
+
+(ert-deftest vellumory-features-tree-uses-and-references ()
+  "The list of a document's objects opens level by level; an object knows its
+pages, also through another object, and what a page names leads to it."
+  (require 'vellumory-features)
+  (should (equal (mapcar #'vellumory-features--words
+                         '("iccProfile" "imageXobject" "lowLevelInfo" "exGSt" "documentId" "dc:title"))
+                 '("ICC profile" "image XObject" "low level info" "graphics state" "document ID" "dc:title")))
+  (cl-labels ((node (name &optional attributes text &rest children)
+                `((name . ,name) ,@(and attributes `((attributes . ,attributes))) ,@(and text `((text . ,text)))
+                  ,@(and children `((children . ,(vconcat children))))))
+              (names (id) (node "font" `((id . ,id))))
+              (line () (buffer-substring-no-properties (line-beginning-position) (line-end-position)))
+              (lines () (split-string (buffer-string) "\n" t)))
+    (let ((report `((features . ,(vector (node "informationDict" nil nil (node "entry" '((key . "Title")) "A paper"))
+                                         (node "pages" nil nil
+                                               (node "page" '((orderNumber . "1")) nil
+                                                     (node "resources" nil nil (names "f1")))
+                                               (node "page" '((orderNumber . "2")) nil
+                                                     (node "resources" nil nil (node "xobject" '((id . "x1")))))
+                                               (node "page" '((orderNumber . "3"))))
+                                         (node "documentResources" nil nil
+                                               (node "fonts" nil nil
+                                                     (node "font" '((id . "f1")) nil (node "type" nil "Type1")
+                                                           (node "baseFont" nil "ABC+Times")))
+                                               (node "xobjects" nil nil
+                                                     (node "xobject" '((id . "x1")) nil
+                                                           (node "resources" nil nil (names "f1") (names "gone")))))))))
+          (source (generate-new-buffer " *source*")) visited)
+      (unwind-protect
+          (with-temp-buffer
+            (vellumory-features-mode)
+            (setq vellumory-features--source source)
+            (vellumory-features--render report)
+            (should (equal (lines) '("▸ information dict  (1)" "▸ pages  (3)" "▸ fonts  (1)" "▸ XObjects  (1)")))
+            (should (equal (vellumory-features--pages-using "f1") '(1 2)))
+            (should (equal (vellumory-features--pages-using "x1") '(2)))
+            ;; Open, close, and the same lines as before.
+            (let ((closed (buffer-string)))
+              (vellumory-features-toggle)
+              (should (equal (nth 1 (lines)) "    entry  Title  A paper"))
+              (vellumory-features-toggle)
+              (should (equal (buffer-string) closed)))
+            ;; From a page to its font, described elsewhere.
+            (forward-line 1)
+            (vellumory-features-toggle '(4))
+            (should (re-search-forward "^ +font  ABC\\+Times  f1$" nil t))
+            (vellumory-features-visit)
+            (should (equal (line) "  ▾ font  ABC+Times  f1  (2)"))
+            (forward-line 1)
+            (should (equal (line) "      used on pages  1 2 "))
+            (should (equal (substring-no-properties
+                            (vellumory-features--label
+                             (node "mediaBox" '((lly . "0.000") (llx . "-9.500") (urx . "612.000") (ury . "792.000")))))
+                           "media box  -9.5 0 612 792"))
+            (cl-letf (((symbol-function 'vellumory-goto-page) (lambda (p) (setq visited p)))
+                      ((symbol-function 'pop-to-buffer) #'ignore))
+              (forward-button 2)
+              (vellumory-features-visit)
+              (should (= visited 2))
+              (goto-char (point-min))
+              (re-search-forward "page 3")
+              (vellumory-features-visit)
+              (should (= visited 3)))
+            (vellumory-features-up)
+            (should (string-match-p "pages" (line)))
+            ;; An object whose kind was not asked for.
+            (vellumory-features-find "x1")
+            (vellumory-features-toggle '(4))
+            (re-search-forward "gone")
+            (should-error (vellumory-features-visit) :type 'user-error))
+        (kill-buffer source))))
+  ;; The worker's own report, of all kinds and of one.
+  (let* ((program (getenv "VELLUMORY_TEST_PROGRAM")) (file (getenv "VELLUMORY_TEST_PDF")) (vellumory-program program)
+         (buffer (format "*Objects: %s*" (file-name-nondirectory file))))
+    (unwind-protect
+        (with-temp-buffer
+          (setq-local vellumory--source-file file vellumory--password nil)
+          (dolist (kinds '(nil ("page")))
+            (vellumory-features kinds)
+            (with-current-buffer buffer
+              (with-timeout (60 (ert-fail (buffer-string)))
+                (while (not vellumory-features--tree) (accept-process-output nil 0.05)))
+              (should (string-match-p "^▸ pages  (3)$" (buffer-string)))
+              (should (eq (null kinds) (and (string-match-p "low level info" (buffer-string)) t)))
+              (setq vellumory-features--tree nil))))
+      (when (get-buffer buffer) (kill-buffer buffer)))))
 
 (ert-deftest vellumory-syntax-view-follow-imenu-and-commit ()
   (let* ((program (getenv "VELLUMORY_TEST_PROGRAM")) (source (getenv "VELLUMORY_TEST_PDF"))
@@ -4098,7 +4185,7 @@ instead of failing in the worker on the temporary file it writes."
   (require 'vellumory)
   (dolist (file '("vellumory-thumbnails" "vellumory-navigation" "vellumory-edit" "vellumory-validate"
                   "vellumory-diff" "vellumory-details" "vellumory-search" "vellumory-annotate" "vellumory-dired"
-                  "vellumory-reflow"))
+                  "vellumory-reflow" "vellumory-features"))
     (require (intern file)))
   (pcase-dolist (`(,_ . ,map) vellumory-context--maps)
     (should (equal (list map (keymap-lookup (symbol-value map) "<down-mouse-3>"))
