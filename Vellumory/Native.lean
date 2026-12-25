@@ -343,7 +343,8 @@ opaque formFields (doc : @& Document) : IO String
 @[extern "vellumory_native_fill_form"]
 opaque fillForm (input output : @& String) (names values : @& Array String) : IO Unit
 
-/-- The catalog's /PageLayout and /PageMode names, separated by a space. -/
+/-- The catalog's /PageLayout and /PageMode names and the /Direction of its
+    /ViewerPreferences, separated by spaces. -/
 @[extern "vellumory_native_display_preferences"]
 opaque displayPreferences (doc : @& Document) : IO String
 

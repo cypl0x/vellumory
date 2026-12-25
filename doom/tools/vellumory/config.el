@@ -57,6 +57,7 @@
         :desc "Fit width"          "w" #'vellumory-fit-width
         :desc "Fit page"           "p" #'vellumory-fit-page
         :desc "Two pages"          "2" #'vellumory-cycle-spread
+        :desc "Book view"          "b" #'vellumory-toggle-book-view
         :desc "Occur (all matches)" "O" #'vellumory-occur
         :desc "Reload"             "r" #'vellumory-reload
         :desc "Back"               "[" #'vellumory-history-back

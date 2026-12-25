@@ -934,11 +934,14 @@ clipped rows; redisplay must keep the exact pixel position anyway."
               ;; The page after it is rendered ahead across the gap.
               (should (cl-find 2 vellumory--visible-and-near :key #'vellumory--tile-page))
               ;; A trackpad's momentum holds at the edge; a new push turns.
-              (setq vellumory--turned 0.0 vellumory--wheeled (float-time))
+              (setq vellumory--turned 0.0 vellumory--wheeled (float-time) vellumory--push nil)
               (dotimes (_ 5) (wheel 'wheel-down -40))
               (should (= vellumory--current-page 1))
               (sleep-for 0.25)
+              ;; A resting finger's jitter is no push.
               (dotimes (_ 5) (wheel 'wheel-down -1))
+              (should (= vellumory--current-page 1))
+              (dotimes (_ 9) (wheel 'wheel-down -6))
               (should (= vellumory--current-page 2))
               ;; The whole page in the window: each step is a page, both ways.
               (vellumory-fit-page)
@@ -960,6 +963,79 @@ clipped rows; redisplay must keep the exact pixel position anyway."
               (vellumory-toggle-single-page)
               (should (= vellumory--current-page 2))
               (should (= vellumory--gap vellumory-page-gap))))
+        (when (buffer-live-p buffer) (vellumory-gui--kill buffer))))))
+
+(ert-deftest vellumory-gui-book-view ()
+  "One spread at a time, whole, centred, with a shaded fold; keys, a swipe and
+a click beside the pages turn it, and leaving returns to the view before."
+  (skip-unless (display-graphic-p))
+  (let ((file (expand-file-name "target/review/long-reader.pdf" (getenv "VELLUMORY_REVIEW_ROOT")))
+        (vellumory-smooth-scroll nil) (vellumory-show-thumbnails nil)
+        ;; Two pages whatever shape the frame has, at first.
+        (vellumory-book-adapt nil) buffer)
+    (save-window-excursion
+      (unwind-protect
+          (progn
+            (setq buffer (vellumory-open file))
+            (delete-other-windows)
+            (should (vellumory-test-gui--wait (lambda () vellumory--pages)))
+            (vellumory-goto-page 4)
+            (vellumory-toggle-book-view)
+            (vellumory-gui--settle)
+            (cl-flet ((shown () (redisplay t)
+                        (sort (delete-dups (mapcar #'vellumory--tile-page (vellumory--collect 0 0))) #'<))
+                      (swipe (type pixels)
+                        (vellumory-wheel (list type (posn-at-x-y 50 50) 1 nil (cons pixels 0)))))
+              (should (equal (shown) '(3 4)))
+              ;; Whole and centred: as much room above as below.
+              (let* ((height (vellumory--page-height 3)) (body (window-body-height nil t))
+                     (above (- (vellumory--page-offset 3) (vellumory--absolute-position))))
+                (should (<= height body))
+                (should (= above (/ (- body height) 2)))
+                (should (<= (vellumory--row-width) (window-body-width nil t))))
+              ;; Both neighbours are ready before they are asked for.
+              (dolist (page '(1 2 5 6))
+                (should (cl-find page vellumory--visible-and-near :key #'vellumory--tile-page)))
+              (vellumory-next-screen)
+              (should (equal (shown) '(5 6)))
+              (vellumory-scroll-right)
+              (should (equal (shown) '(7 8)))
+              (vellumory-scroll-left)
+              (should (equal (shown) '(5 6)))
+              (vellumory-previous-screen)
+              (should (equal (shown) '(3 4)))
+              ;; A swipe with its momentum is one turn.
+              (setq vellumory--wheeled 0.0)
+              (dotimes (_ 12) (swipe 'wheel-right 20))
+              (should (equal (shown) '(5 6)))
+              ;; From right to left, left is forward and the first page is right.
+              (vellumory-toggle-direction)
+              (should (equal (mapcar #'vellumory--tile-page
+                                     (vellumory--row-tiles (aref vellumory--rows (aref vellumory--page-rows 5))))
+                             '(6 5)))
+              (vellumory-scroll-left)
+              (should (equal (shown) '(7 8)))
+              (vellumory-toggle-direction)
+              ;; A window taller than wide shows one page.
+              (let ((vellumory-book-adapt t) (other (split-window-right)))
+                (unwind-protect
+                    (progn (vellumory-gui--settle)
+                           (should (< (window-body-width nil t) (* 0.8 (window-body-height nil t))))
+                           (should (= vellumory--columns 1))
+                           (should (equal (shown) '(7))))
+                  (delete-window other)))
+              (vellumory-gui--settle)
+              (should (= vellumory--columns 2))
+              (should (equal (shown) '(7 8)))
+              ;; The cover is alone, and centred too.
+              (vellumory-first-page)
+              (should (equal (shown) '(0)))
+              (should (> (vellumory--page-offset 0) (vellumory--absolute-position)))
+              (vellumory-goto-page 8)
+              (vellumory-toggle-book-view)
+              (should-not vellumory--single)
+              (should-not vellumory--spread)
+              (should (= vellumory--current-page 7))))
         (when (buffer-live-p buffer) (vellumory-gui--kill buffer))))))
 
 (ert-deftest vellumory-gui-reload-keeps-the-pages-on-the-screen ()

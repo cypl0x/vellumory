@@ -235,6 +235,10 @@ page previews on the left, page label and zoom in the mode line./
   fit page (=P=), and =c= to fit the page's ink without its white margins
   (as pdf-tools' slicing and Sioyek's smart fit), kept as the window
   resizes.
+- *A book view* (=D=, with evil =zb=): two facing pages, whole, centred and
+  turned like a book's, by keys, wheel, swipe or a click beside them; the
+  cover alone, right-to-left books the right way round, one page in a tall
+  window.
 - *Two pages side by side* (=2=): as a book opens (first page alone) or in
   pairs, still continuous.  Documents that ask for two columns open that
   way, and ones that ask for their outline open with it.
@@ -1323,6 +1327,7 @@ menu).  The defaults are meant to work without configuration.
 | =vellumory-reflow-measure=          | =70=                             | characters per line in reading mode                            |
 | =vellumory-reflow-colours=          | =auto=                           | reading mode colours: =theme=, =paper=, =sepia=, =night=       |
 | =vellumory-reflow-narrow-width=     | =nil=                            | columns below which windows switch to reading mode             |
+| =vellumory-open-as-book=            | =nil=                            | =t= to open documents in the book view                         |
 | =vellumory-follow-document-display= | =t=                              | open documents as they ask (two pages, outline)                |
 | =vellumory-dired-key=               | =";"=                            | Dired prefix for batch commands, or =nil=                      |
 | =vellumory-sync-tex-viewer=         | =t=                              | become AUCTeX's PDF viewer                                     |
@@ -1347,6 +1352,7 @@ only with a reason.  The manual lists every option.
 | Zoom in, out                 | =+= =-=                               | =zi= =zo=                         |
 | Fit width, page, content     | =w= =P= =c=                           | =zw= =zp= =zc=                    |
 | Two pages                    | =2=                                   | =zs=                              |
+| Book view                    | =D=                                   | =zb=                              |
 | One page at a time           | =S=                                   | =z1=                              |
 | Page colours, night mode     | =C-c C-d=, =M-x vellumory-night-mode= | =zm=, =zd=                        |
 | Reading mode                 | =C-c C-r=                             | =zr=                              |

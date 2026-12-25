@@ -35,6 +35,8 @@
 
 (defvar vellumory--rows)
 (defvar vellumory--single)
+(defvar vellumory--book-view)
+(declare-function vellumory--leave-book-view "vellumory" ())
 (declare-function vellumory--layout-preserving "vellumory" ())
 (declare-function vellumory--absolute-position "vellumory" (&optional window))
 (declare-function vellumory--seek "vellumory" (offset &optional window))
@@ -95,6 +97,7 @@ document in such columns."
   (when (and vellumory-follow-mode (bound-and-true-p vellumory--rows))
     ;; The windows share one continuous strip.
     (when vellumory--single
+      (when vellumory--book-view (vellumory--leave-book-view))
       (setq vellumory--single nil)
       (vellumory--layout-preserving))
     (vellumory--refresh t)))

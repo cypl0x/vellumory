@@ -73,6 +73,9 @@
 (defvar-local vellumory--selection-mode 'chars)
 (defvar-local vellumory--hints nil "Pages → list of link quads shown as hints.")
 (defvar vellumory--annotation-drag)
+(defvar vellumory--book-view)
+(declare-function vellumory--turns-sideways-p "vellumory" ())
+(declare-function vellumory--turn-sideways "vellumory" (side count))
 (declare-function vellumory--movable-annotation-at "vellumory-annotate" (location))
 (declare-function vellumory--drag-annotation "vellumory-annotate" (annotation start))
 
@@ -426,6 +429,10 @@ Dragging a note or another placed annotation moves it instead."
   (interactive "e")
   (let* ((posn (event-start event)) (window (posn-window posn)))
     (when (windowp window)
+      ;; Beside the pages of the book view, but not when the click selects the window.
+      (when (and vellumory--book-view (eq window (selected-window)) (not (posn-area posn))
+                 (not (vellumory--event-location posn)) (vellumory--turns-sideways-p))
+        (vellumory--turn-sideways (if (< (* 2 (car (posn-x-y posn))) (window-body-width window t)) 'left 'right) 1))
       (select-window window)
       (when-let* ((start (vellumory--event-location posn)))
         (if-let* ((annotation (vellumory--movable-annotation-at start)))

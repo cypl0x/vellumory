@@ -6,6 +6,14 @@ where the prebuilt archives are.
 
 * Not yet released (on main)
 
+- A book view (~D~, with evil ~zb~): two facing pages, whole and centred,
+  with a shaded fold, turned by keys, wheel, swipe or a click beside them.
+  It shows the first page alone as a cover, one page in a tall window, and
+  the first page on the right in books read from right to left.  It is
+  remembered for each document (~vellumory-open-as-book~ makes it the
+  default), and documents that ask for two pages at a time open in it.
+- With one page at a time, a resting finger on the trackpad no longer turns
+  the page.
 - Corrected: with the downloaded worker every edit failed, highlighting and
   notes included, unless qpdf was installed and on Emacs' PATH: "could not
   execute external process 'qpdf'" on a Mac, "no such file or directory" on

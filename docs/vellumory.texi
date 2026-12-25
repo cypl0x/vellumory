@@ -125,6 +125,7 @@ Reading
 * Moving by page::
 * Zoom and fit::
 * Two pages side by side::
+* Reading like a book::
 * One page at a time::
 * Page colours and dark themes::
 * Reading mode::
@@ -1326,6 +1327,11 @@ Scroll.  Trackpads scroll by their exact
 @findex vellumory-wheel-zoom
 Zoom in or out@comma{} keeping the spot
   under the pointer in place.
+@item @kbd{pinch} (@code{vellumory-pinch})
+@kindex pinch
+@findex vellumory-pinch
+Two fingers spread or closed on a trackpad
+  zoom in or out@comma{} around the spot under the pointer.
 @item @kbd{mouse-1} (@code{vellumory-mouse-press})
 @kindex mouse-1
 @findex vellumory-mouse-press
@@ -1466,6 +1472,7 @@ presenting full screen@comma{} and the formats besides PDF@.
 * Moving by page::
 * Zoom and fit::
 * Two pages side by side::
+* Reading like a book::
 * One page at a time::
 * Page colours and dark themes::
 * Reading mode::
@@ -1671,8 +1678,12 @@ continuous.
 @findex vellumory-text-scale-adjust
 In e-books and office documents read by MuPDF@comma{} make the text larger@comma{} smaller or
   back to @code{vellumory-reflow-text-size}; the book is laid out again and you
-  stay at the same point in it.  In other documents these keys zoom in@comma{}
-  zoom out or fit the width.
+  stay at about the same point in it.  @code{+}@comma{} @code{-} and @code{0} pressed right after
+  go on with it.  In other documents these keys zoom in@comma{}
+  zoom out or fit the width.  Keys of yours for @code{text-scale-increase} and
+  @code{text-scale-decrease} do the same (@code{vellumory-text-larger}@comma{}
+  @code{vellumory-text-smaller}).  The pages themselves keep their size:
+  @code{+} and @code{-} enlarge those.
 @end table
 
 @node Two pages side by side
@@ -1696,9 +1707,74 @@ line names both@comma{} and fitting the width or the page fills the window with
 the pair.  @code{vellumory-spread} chooses the layout documents open with@comma{} and
 @code{vellumory-spread-gap} the gap between the two pages.
 
-If @code{vellumory-spread} is not set@comma{} documents that ask for two columns or two
-pages open that way: with odd pages on the left in pairs@comma{} with odd pages
-on the right as a book.
+If @code{vellumory-spread} is not set@comma{} documents that ask for two columns open
+that way: with odd pages on the left in pairs@comma{} with odd pages on the right
+as a book.  Those that ask for two pages at a time open in the book view@comma{}
+described next.
+
+@node Reading like a book
+@section Reading like a book
+
+@cindex book view
+@cindex spreads, one at a time
+@cindex turning pages
+@cindex right-to-left books
+@cindex manga
+@kindex zb (evil)
+
+@table @asis
+@item @kbd{D} (@code{vellumory-toggle-book-view})
+@kindex D
+@findex vellumory-toggle-book-view
+Read the document like an open book@comma{}
+  or as before again.
+@end table
+
+The book view shows two facing pages@comma{} both whole and as large as the window
+allows@comma{} centred@comma{} with a shaded fold where they meet.  You see one pair at a
+time and turn it as in a book:
+
+@table @asis
+@item forward
+@code{SPC}@comma{} @code{n}@comma{} @code{<right>}@comma{} a turn of the wheel@comma{} a swipe to the next
+page@comma{} or a click beside the pages on the right;
+@item back
+@code{DEL}@comma{} @code{p}@comma{} @code{<left>}@comma{} the wheel or a swipe the other way@comma{} or a
+click beside the pages on the left.
+@end table
+
+One swipe turns one page however long it goes on.  The pages before and
+after are ready before you turn.
+
+The first page is alone on the right@comma{} as a cover is.  If the pages of your
+document pair up wrongly@comma{} a scan without its cover say@comma{} @code{2} pairs the first
+page with the second.  @code{vellumory-book-cover} is the default for that.
+
+The pages follow the window as its size changes.  In a window taller than
+wide the book view shows one page@comma{} as two would be small there; set
+@code{vellumory-book-adapt} to nil to have two in any case.  Lists in the
+minibuffer cover the lower end of the pages for a moment@comma{} but do not make
+them smaller.  @code{+} and @code{-} enlarge the pages@comma{} and the arrow keys then move
+within them; @code{w} fits both to the window's width@comma{} and @code{P} shows them whole
+again.
+
+@table @asis
+@item @kbd{M-x vellumory-toggle-direction}
+@findex vellumory-toggle-direction
+Read the pages from right to left@comma{} or from
+  left to right again.
+@end table
+
+In Hebrew@comma{} Arabic and many Japanese books the first of two facing pages is
+the right one.  PDF files that say so (the entry /Direction of their viewer
+preferences) open that way.  Forward is then @code{<left>}@comma{} a swipe to the page
+on the left@comma{} or a click on that side.
+
+Vellumory remembers for each document that you chose the book view@comma{} how its
+pages pair up and their direction.  With @code{vellumory-open-as-book} all documents
+open in the book view@comma{} except those you left it in.  Without it@comma{} those do
+that ask for two pages at a time.  @code{vellumory-book-spine} is the width of
+the fold in pixels.
 
 @node One page at a time
 @section One page at a time

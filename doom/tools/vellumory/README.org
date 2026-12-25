@@ -37,6 +37,7 @@ vellumory-doctor= check all of it.
 | =zi zo z0 zw zp=  | zoom, fit width, fit page                  |
 | =zc=              | fit the content width (no white margins)   |
 | =zs=              | two pages: single, book, pairs             |
+| =zb=              | book view: one spread at a time            |
 | =gP=              | present full screen (q leaves)             |
 | =zd=              | night mode: inverted pages, this document  |
 | =zm=              | cycle page colours (original/theme/invert) |

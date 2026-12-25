@@ -367,6 +367,7 @@ def openFile (params : Json) (sizes : Option FilePath := none) (runtime : FilePa
   let measured ← Native.finishBounds doc cache
   let sizes ← Native.pageSizes doc
   let finished ← IO.monoNanosNow
+  let display := (← Native.displayPreferences doc).splitOn " "
   let ms (a b : Nat) : Float := (b - a).toFloat / 1e6
   let pages := sizes.map fun (w, h) => Json.mkObj [("width", toJson w), ("height", toJson h)]
   let place := if confidential then some (runtime / "attachments") else none
@@ -375,9 +376,10 @@ def openFile (params : Json) (sizes : Option FilePath := none) (runtime : FilePa
     ("signed", toJson (← Native.signedCount doc).toNat),
     -- Pages that are a layout (EPUB, FB2): text size and page size change them.
     ("reflowable", toJson (← Native.reflowable doc)),
-    -- How the document asks to be shown: two-page layouts, an outline sidebar.
-    ("page_layout", toJson ((← Native.displayPreferences doc).splitOn " ").head!),
-    ("page_mode", toJson (((← Native.displayPreferences doc).splitOn " ")[1]?.getD "")),
+    -- How the document asks to be shown: two-page layouts, an outline sidebar,
+    -- and whether it is read from right to left (R2L).
+    ("page_layout", toJson (display[0]?.getD "")), ("page_mode", toJson (display[1]?.getD "")),
+    ("reading_direction", toJson (display[2]?.getD "")),
     ("bytes", toJson bytes.size), ("ms", toJson (ms started finished)),
     ("read_ms", toJson (ms started read)), ("parse_ms", toJson (ms read parsed)),
     ("hash_wait_ms", toJson (ms parsed hashed)), ("bounds_ms", toJson (ms hashed finished)),

@@ -1090,9 +1090,61 @@ line names both, and fitting the width or the page fills the window with
 the pair.  ~vellumory-spread~ chooses the layout documents open with, and
 ~vellumory-spread-gap~ the gap between the two pages.
 
-If ~vellumory-spread~ is not set, documents that ask for two columns or two
-pages open that way: with odd pages on the left in pairs, with odd pages
-on the right as a book.
+If ~vellumory-spread~ is not set, documents that ask for two columns open
+that way: with odd pages on the left in pairs, with odd pages on the right
+as a book.  Those that ask for two pages at a time open in the book view,
+described next.
+
+** Reading like a book
+#+cindex: book view
+#+cindex: spreads, one at a time
+#+cindex: turning pages
+#+cindex: right-to-left books
+#+cindex: manga
+#+kindex: zb (evil)
+
+#+attr_texinfo: :compact t
+- Key: D (vellumory-toggle-book-view) :: Read the document like an open book,
+  or as before again.
+
+The book view shows two facing pages, both whole and as large as the window
+allows, centred, with a shaded fold where they meet.  You see one pair at a
+time and turn it as in a book:
+
+- forward :: ~SPC~, ~n~, ~<right>~, a turn of the wheel, a swipe to the next
+  page, or a click beside the pages on the right;
+- back :: ~DEL~, ~p~, ~<left>~, the wheel or a swipe the other way, or a
+  click beside the pages on the left.
+
+One swipe turns one page however long it goes on.  The pages before and
+after are ready before you turn.
+
+The first page is alone on the right, as a cover is.  If the pages of your
+document pair up wrongly, a scan without its cover say, ~2~ pairs the first
+page with the second.  ~vellumory-book-cover~ is the default for that.
+
+The pages follow the window as its size changes.  In a window taller than
+wide the book view shows one page, as two would be small there; set
+~vellumory-book-adapt~ to nil to have two in any case.  Lists in the
+minibuffer cover the lower end of the pages for a moment, but do not make
+them smaller.  ~+~ and ~-~ enlarge the pages, and the arrow keys then move
+within them; ~w~ fits both to the window's width, and ~P~ shows them whole
+again.
+
+#+attr_texinfo: :compact t
+- Key: M-x vellumory-toggle-direction :: Read the pages from right to left, or from
+  left to right again.
+
+In Hebrew, Arabic and many Japanese books the first of two facing pages is
+the right one.  PDF files that say so (the entry /Direction of their viewer
+preferences) open that way.  Forward is then ~<left>~, a swipe to the page
+on the left, or a click on that side.
+
+Vellumory remembers for each document that you chose the book view, how its
+pages pair up and their direction.  With ~vellumory-open-as-book~ all documents
+open in the book view, except those you left it in.  Without it, those do
+that ask for two pages at a time.  ~vellumory-book-spine~ is the width of
+the fold in pixels.
 
 ** One page at a time
 #+cindex: single page

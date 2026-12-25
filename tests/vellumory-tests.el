@@ -2207,6 +2207,74 @@ its position names: the layout counts positions, inserting the text once."
     (should (= vellumory--width (- 800 16)))
     (should (= (vellumory--step-page 1 1) 2))))
 
+(ert-deftest vellumory-book-view-layout ()
+  "The book view fits whole spreads, gives a lone page its side, shades the fold
+and exchanges the sides from right to left."
+  (with-temp-buffer
+    (setq vellumory--pages (make-vector 5 '((width . 600.0) (height . 1200.0)))
+          vellumory--zoom 1.7 vellumory--labels [])
+    ;; One fold-out does not make the other pages small.
+    (aset vellumory--pages 4 '((width . 600.0) (height . 3600.0)))
+    (let ((vellumory-book-cover t)) (vellumory--enter-book-view))
+    (should (eq vellumory--spread 'book))
+    (should vellumory--single)
+    (vellumory--layout-1)
+    ;; 800 x 600 without a window: the height is what limits.
+    (should (= vellumory--columns 2))
+    (should (= vellumory--width (/ (- 600 16) 2)))
+    (should (<= (vellumory--page-height 1) (- 600 16)))
+    (should (equal (vellumory--spreads) '((nil 0) (1 2) (3 4))))
+    ;; Positions are counted, not searched: every tile is where its row says.
+    (cl-loop for row across vellumory--rows do
+             (cl-loop for tile across (vellumory--row-tiles row) do
+                      (should (eq (get-text-property (vellumory--tile-position tile) 'vellumory-tile) tile))))
+    ;; An offset in the gap above the first page is that page's.
+    (should (= (vellumory--row-page (vellumory--row-near 3)) 0))
+    (should-not (vellumory--row-gap (vellumory--row-near 3)))
+    (setq vellumory--rtl t)
+    (vellumory--layout-1)
+    (should (equal (vellumory--spreads) '((0 nil) (2 1) (4 3))))
+    (should (equal (vellumory--spread-pages 2) '(1 2)))
+    (should (= (vellumory--step-page 1 1) 3))
+    (setq vellumory--current-page 1)
+    (should (equal (vellumory--page-string) "2–3/5"))
+    ;; Left again: as it was.
+    (vellumory--leave-book-view)
+    (should-not vellumory--single)
+    (should-not vellumory--spread)
+    (should (= vellumory--zoom 1.7))))
+
+(ert-deftest vellumory-book-view-is-remembered-with-its-zoom ()
+  "The view chosen for a document comes back; a zoom of the other view does not."
+  (with-temp-buffer
+    (should-not (vellumory--view-state))
+    (let ((vellumory-book-cover nil)) (vellumory--enter-book-view))
+    (should (equal (vellumory--view-state) '((zoom_of . "book"))))
+    (setq vellumory--view-chosen t vellumory--rtl t vellumory--direction-chosen t)
+    (let ((state (append '((page . 3) (zoom . 1.3)) (vellumory--view-state))))
+      (should (equal (alist-get 'book state) "pairs"))
+      (with-temp-buffer
+        (should (equal (alist-get 'zoom (vellumory--adopt-saved-view state)) 1.3))
+        (should (eq vellumory--spread 'pairs))
+        (should (eq vellumory--book-view 'page))
+        (should vellumory--rtl))))
+  ;; Left by hand where the book view is the default.
+  (with-temp-buffer
+    (vellumory--enter-book-view)
+    (should-not (alist-get 'zoom (vellumory--adopt-saved-view '((page . 1) (zoom . 2.0)))))
+    (vellumory--adopt-saved-view '((page . 1) (zoom . 2.0) (book . "off")))
+    (should-not vellumory--book-view)))
+
+(ert-deftest vellumory-book-view-one-push-one-turn ()
+  "A trackpad's push turns once however long it goes on; jitter does not."
+  (with-temp-buffer
+    (should-not (vellumory--push-turns-p 5))
+    (should (vellumory--push-turns-p 8))
+    (dotimes (_ 20) (should-not (vellumory--push-turns-p 40)))
+    ;; After a pause it is a new one.
+    (setq vellumory--wheeled (- (float-time) 1))
+    (should (vellumory--push-turns-p -30))))
+
 (ert-deftest vellumory-occur-and-isearch-style-stepping ()
   (let ((pages ["Alpha line\nbeta Alpha" "nothing" "ALPHA"]))
     ;; Lower case folds, upper case does not: as `occur' decides.
@@ -2998,7 +3066,14 @@ for the sidebar; the option turns both off."
       (should (equal vellumory--page-mode "UseOutlines"))
       (vellumory--follow-document-display '((page_layout . "TwoPageLeft") (page_mode . "")))
       (should (eq vellumory--spread 'pairs))
-      (vellumory--follow-document-display '((page_layout . "SinglePage") (page_mode . "UseNone")))
+      ;; Two pages at a time, not in columns: the book view.
+      (should vellumory--book-view)
+      (should-not vellumory--rtl)
+      (vellumory--leave-book-view)
+      (vellumory--follow-document-display '((page_layout . "SinglePage") (page_mode . "UseNone")
+                                            (reading_direction . "R2L")))
+      (should-not vellumory--book-view)
+      (should vellumory--rtl)
       (should-not vellumory--spread))
     (let ((vellumory-spread 'pairs) (vellumory-follow-document-display t))
       (setq vellumory--spread 'pairs)

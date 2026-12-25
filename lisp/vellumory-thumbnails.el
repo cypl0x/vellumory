@@ -41,6 +41,8 @@
 (defvar vellumory--scale)
 (defvar vellumory--process)
 (defvar vellumory--rendered-pixels)
+(defvar vellumory--single)
+(declare-function vellumory--spread-pages "vellumory" (page))
 (declare-function vellumory--rpc "vellumory" (method params callback &optional id))
 (declare-function vellumory--theme-params "vellumory" ())
 (declare-function vellumory--confidential-p "vellumory" ())
@@ -230,14 +232,19 @@ HOW is `mark' (the page at point), `unmark' (it), or `clear' (every mark)."
                 (cl-incf index)))))))
     (nreverse visible)))
 
+(defvar-local vellumory--thumbnail-marked nil "The pages whose labels are marked: one, or a spread's.")
+
 (defun vellumory--thumbnail-mark-current (page)
-  "Mark PAGE and keep it visible unless the user is browsing the sidebar."
-  (unless (equal page vellumory--thumbnail-current)
-    (let ((previous vellumory--thumbnail-current) (items vellumory--thumbnails))
-      (setq vellumory--thumbnail-current page)
+  "Mark PAGE and keep it visible unless the user is browsing the sidebar.
+With one page or spread shown at a time, mark all of the spread."
+  (let ((previous vellumory--thumbnail-marked) (items vellumory--thumbnails)
+        (pages (if (and page vellumory--single) (vellumory--spread-pages page) (list page))))
+    (unless (and (equal page vellumory--thumbnail-current) (equal pages previous))
+      (setq vellumory--thumbnail-current page vellumory--thumbnail-marked pages)
       (with-current-buffer vellumory--thumbnail-buffer
         (with-silent-modifications
-          (dolist (entry `((,previous . default) (,page . highlight)))
+          (dolist (entry (append (mapcar (lambda (page) (cons page 'default)) previous)
+                                 (mapcar (lambda (page) (cons page 'highlight)) pages)))
             (when (and (natnump (car entry)) (< (car entry) (length items)))
               (let* ((item (aref items (car entry)))
                      (start (+ 3 (vellumory--thumbnail-position item))))

@@ -165,6 +165,8 @@
     ("c" "Fit the content" vellumory-fit-content-width)
     ("2" "Two pages" vellumory-cycle-spread)
     ("1" "One page at a time" vellumory-toggle-single-page)
+    ("B" "Book view" vellumory-toggle-book-view)
+    ("T" "Pages from right to left" vellumory-toggle-direction)
     ("m" "Reading mode (reflowed)" vellumory-reflow)
     ("C" "Page colours…" vellumory-dispatch-colours)
     ("N" "Night mode" vellumory-night-mode :transient t)]

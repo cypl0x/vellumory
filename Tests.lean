@@ -1632,9 +1632,10 @@ def testNative : IO Unit := do
   ensure (outline.map (·.title) == #["Reading", "Geometry", "Geometry", "Resources", "Lean website"])
     "outline titles/preorder/duplicate preservation"
   ensure (outline.map (·.depth) == #[0, 1, 1, 0, 1]) "outline hierarchy"
-  ensure ((← Native.displayPreferences rich) == " ") "no display preferences in the plain fixture"
-  let asking ← Native.openDocument (Fixtures.reader (catalog := "/PageLayout /TwoColumnRight /PageMode /UseOutlines ")).toUTF8 ""
-  ensure ((← Native.displayPreferences asking) == "TwoColumnRight UseOutlines") "catalog /PageLayout and /PageMode"
+  ensure ((← Native.displayPreferences rich) == "  ") "no display preferences in the plain fixture"
+  let asking ← Native.openDocument (Fixtures.reader (catalog := "/PageLayout /TwoColumnRight /PageMode /UseOutlines /ViewerPreferences << /Direction /R2L >> ")).toUTF8 ""
+  ensure ((← Native.displayPreferences asking) == "TwoColumnRight UseOutlines R2L")
+    "catalog /PageLayout, /PageMode and /Direction"
   let slide ← Native.openDocument (Fixtures.document #["<< /Type /Catalog /Pages 2 0 R >>",
     "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
     "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] /Dur 3.5 /Trans << /S /Dissolve /D 0.5 >> >>"]).toUTF8 ""

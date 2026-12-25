@@ -3745,22 +3745,25 @@ lean_obj_res vellumory_native_fill_form(b_lean_obj_arg input, b_lean_obj_arg out
     return message[0] ? failure(message) : lean_io_result_mk_ok(lean_box(0));
 }
 
-/* The catalog's /PageLayout and /PageMode names, space-separated ("" when
-   absent): how the document asks to be displayed. */
+/* The catalog's /PageLayout and /PageMode names and /ViewerPreferences'
+   /Direction, space-separated ("" when absent): how the document asks to be
+   displayed. */
 lean_obj_res vellumory_native_display_preferences(b_lean_obj_arg handle, lean_obj_arg world) {
     (void)world;
     v_document *d = lean_get_external_data(handle);
     fz_context *ctx = acquire(d);
     if (!ctx) return failure("Cannot clone MuPDF context");
     fz_var(ctx);
-    char text[128] = " ";
+    char text[192] = "  ";
     pthread_mutex_lock(&d->doc_lock);
     fz_try(ctx) {
         pdf_document *pdf = pdf_document_from_fz_document(ctx, d->doc);
         if (pdf) {
             pdf_obj *root = pdf_dict_get(ctx, pdf_trailer(ctx, pdf), PDF_NAME(Root));
-            snprintf(text, sizeof text, "%s %s", pdf_to_name(ctx, pdf_dict_gets(ctx, root, "PageLayout")),
-                     pdf_to_name(ctx, pdf_dict_gets(ctx, root, "PageMode")));
+            pdf_obj *prefs = pdf_dict_gets(ctx, root, "ViewerPreferences");
+            snprintf(text, sizeof text, "%s %s %s", pdf_to_name(ctx, pdf_dict_gets(ctx, root, "PageLayout")),
+                     pdf_to_name(ctx, pdf_dict_gets(ctx, root, "PageMode")),
+                     pdf_to_name(ctx, pdf_dict_gets(ctx, prefs, "Direction")));
         }
     }
     fz_always(ctx) pthread_mutex_unlock(&d->doc_lock);
