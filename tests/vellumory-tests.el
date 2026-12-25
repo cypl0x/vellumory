@@ -1544,7 +1544,60 @@ Names, not forms: each Emacs version writes them a little differently."
     (with-temp-buffer
       (vellumory-validation-mode)
       (vellumory--validation-render '((assumed . t) (compliant) (profile . "PDF/A-1b") (rules . [])))
-      (should (string-match-p "claims no standard" (buffer-string))))))
+      (should (string-match-p "claims no standard" (buffer-string)))
+      (should-not (string-match-p "A copy without the encryption" (buffer-string))))
+    (with-temp-buffer
+      (vellumory-validation-mode)
+      (vellumory--validation-render '((decrypted . t) (compliant) (profile . "PDF/A-2b") (rules . [])))
+      (should (string-match-p "A copy without the encryption was checked" (buffer-string))))))
+
+(ert-deftest vellumory-validation-where-verapdf-refuses-the-password ()
+  "veraPDF cannot read some AES-256 documents with the right password.
+The worker then validates a copy without the encryption and says so; a wrong
+password is still veraPDF's error, and nothing of the copy stays."
+  (let* ((program (getenv "VELLUMORY_TEST_PROGRAM")) (source (getenv "VELLUMORY_TEST_PDF"))
+         (verapdf (executable-find "verapdf"))
+         (directory (make-temp-file "vellumory-refused-" t))
+         (file (expand-file-name "doc.pdf" directory)) (stub (expand-file-name "bin/verapdf" directory))
+         (temporary (expand-file-name "tmp" directory))
+         (run (lambda (password &rest arguments)
+                (with-temp-buffer
+                  (insert password)
+                  ;; What it says of a failure is on standard error.
+                  (let ((code (apply #'call-process-region (point-min) (point-max) program t t nil arguments)))
+                    (goto-char (point-min))
+                    (cons code (ignore-errors (json-parse-buffer :object-type 'alist))))))))
+    (skip-unless (and program source verapdf (executable-find "qpdf")))
+    (unwind-protect
+        (progn
+          (make-directory (file-name-directory stub)) (make-directory temporary)
+          ;; A veraPDF that refuses every password, and is itself otherwise.
+          (with-temp-file stub
+            (insert "#!/bin/sh\nfor a in \"$@\"; do case \"$a\" in @*) exit 8;; esac; done\nexec "
+                    (shell-quote-argument verapdf) " \"$@\"\n"))
+          (set-file-modes stub #o755)
+          (copy-file source file)
+          (let ((process-environment
+                 (append (list (concat "PATH=" (file-name-directory stub) path-separator (getenv "PATH"))
+                               (concat "TMPDIR=" temporary)
+                               (concat "VELLUMORY_STORE=" (expand-file-name "store" directory)))
+                         process-environment)))
+            (should (zerop (car (funcall run (json-serialize '((op . "encrypt") (user . "s3 \"cret") (owner . "own")
+                                                               (print . "full") (modify . "all") (extract . t)))
+                                         "edit" file "-"))))
+            (pcase-let ((`(,code . ,report) (funcall run "s3 \"cret" "validate" "--password-stdin" "--flavour" "2b" file)))
+              (should (zerop code))
+              (should (eq (alist-get 'decrypted report) t))
+              (should (stringp (alist-get 'profile report)))
+              (should (vectorp (alist-get 'rules report))))
+            (pcase-let ((`(,code . ,report) (funcall run "s3 \"cret" "features" "--password-stdin" file)))
+              (should (zerop code))
+              (should (vectorp (alist-get 'features report))))
+            (pcase-let ((`(,code . ,report) (funcall run "wrong" "validate" "--password-stdin" "--flavour" "2b" file)))
+              (should-not (zerop code))
+              (should (string-match-p "veraPDF: encrypted" (alist-get 'error report))))
+            (should-not (directory-files temporary nil directory-files-no-dot-files-regexp))))
+      (delete-directory directory t))))
 
 (ert-deftest vellumory-validation-report-and-next-error ()
   (let ((report '((compliant) (profile . "PDF/A-2b validation profile") (failed_rules . 2) (failed_checks . 3)

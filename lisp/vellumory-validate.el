@@ -190,6 +190,11 @@ Under each rule, identical checks share one line."
                 (propertize (concat "  " (vellumory--validation-counts profile) "\n") 'face 'shadow))))
     (when (alist-get 'assumed report)
       (insert (propertize "The document claims no standard; veraPDF then checks against PDF/A-1b.\n" 'face 'warning)))
+    (when (alist-get 'decrypted report)
+      (insert (propertize (concat "veraPDF could not read the document with its password, as happens with some AES-256 documents.\n"
+                                  "A copy without the encryption was checked: that the document is encrypted, which\n"
+                                  "PDF/A forbids, is not among the rules below.\n")
+                          'face 'warning)))
     (insert (propertize "Machine validation by veraPDF; some PDF/UA requirements need human review.\n"
                         'face 'shadow)
             (if-let* ((summary (vellumory--preflight-summary vellumory--preflight)))

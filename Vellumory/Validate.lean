@@ -242,21 +242,64 @@ def noteAssumed (file flavour : String) (profile : Option String) (report : Json
     return if part.isNone then report.setObjVal! "assumed" (.bool true) else report
   catch _ => return report
 
-/-- Validate FILE against FLAVOUR, or PROFILE instead, and check POLICY too.
-    PASSWORD opens the document if it needs one. -/
-def run (file : String) (flavour : String) (maxChecks : Nat := 20) (profile policy : Option String := none)
-    (password : String := "") : IO Json := withPassword password fun access => do
+/-- Run ACTION on a copy of FILE without its encryption, made with PASSWORD in a
+    directory that is the user's alone and gone afterwards; or OTHERWISE, if
+    FILE is not encrypted or PASSWORD does not open it.
+
+    veraPDF 1.30 cannot read some documents encrypted with AES-256 (/R 6)
+    that qpdf and MuPDF read: of about one in sixty of those qpdf writes it
+    says that the right password is incorrect, and of about one in a hundred
+    that a string cannot be decrypted. -/
+def withDecrypted (file password : String) (action : String → IO α) (otherwise : IO α) : IO α := do
+  let qpdf ← Shell.locate Tools.qpdf
+  let encrypted ← Shell.run <| Shell.capture { program := qpdf, args := #["--is-encrypted", file] }
+  unless encrypted.exitCode == 0 do return ← otherwise
+  IO.FS.withTempDir fun dir => do
+    let secret := dir / "password"
+    IO.FS.writeFile secret (password ++ "\n")
+    let copy := (dir / "decrypted.pdf").toString
+    let made ← Shell.run <| Shell.capture
+      { program := qpdf, args := #["--decrypt", s!"--password-file={secret}", file, copy] }
+    -- 3: written, with warnings.
+    if made.exitCode == 0 || made.exitCode == 3 then action copy else otherwise
+
+/-- Whether veraPDF's exit CODE says it could not read a document: one that
+    is encrypted may be read without its encryption (`withDecrypted`). -/
+def unread (code : UInt32) : Bool := code == 7 || code == 8
+
+/-- Validate FILE, opened by ACCESS, against FLAVOUR, or PROFILE instead, and
+    check POLICY too. -/
+def runOpened (file : String) (flavour : String) (maxChecks : Nat) (profile policy : Option String)
+    (access : Array String) : IO (Except String Json) := do
   let target := (← target flavour profile) ++ access
   let args := #["--format", "json"] ++ target ++ #["--maxfailuresdisplayed", toString maxChecks, file]
   let (report, checks) ← withPolicy #[file] target policy do
     let result ← Shell.run <| Shell.capture { program := ← Shell.locate Tools.verapdf, args }
+    if unread result.exitCode then
+      return Except.error s!"veraPDF: {exitMeaning result.exitCode}: {cause result.stderr}"
     checkProfile profile result.stdout result.stderr
     unless result.exitCode == 0 || result.exitCode == 1 do
       throw <| IO.userError s!"veraPDF: {exitMeaning result.exitCode}: {cause result.stderr}"
-    IO.ofExcept (Json.parse result.stdout >>= (normalize · result.exitCode))
-  let report ← if password.isEmpty then noteAssumed file flavour profile report else pure report
-  let some policy := policy | return report
-  return report.setObjVal! "policy" (policyJson policy (checks[0]?.map (·.2)))
+    return .ok (← IO.ofExcept (Json.parse result.stdout >>= (normalize · result.exitCode)))
+  let .ok report := report | return report
+  let some policy := policy | return .ok report
+  return .ok (report.setObjVal! "policy" (policyJson policy (checks[0]?.map (·.2))))
+
+/-- Validate FILE against FLAVOUR, or PROFILE instead, and check POLICY too.
+    PASSWORD opens the document if it needs one.  Where veraPDF cannot read
+    an encrypted document, a copy without the encryption is validated and
+    the report says so ("decrypted"). -/
+def run (file : String) (flavour : String) (maxChecks : Nat := 20) (profile policy : Option String := none)
+    (password : String := "") : IO Json := do
+  match ← withPassword password (runOpened file flavour maxChecks profile policy) with
+  | .ok report => if password.isEmpty then noteAssumed file flavour profile report else pure report
+  | .error said =>
+    -- What veraPDF said of the document itself, if the copy is no help.
+    let give : IO Json := throw <| IO.userError said
+    withDecrypted file password (otherwise := give) fun copy => do
+      match ← runOpened copy flavour maxChecks profile policy #[] with
+      | .ok report => return report.setObjVal! "decrypted" (.bool true)
+      | .error _ => give
 
 /-- Validate FILES in one veraPDF run (one JVM start; a second one beside it
     for a policy). Each result names its file; a file veraPDF could not

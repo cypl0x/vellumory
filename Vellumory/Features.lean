@@ -103,14 +103,18 @@ def ofReport (report : Json) : Except String (Array Json) := do
 
 /-- What FILE is made of: objects of the kinds ONLY, or of all kinds.
     PASSWORD opens the document if it needs one. -/
-def run (file : String) (only : List String := []) (password : String := "") : IO Json :=
-  Validate.withPassword password fun access => do
+def run (file : String) (only : List String := []) (password : String := "") : IO Json := do
     for kind in only do
       unless kinds.contains kind do
         throw <| IO.userError s!"unknown kind of object {kind}; one of {", ".intercalate kinds}"
     let wanted := if only.isEmpty then kinds else only
-    let args := #["--off", "--format", "xml", "--extract", ",".intercalate wanted] ++ access ++ #[file]
-    let result ← Shell.run <| Shell.capture { program := ← Shell.locate Tools.verapdf, args }
+    let extract := fun (file : String) (access : Array String) => do
+      let args := #["--off", "--format", "xml", "--extract", ",".intercalate wanted] ++ access ++ #[file]
+      Shell.run <| Shell.capture { program := ← Shell.locate Tools.verapdf, args }
+    let first ← Validate.withPassword password (extract file)
+    -- veraPDF cannot read some encrypted documents: see `Validate.withDecrypted`.
+    let result ← if Validate.unread first.exitCode
+      then Validate.withDecrypted file password (extract · #[]) (pure first) else pure first
     if result.stdout.trimAscii.isEmpty then
       throw <| IO.userError s!"veraPDF: {Validate.exitMeaning result.exitCode}: {Validate.cause result.stderr}"
     let features ← IO.ofExcept (readXml result.stdout >>= ofReport)

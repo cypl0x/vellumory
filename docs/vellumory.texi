@@ -4150,6 +4150,13 @@ comparison tries the same password on the earlier version@comma{} so one from
 before you changed the password cannot be compared.  Batch validation in
 Dired asks for no passwords and reports such documents as errors.
 
+veraPDF 1.30 cannot read some documents encrypted with AES-256: it says that
+their password is incorrect when it is the right one@comma{} or that a string
+cannot be decrypted; qpdf and MuPDF read them.  Vellumory then validates a copy without the encryption@comma{} in a
+directory only you can enter and deleted at once@comma{} and the report says so.
+That the document is encrypted@comma{} which PDF/A forbids@comma{} is then not among the
+failed rules.
+
 Passwords never appear on a command line@comma{} where other users of the machine
 could see them@comma{} and are never recorded in the history.  The reader keeps
 the password of the document you encrypted in memory@comma{} so it can show the

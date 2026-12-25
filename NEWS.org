@@ -24,6 +24,11 @@ where the prebuilt archives are.
 - The right-click menu is in submenus that show what is in effect: the view
   ticked, the settings as switches, in the book view how pages turn.  A
   right click works beside the pages and at the window's edge too.
+- Corrected: validating a PDF that needs a password, or listing what it is
+  made of, sometimes failed with "encrypted" or "parse failure".  veraPDF 1.30
+  cannot read some documents encrypted with AES-256 that qpdf and MuPDF read
+  (about one in forty of those qpdf writes).  A copy without the encryption
+  is checked then, and the report says so.
 - With one page at a time, a resting finger on the trackpad no longer turns
   the page.
 - Corrected: a click on the desk left of a page counted as one on the page,
