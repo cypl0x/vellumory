@@ -45,6 +45,7 @@
 (defvar vellumory--width)
 (defvar vellumory-smooth-scroll)
 (declare-function vellumory--desk-colour "vellumory" ())
+(declare-function vellumory--body-height "vellumory" ())
 (declare-function vellumory--page-height "vellumory" (page &optional width))
 (declare-function vellumory--reading-position "vellumory" (&optional window))
 (declare-function vellumory--row-bottom "vellumory" (row))
@@ -153,7 +154,10 @@ Nil unless all of it is there, sharp."
       (unless (or (null page) (eql next page))
         (when-let* ((old) ((= generation vellumory--generation))
                     (bounds (vellumory--spread-bounds next window))
-                    ((= (car bounds) (cdr bounds)))
+                    ;; All of the spread is in view, or would be but for the
+                    ;; lines a menu or key hints take for a moment.
+                    ((<= (- (cdr bounds) (car bounds))
+                         (max 0 (- (vellumory--body-height) (window-body-height window t)))))
                     (heights (vellumory-book--heights next)) (former (vellumory-book--heights page))
                     ;; Pages of another shape have no leaf in common.
                     ((< (abs (- (car heights) (car former))) (* 0.03 (car heights))))
