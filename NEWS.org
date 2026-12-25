@@ -36,6 +36,12 @@ where the prebuilt archives are.
   a mouse that has come to rest.  A selection cleared at once stays cleared.
 - Corrected: a document left alone for more than five minutes while others
   were read could come back as an empty page.
+- Pinching with two fingers on a trackpad zooms, around the spot under the
+  pointer; it did nothing to be seen before.
+- Corrected: reading mode took a whole chapter of an EPUB for its heading and
+  set it in bold, without paragraphs (needs the new worker).
+- Corrected: changing the text size of an EPUB quickly, several steps at a
+  time, went to another place in the book.
 - Going to another page is quicker and more even: the page no longer waits
   while parts of its neighbours are prepared.
 - Scrolling is smoother: Emacs decoded each part of a page twice, once more

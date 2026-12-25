@@ -51,6 +51,7 @@ typedef struct {
     int text_pages[TEXTS_MAX];
     unsigned next_text;
     int locks_ready;
+    int reflowable;                  /* a book: its pages are a layout */
 } v_document;
 
 typedef struct { fz_cookie cookie; } v_cookie;
@@ -215,6 +216,7 @@ static lean_obj_res open_document(b_lean_obj_arg bytes, b_lean_obj_arg magic, b_
         if (fz_is_document_reflowable(ctx, d->doc)) {
             fz_set_user_css(ctx, *css ? css : NULL);
             fz_layout_document(ctx, d->doc, (float)width, (float)height, (float)em);
+            d->reflowable = 1;
         }
         d->count = fz_count_pages(ctx, d->doc);
         if (d->count <= 0) fz_throw(ctx, FZ_ERROR_ARGUMENT, "Document contains no pages");
@@ -1736,7 +1738,7 @@ typedef struct {
     fz_buffer *out;
     fz_display_list *list;
     fz_rect page;
-    int images, invert, structured;
+    int images, invert, structured, book;
     const fz_stext_block *first;  /* the page's blocks */
     int chars;         /* characters on the page outside figures */
     int artifact;      /* inside marked content outside the structure tree */
@@ -2025,9 +2027,19 @@ static int rf_split(const fz_stext_struct *s) {
     return s->standard == FZ_STRUCTURE_DIV && !strcmp(s->raw, "Split");
 }
 
+/* Whether the blocks from FIRST hold nothing but empty elements. */
+static int rf_empty(const fz_stext_block *first) {
+    for (const fz_stext_block *b = first; b; b = b->next)
+        if (b->type != FZ_STEXT_BLOCK_STRUCT || (b->u.s.down && !rf_empty(b->u.s.down->first_block))) return 0;
+    return 1;
+}
+
 static void rf_struct(rf *r, const fz_stext_struct *s, int top) {
     const fz_stext_block *first = s->first_block;
     if (rf_split(s)) { rf_blocks(r, first, top); return; }
+    /* A book's page also has the elements that ended on pages before it;
+       only a table needs its empty cells. */
+    if (r->book && s->standard != FZ_STRUCTURE_TD && s->standard != FZ_STRUCTURE_TH && rf_empty(first)) return;
     fz_rect bbox = rf_bbox(first, 0);
     /* Artifacts, and the nameless elements MuPDF makes of marked content
        outside the structure tree: running text at the top of a tagged
@@ -2469,6 +2481,43 @@ static void rf_load_links(rf *r, v_document *d, int number) {
     fz_catch(ctx) fz_ignore_error(ctx);
 }
 
+/* MuPDF (1.27.2, and its sources of December 2026) numbers every element of a
+   book's page 0, and its text device takes elements of one number under one
+   parent for the same: the first, a heading say, swallows all that follow.
+   This numbers them in the order they come, before the device sees them. */
+static _Thread_local struct {
+    void (*begin)(fz_context *, fz_device *, fz_structure, const char *, int);
+    int next;
+} rf_numbering;
+
+static void rf_begin_numbered(fz_context *ctx, fz_device *dev, fz_structure standard, const char *raw, int idx) {
+    (void)idx;
+    rf_numbering.begin(ctx, dev, standard, raw, rf_numbering.next++);
+}
+
+/* The text of a book's page (EPUB, FB2), each element by itself. */
+static fz_stext_page *rf_book_text(fz_context *ctx, fz_display_list *list, const fz_stext_options *options) {
+    fz_stext_page *text = fz_new_stext_page(ctx, fz_bound_display_list(ctx, list));
+    fz_device *dev = NULL;
+    fz_var(dev);
+    fz_try(ctx) {
+        dev = fz_new_stext_device(ctx, text, options);
+        if (dev->begin_structure) {
+            rf_numbering.begin = dev->begin_structure;
+            rf_numbering.next = 0;
+            dev->begin_structure = rf_begin_numbered;
+        }
+        fz_run_display_list(ctx, list, dev, fz_identity, fz_infinite_rect, NULL);
+        fz_close_device(ctx, dev);
+    }
+    fz_always(ctx) fz_drop_device(ctx, dev);
+    fz_catch(ctx) {
+        fz_drop_stext_page(ctx, text);
+        fz_rethrow(ctx);
+    }
+    return text;
+}
+
 /* FLAGS: 1 renders figures, 2 inverts their luminance (for dark reading). */
 lean_obj_res vellumory_native_page_reflow(b_lean_obj_arg handle, uint32_t number, uint8_t flags, lean_obj_arg world) {
     (void)world;
@@ -2482,6 +2531,7 @@ lean_obj_res vellumory_native_page_reflow(b_lean_obj_arg handle, uint32_t number
     r.images = flags & 1;
     r.invert = (flags & 2) != 0;
     r.page = d->bounds[number];
+    r.book = d->reflowable;
     fz_stext_page *text = NULL;
     lean_object *result = NULL;
     int built = 0;
@@ -2498,7 +2548,8 @@ lean_obj_res vellumory_native_page_reflow(b_lean_obj_arg handle, uint32_t number
         fz_stext_options options = {0};
         options.flags = FZ_STEXT_DEHYPHENATE | FZ_STEXT_COLLECT_STRUCTURE | FZ_STEXT_PARAGRAPH_BREAK
             | FZ_STEXT_SEGMENT | FZ_STEXT_PRESERVE_IMAGES | FZ_STEXT_COLLECT_VECTORS | FZ_STEXT_LAZY_VECTORS;
-        text = fz_new_stext_page_from_display_list(ctx, r.list, &options);
+        text = d->reflowable ? rf_book_text(ctx, r.list, &options)
+            : fz_new_stext_page_from_display_list(ctx, r.list, &options);
         r.structured = rf_tagged(text->first_block);
         r.first = text->first_block;
         int histogram[400] = {0}, best = 0;

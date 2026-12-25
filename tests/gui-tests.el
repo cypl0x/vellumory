@@ -218,6 +218,55 @@ stands in; under a dark theme those are not the default face's."
             (should (= ahead (funcall draw)))))
       (set-face-background 'default background))))
 
+(ert-deftest vellumory-gui-book-keeps-its-place-with-its-text-size ()
+  "An EPUB whose text grows by several steps at once, and back, stays in place."
+  (skip-unless (and (display-graphic-p) (getenv "VELLUMORY_EPUB_FIXTURE")))
+  (let* ((window (get-buffer-window "reader.pdf" t)) (document (window-buffer window))
+         (book (find-file-noselect (expand-file-name "book.epub" (getenv "VELLUMORY_EPUB_FIXTURE")))))
+    (unwind-protect
+        (with-selected-window window
+          (switch-to-buffer book)
+          (cl-flet ((laid-out ()
+                      (let ((deadline (+ (float-time) 10)))
+                        (while (and (or (null vellumory--pages) vellumory--reflow-fraction) (< (float-time) deadline))
+                          (accept-process-output vellumory--process .05) (redisplay t)))
+                      (should-not vellumory--reflow-fraction)
+                      (vellumory-gui--settle)))
+            (laid-out)
+            (vellumory-goto-page 2) (vellumory-scroll 90) (vellumory-gui--settle)
+            (let ((place (vellumory--book-place)) (pages (length vellumory--pages)))
+              (dotimes (_ 6) (vellumory-text-larger))
+              (laid-out)
+              (should (> (length vellumory--pages) pages))
+              (should (< (abs (- (vellumory--book-place) place)) 0.005))
+              (dotimes (_ 6) (vellumory-text-smaller))
+              (laid-out)
+              (should (= (length vellumory--pages) pages))
+              (should (< (abs (- (vellumory--book-place) place)) 0.005)))))
+      (set-window-buffer window document)
+      (kill-buffer book)
+      (with-selected-window window (vellumory-gui--settle)))))
+
+(ert-deftest vellumory-gui-pinch-zooms-around-the-pointer ()
+  "A trackpad's pinch zooms from where it began, whatever scale it reports."
+  (skip-unless (display-graphic-p))
+  (let ((window (get-buffer-window "reader.pdf" t)))
+    (with-selected-window window
+      (vellumory-first-page) (vellumory-fit-width) (vellumory-gui--settle)
+      (let* ((posn (posn-at-x-y 200 150 window)) (y (cdr (posn-x-y posn)))
+             (spot (vellumory--point-at-window-y window y)))
+        (should (eq (key-binding [pinch]) 'vellumory-pinch))
+        (cl-flet ((pinch (dx scale) (vellumory-pinch (list 'pinch posn dx 0.0 scale 0.0))))
+          (pinch 0.0 1.0) (pinch 0.01 1.2) (pinch 0.01 1.5)
+          (should (< (abs (- vellumory--zoom 1.5)) 0.01))
+          (let ((now (vellumory--point-at-window-y window y)))
+            (should (= (car now) (car spot)))
+            (should (< (abs (- (cdr now) (cdr spot))) 2)))
+          ;; The next pinch starts from there; on a Mac its first scale is not 1.
+          (pinch 0.0 0.98) (pinch 0.01 0.5)
+          (should (< (abs (- vellumory--zoom 0.75)) 0.01))))
+      (vellumory-fit-width) (vellumory-gui--settle))))
+
 (ert-deftest vellumory-gui-lost-strips-come-back ()
   "Strips whose files the worker has deleted are asked for again.
 In a document shown again, and in one that stayed on the screen."

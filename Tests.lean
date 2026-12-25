@@ -2097,6 +2097,15 @@ def testReflow : IO Unit := do
       let some page := entry.page | throw <| IO.userError s!"{entry.title} leads nowhere"
       ensure (((← Native.pageText doc page.toUInt32).splitOn entry.title).length > 1)
         s!"{entry.title} is on page {page + 1}"
+  -- In reading mode a heading is its line alone, the paragraphs after it their
+  -- own (MuPDF alone takes the first element of a page for all of them).
+  let mut chapter := ""
+  for page in [0:(← Native.pageSizes doc).size] do
+    let html ← Native.pageReflow doc page.toUInt32 0
+    if (html.splitOn "Chapter one</b></h1>").length > 1 then chapter := html
+    ensure ((html.splitOn "\"></p>").length == 1) s!"page {page + 1} has an empty paragraph"
+  ensure (chapter != "") "the chapter's heading ends with its title"
+  ensure ((chapter.splitOn "<p").length > 3) s!"its paragraphs stand apart: {chapter.take 400}"
   -- An SVG drawing is the same in strips and tiles as on the whole page (MuPDF
   -- alone stretches the part a strip shows over the place of the whole).
   let drawing := s!"{fixture}/drawing.epub"

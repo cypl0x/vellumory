@@ -866,6 +866,8 @@ Everything the mouse does in a document:
   text and a document has none.
 - Key: C-wheel (vellumory-wheel-zoom) :: Zoom in or out, keeping the spot
   under the pointer in place.
+- Key: pinch (vellumory-pinch) :: Two fingers spread or closed on a trackpad
+  zoom in or out, around the spot under the pointer.
 - Key: mouse-1 (vellumory-mouse-press) :: On a link, follow it.  On a form
   field, fill it in.  Elsewhere, clear the selection.  Drag to select text,
   across pages if you like.
@@ -1066,8 +1068,11 @@ continuous.
 - Key: C-x C-- ::
 - Key: C-x C-0 :: In e-books and office documents read by MuPDF, make the text larger, smaller or
   back to ~vellumory-reflow-text-size~; the book is laid out again and you
-  stay at the same point in it.  In other documents these keys zoom in,
-  zoom out or fit the width.
+  stay at about the same point in it.  In other documents these keys zoom in,
+  zoom out or fit the width.  Keys of yours for ~text-scale-increase~ and
+  ~text-scale-decrease~ do the same (~vellumory-text-larger~,
+  ~vellumory-text-smaller~).  The pages themselves keep their size:
+  ~+~ and ~-~ enlarge those.
 
 ** Two pages side by side
 #+cindex: two pages

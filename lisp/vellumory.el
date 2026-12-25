@@ -1774,6 +1774,23 @@ With one page at a time, stop at the page's edge, and turn the page there."
         (let ((factor (if (memq (event-basic-type event) '(wheel-up mouse-4)) 1.1 (/ 1.1))))
           (vellumory--set-zoom (* vellumory--zoom factor) (cdr (posn-x-y posn))))))))
 
+(defvar-local vellumory--pinch-zoom nil "The zoom when the pinch in progress began.")
+
+(defun vellumory-pinch (event)
+  "Zoom with a pinch EVENT of a trackpad, keeping the point under it fixed."
+  (interactive "e")
+  (pcase-let ((`(,_ ,posn ,dx ,dy ,scale ,angle) event))
+    (when (windowp (posn-window posn))
+      (with-selected-window (posn-window posn)
+        ;; The scale counts from the start of the pinch, whose first event
+        ;; alone has no movement and no turn (as in `text-scale-pinch').
+        (when (or (null vellumory--pinch-zoom) (and (zerop dx) (zerop dy) (zerop angle)))
+          (setq vellumory--pinch-zoom vellumory--zoom))
+        (let ((zoom (* vellumory--pinch-zoom scale)))
+          ;; With the next event already here, only that one is shown.
+          (unless (or (input-pending-p) (< (abs (- (/ zoom vellumory--zoom) 1)) 0.005))
+            (vellumory--set-zoom zoom (cdr (posn-x-y posn)))))))))
+
 ;;;; Positions
 
 (defun vellumory--reading-position (&optional window)
@@ -2213,6 +2230,7 @@ odd pages on the left of two columns are pairs, on the right a book's spreads."
 
 (defvar-local vellumory--reflowable nil "The document's pages are a layout (EPUB, FB2).")
 (defvar-local vellumory--reflow-size nil "This document's text size, once changed.")
+(defvar-local vellumory--opening nil "The number of the latest request to open the document.")
 (defvar-local vellumory--reflow-fraction nil
   "After a relayout, how far through the document to go (page numbers changed).")
 
@@ -2235,10 +2253,33 @@ the last key chooses INCREMENT: + or = is 1, - is -1, anything else 0."
       (pcase increment (1 (vellumory-zoom-in)) (-1 (vellumory-zoom-out)) (_ (vellumory-fit-width)))
     (let ((size (if (eq increment 0) vellumory-reflow-text-size
                   (max 6 (min 48 (+ (or vellumory--reflow-size vellumory-reflow-text-size) increment))))))
-      (setq vellumory--reflow-fraction (/ (float (or vellumory--current-page 0)) (max 1 (length vellumory--pages)))
+      ;; Pressed again before the last layout has come, it is still the same place.
+      (setq vellumory--reflow-fraction (or vellumory--reflow-fraction (vellumory--book-place))
             vellumory--reflow-size size)
       (vellumory-reload)
       (message "Text %g points" size))))
+
+(defun vellumory-text-larger ()
+  "Make a reflowable document's text larger; zoom in on others."
+  (interactive)
+  (vellumory-text-scale-adjust 1))
+
+(defun vellumory-text-smaller ()
+  "Make a reflowable document's text smaller; zoom out of others."
+  (interactive)
+  (vellumory-text-scale-adjust -1))
+
+(defun vellumory--book-place ()
+  "How far through the document the window starts, from 0 to 1."
+  (let* ((position (vellumory--reading-position)) (page (or (alist-get 'page position) vellumory--current-page 0)))
+    (/ (+ page (/ (or (alist-get 'y position) 0.0)
+                  (if (< page (length vellumory--pages)) (alist-get 'height (aref vellumory--pages page)) 1.0)))
+       (float (max 1 (length vellumory--pages))))))
+
+(defun vellumory--book-position (place)
+  "The reading position at PLACE, from `vellumory--book-place'."
+  (let* ((count (length vellumory--pages)) (exact (* place count)) (page (min (1- count) (floor exact))))
+    `((page . ,page) (y . ,(* (- exact page) (alist-get 'height (aref vellumory--pages page)))))))
 
 (defun vellumory--tile-place (tile)
   "What identifies TILE across a reload: its page, that page's size, its place."
@@ -2305,11 +2346,9 @@ They stand in as previews do, so the sharp render replaces each."
                               (setq vellumory--pending-position saved))))
                         ;; Laid out anew: the same share of the document, as page numbers changed.
                         (when vellumory--reflow-fraction
-                          (setq vellumory--pending-position
-                                `((page . ,(min (1- (length vellumory--pages))
-                                                (floor (* vellumory--reflow-fraction (length vellumory--pages)))))
-                                  (y . 0))
-                                vellumory--reflow-fraction nil))
+                          (setq vellumory--pending-position (vellumory--book-position vellumory--reflow-fraction))
+                          ;; Kept while a later layout is on its way.
+                          (when (eql (alist-get 'id reply) vellumory--opening) (setq vellumory--reflow-fraction nil)))
                         (setq vellumory--zoom (or (alist-get 'zoom vellumory--pending-position) vellumory--zoom)
                               vellumory--status "Rendering…"
                               vellumory--labels [] vellumory--rows [])
@@ -2322,7 +2361,8 @@ They stand in as previews do, so the sharp render replaces each."
                           (set-visited-file-modtime))
                         (vellumory--refresh t)
                         (vellumory--show-former former)
-                        (vellumory--load-navigation))))))
+                        (vellumory--load-navigation)))))
+  (setq vellumory--opening vellumory--worker-serial))
 
 (defun vellumory--file-stamp (file)
   "FILE's modification time, size and inode number, or nil without it.
@@ -2576,6 +2616,8 @@ Mouse events inside an area arrive prefixed with its id.")
     (keymap-set map "e" vellumory-edit-map)
     (keymap-set map "a" vellumory-annotate-map)
     (define-key map [remap text-scale-adjust] #'vellumory-text-scale-adjust)
+    (define-key map [remap text-scale-increase] #'vellumory-text-larger)
+    (define-key map [remap text-scale-decrease] #'vellumory-text-smaller)
     (define-key map [remap undo] #'vellumory-undo)
     (define-key map [remap undo-only] #'vellumory-undo)
     (define-key map [remap undo-redo] #'vellumory-redo)
@@ -2622,6 +2664,7 @@ Mouse events inside an area arrive prefixed with its id.")
       (define-key map (vector event) #'vellumory-wheel))
     (dolist (event '(C-wheel-up C-wheel-down C-mouse-4 C-mouse-5))
       (define-key map (vector event) #'vellumory-wheel-zoom))
+    (define-key map [pinch] #'vellumory-pinch)
     (define-key map [down-mouse-1] #'vellumory-mouse-press)
     ;; SyncTeX backward search; the press would otherwise open the buffer menu.
     (define-key map [C-down-mouse-1] #'ignore)
@@ -2636,6 +2679,7 @@ Mouse events inside an area arrive prefixed with its id.")
                          (double-mouse-1 . vellumory-mouse-select-word)
                          (triple-mouse-1 . vellumory-mouse-select-line)
                          (C-down-mouse-1 . ignore) (C-mouse-1 . vellumory-sync-backward)
+                         (pinch . vellumory-pinch)
                          ,@(mapcar (lambda (e) (cons e 'vellumory-wheel))
                                    '(wheel-up wheel-down mouse-4 mouse-5 wheel-left wheel-right))
                          ,@(mapcar (lambda (e) (cons e 'vellumory-wheel-zoom))
