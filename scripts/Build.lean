@@ -164,39 +164,78 @@ def storePackage (path : String) : String :=
   | entry :: _ => (entry.drop 33).toString
   | [] => path
 
-/-- Linux: the libraries WORKER loads, as (NAME, FILE), listed by its own
-    loader (the one a Nix build names), and that loader. -/
-def bundleLinux (package output : FilePath) : IO (Array (String × String)) := do
-  for dir in ["bin", "lib", "libexec"] do IO.FS.createDirAll (output / dir)
-  let worker := output / "libexec/vellumory"
-  copyRunnable (package / "bin/vellumory") worker
-  let loader := (← outputOf "patchelf" #["--print-interpreter", worker.toString]).trimAscii.toString
-  let mut copied := #[]
-  for line in (← outputOf loader #["--list", worker.toString]).splitOn "\n" do
-    match line.trimAscii.toString.splitOn " => " with
-    | [name, rest] =>
-      let file := ((rest.splitOn " (").head!).trimAscii.toString
-      -- The loader lists itself too, by its path.
-      unless name.startsWith "/" || !file.startsWith "/" do
-        copyRunnable file (output / "lib" / name)
-        checked "patchelf" #["--remove-rpath", (output / "lib" / name).toString] output
-        copied := copied.push (name, file)
-    | _ => pure ()
-  let loaderName := (FilePath.mk loader).fileName.getD "ld-linux-x86-64.so.2"
-  copyRunnable loader (output / "lib" / loaderName)
-  copied := copied.push (loaderName, loader)
-  checked "patchelf" #["--remove-rpath", worker.toString] output
-  -- Without its symbol table (1.9 of 5.6 MiB): a crash report names no
-  -- functions, which the Nix package, unstripped, still does.
-  checked "strip" #["-s", worker.toString] output
-  let launcher := output / "bin/vellumory"
-  IO.FS.writeFile launcher <| "#!/bin/sh\n" ++
-    "# Vellumory's worker, run by the loader it was built with and with its libraries,\n" ++
-    "# beside it: it needs nothing of the system but a Linux kernel and this shell.\n" ++
-    "here=$(dirname \"$(readlink -f \"$0\")\")\n" ++
-    s!"exec \"$here/../lib/{loaderName}\" --library-path \"$here/../lib\" --argv0 \"$0\" " ++
-    "\"$here/../libexec/vellumory\" \"$@\"\n"
-  IO.setAccessRights launcher runnable
+/-- The programs every edit needs, qpdf and its fix-qdf, that WORKER was built
+    and tested with, as it says itself. -/
+def editTools (worker : FilePath) : IO (List FilePath) := do
+  let child ← IO.Process.spawn { cmd := worker.toString, args := #["serve"], stdin := .piped, stdout := .piped }
+  let (stdin, child) ← child.takeStdin
+  stdin.putStrLn "{\"id\":1,\"method\":\"hello\",\"params\":{}}"
+  stdin.flush
+  let answer ← child.stdout.getLine
+  -- The worker ends when its input does; until here it was held open.
+  let _ := stdin
+  let hello ← IO.ofExcept (Lean.Json.parse answer)
+  let qpdf ← IO.ofExcept <| hello.getObjVal? "result" >>= (·.getObjVal? "tools") >>= (·.getObjValAs? String "qpdf")
+  let path : FilePath := qpdf
+  unless path.isAbsolute do throw <| IO.userError s!"{worker} names no qpdf of its own ({qpdf})"
+  return [path, path.withFileName "fix-qdf"]
+
+/-- Whether FILE, of a store path, can serve programs built with OTHER: both are
+    of the C library, or both of the compiler's runtime, and FILE's is the same
+    version or newer. These two keep old programs running on new versions, not
+    the reverse. The worker is linked by Lean's own, newer, toolchain, and MuPDF
+    runs on its runtime too. -/
+def servesToo (file other : String) : Bool :=
+  let numbers (path : String) : List Nat :=
+    ((storePackage path).splitToList fun c => !c.isDigit).filterMap String.toNat?
+  let family (name : String) := (storePackage file).startsWith name && (storePackage other).startsWith name
+  (family "glibc-" || family "gcc-") && !(numbers file < numbers other)
+
+/-- Linux: the worker in bin and the TOOLS in tools, each a launcher of the
+    program in libexec; in lib the libraries they load, listed by their own
+    loader (the one a Nix build names), and that loader. The answer names each
+    library, and each tool, with its file in the store. -/
+def bundleLinux (package output : FilePath) (tools : List FilePath) : IO (Array (String × String)) := do
+  for dir in ["bin", "tools", "lib", "libexec"] do IO.FS.createDirAll (output / dir)
+  let mut copied : Array (String × String) := #[]
+  for (source, dir) in (package / "bin/vellumory", "bin") :: tools.map (·, "tools") do
+    let name := source.fileName.getD "vellumory"
+    let program := output / "libexec" / name
+    copyRunnable source program
+    let loader := (← outputOf "patchelf" #["--print-interpreter", program.toString]).trimAscii.toString
+    let loaderName := (FilePath.mk loader).fileName.getD "ld-linux-x86-64.so.2"
+    let mut needed := #[(loaderName, loader)]
+    for line in (← outputOf loader #["--list", program.toString]).splitOn "\n" do
+      match line.trimAscii.toString.splitOn " => " with
+      | [name, rest] =>
+        let file := ((rest.splitOn " (").head!).trimAscii.toString
+        -- The loader lists itself too, by its path.
+        unless name.startsWith "/" || !file.startsWith "/" do needed := needed.push (name, file)
+      | _ => pure ()
+    for (library, file) in needed do
+      match copied.find? (·.1 == library) with
+      | some (_, other) =>
+        -- One directory holds one library of a name, the worker's.
+        unless other == file || servesToo other file do
+          throw <| IO.userError s!"Two different {library}: {other} and {file}"
+      | none =>
+        copyRunnable file (output / "lib" / library)
+        unless library == loaderName do
+          checked "patchelf" #["--remove-rpath", (output / "lib" / library).toString] output
+        copied := copied.push (library, file)
+    checked "patchelf" #["--remove-rpath", program.toString] output
+    -- Without its symbol table (1.9 of the worker's 5.6 MiB): a crash report
+    -- names no functions, which the Nix package, unstripped, still does.
+    checked "strip" #["-s", program.toString] output
+    let launcher := output / dir / name
+    IO.FS.writeFile launcher <| "#!/bin/sh\n" ++
+      s!"# {name}, run by the loader it was built with and with its libraries, beside\n" ++
+      "# it: it needs nothing of the system but a Linux kernel and this shell.\n" ++
+      "here=$(dirname \"$(readlink -f \"$0\")\")\n" ++
+      s!"exec \"$here/../lib/{loaderName}\" --library-path \"$here/../lib\" --argv0 \"$0\" " ++
+      s!"\"$here/../libexec/{name}\" \"$@\"\n"
+    IO.setAccessRights launcher runnable
+    if dir == "tools" then copied := copied.push (s!"tools/{name}", source.toString)
   return copied
 
 /-- The store libraries FILE links, by `otool -L` (its own name among them;
@@ -206,13 +245,19 @@ def darwinLinks (file : String) : IO (Array String) := do
     let path := ((line.trimAscii.toString.splitOn " (").head!)
     if path.startsWith "/nix/store/" then some path else none
 
-/-- macOS: the worker in bin, every store library it links (and they link)
-    in lib, found there by their run path, and every file signed again. -/
-def bundleDarwin (package output : FilePath) : IO (Array (String × String)) := do
-  for dir in ["bin", "lib"] do IO.FS.createDirAll (output / dir)
-  let worker := output / "bin/vellumory"
-  copyRunnable (package / "bin/vellumory") worker
-  let mut pending ← darwinLinks worker.toString
+/-- macOS: the worker in bin and the TOOLS in tools, every store library they
+    link (and those link) in lib, found there by their run path, and every
+    file signed again. The answer names each library, and each tool, with its
+    file in the store. -/
+def bundleDarwin (package output : FilePath) (tools : List FilePath) : IO (Array (String × String)) := do
+  for dir in ["bin", "tools", "lib"] do IO.FS.createDirAll (output / dir)
+  let carried := tools.map fun tool => (s!"tools/{tool.fileName.getD "tool"}", tool)
+  let programs := (("bin/vellumory", package / "bin/vellumory") :: carried).map fun (name, source) =>
+    (output / name, source)
+  let mut pending := #[]
+  for (program, source) in programs do
+    copyRunnable source program
+    pending := pending ++ (← darwinLinks program.toString)
   let mut found : Array String := #[]
   while !pending.isEmpty do
     let next := pending.back!
@@ -221,26 +266,31 @@ def bundleDarwin (package output : FilePath) : IO (Array (String × String)) := 
       found := found.push next
       pending := pending ++ (← darwinLinks next)
   let named := found.map fun path => ((FilePath.mk path).fileName.getD path, path)
+  for (name, path) in named do
+    if let some (_, other) := named.find? fun (other, file) => other == name && file != path then
+      throw <| IO.userError s!"Two different {name}: {path} and {other}"
   let changes := named.foldl (fun args (name, path) => args ++ #["-change", path, s!"@rpath/{name}"]) #[]
   for (name, path) in named do
     let target := output / "lib" / name
     copyRunnable path target
     checked "install_name_tool" (#["-id", s!"@rpath/{name}"] ++ changes ++ #[target.toString]) output
-  checked "install_name_tool" (changes ++ #[worker.toString]) output
-  -- Run paths into the store go; the one beside the worker comes.
-  let commands := (← outputOf "otool" #["-l", worker.toString]).splitOn "\n"
-  for line in commands do
-    match line.trimAscii.toString.splitOn " " with
-    | "path" :: path :: _ => if path.startsWith "/nix/store/" then
-        checked "install_name_tool" #["-delete_rpath", path, worker.toString] output
-    | _ => pure ()
-  checked "install_name_tool" #["-add_rpath", "@executable_path/../lib", worker.toString] output
-  checked "strip" #[worker.toString] output
+  for (program, _) in programs do
+    checked "install_name_tool" (changes ++ #[program.toString]) output
+    -- Run paths into the store go; the one beside the program comes.
+    let commands := (← outputOf "otool" #["-l", program.toString]).splitOn "\n"
+    for line in commands do
+      match line.trimAscii.toString.splitOn " " with
+      | "path" :: path :: _ => if path.startsWith "/nix/store/" then
+          checked "install_name_tool" #["-delete_rpath", path, program.toString] output
+      | _ => pure ()
+    checked "install_name_tool" #["-add_rpath", "@executable_path/../lib", program.toString] output
+    checked "strip" #[program.toString] output
   -- Every file changed lost its signature, which Apple silicon requires.
   for (name, _) in named do
     checked "codesign" #["--force", "--sign", "-", (output / "lib" / name).toString] output
-  checked "codesign" #["--force", "--sign", "-", worker.toString] output
-  return named
+  for (program, _) in programs do
+    checked "codesign" #["--force", "--sign", "-", program.toString] output
+  return named ++ (carried.map fun (name, source) => (name, source.toString)).toArray
 
 /-- An archive's directory OUTPUT from PACKAGE, the Nix build's output; LABEL
     names the version, revision and system. -/
@@ -251,7 +301,8 @@ def bundle (package output : FilePath) (label : String) : IO Unit := do
   let output := if output.isAbsolute then output else source / output
   if ← output.pathExists then IO.FS.removeDirAll output
   copyTree (package / "share") (output / "share")
-  let copied ← if System.Platform.isOSX then bundleDarwin package output else bundleLinux package output
+  let tools ← editTools (package / "bin/vellumory")
+  let copied ← if System.Platform.isOSX then bundleDarwin package output tools else bundleLinux package output tools
   for license in ["LICENSE", "LICENSE-AGPL"] do
     IO.FS.writeBinFile (output / license) (← IO.FS.readBinFile (source / license))
   let lock ← IO.ofExcept (Lean.Json.parse (← IO.FS.readFile (source / "flake.lock")))
@@ -261,7 +312,8 @@ def bundle (package output : FilePath) (label : String) : IO Unit := do
   IO.FS.writeFile (output / "README.txt") <| s!"Vellumory {label}, prebuilt.\n\n" ++
     s!"{worker}\n  the worker Emacs runs, and the command line tool\n" ++
     "share/emacs/site-lisp/vellumory\n  the Emacs Lisp package, its autoloads and the Info manual\n" ++
-    "lib\n  the libraries the worker was built with (THIRD-PARTY.txt)\n\n" ++
+    "tools\n  qpdf and its fix-qdf, which carry out the edits\n" ++
+    "lib\n  the libraries these were built with (THIRD-PARTY.txt)\n\n" ++
     "Try it, in this directory:\n\n" ++
     "  emacs -Q -L share/emacs/site-lisp/vellumory -l vellumory-autoloads \\\n" ++
     "        --eval '(vellumory-install)' some.pdf\n\n" ++
@@ -271,7 +323,7 @@ def bundle (package output : FilePath) (label : String) : IO Unit := do
     "        -f batch-byte-compile share/emacs/site-lisp/vellumory/*.el\n\n" ++
     "The Lisp finds the worker beside it.  With the Lisp installed another way\n" ++
     "(Doom, straight.el, package-vc), set vellumory-program to bin/vellumory here.\n" ++
-    "Edits need qpdf, validation veraPDF, OCR ocrmypdf, found on PATH;\n" ++
+    "Validation needs veraPDF and OCR ocrmypdf, found on PATH;\n" ++
     "M-x vellumory-doctor says what it finds.\n\n" ++
     (if System.Platform.isOSX then
       "macOS keeps a program downloaded by a browser from running until it is\n" ++
@@ -280,8 +332,8 @@ def bundle (package output : FilePath) (label : String) : IO Unit := do
     "https://github.com/cypl0x/vellumory\n"
   let lines := copied.map fun (name, path) => s!"{name}  {storePackage path}"
   IO.FS.writeFile (output / "THIRD-PARTY.txt") <|
-    "The worker links these libraries as nixpkgs builds them, their run paths\n" ++
-    "into the Nix store removed " ++
+    "The worker and the tools link these libraries as nixpkgs builds them, and the\n" ++
+    "tools are its programs, their run paths into the Nix store removed " ++
     s!"(nixpkgs {nixpkgs}, https://github.com/NixOS/nixpkgs/tree/{nixpkgs},\n" ++
     "where each package's sources and licence are named).  The worker itself is\n" ++
     "AGPL-3.0-or-later (LICENSE-AGPL), as MuPDF is; the Emacs Lisp is\n" ++

@@ -848,7 +848,9 @@ Optional programs, each enabling only what its row says:
 | djvused (with ddjvu, DjVuLibre)    | a DjVu file's text: search, selection, copying          |
 
 The Nix build compiles the exact paths of qpdf, fix-qdf, veraPDF and
-ocrmypdf into the worker; other builds look for them on =PATH=.
+ocrmypdf into the worker, and the prebuilt archives after 0.1.7 carry qpdf;
+otherwise the worker looks for them on =PATH=, then in =/opt/homebrew/bin=,
+=/usr/local/bin= and =/opt/local/bin=.
 =M-x vellumory-doctor= tells you which ones it finds.
 
 * Installation
@@ -955,8 +957,9 @@ hours or days; until then Vellumory takes the worker of the release
 before, says so, and =M-x vellumory-download-worker= tries again.  It is
 not notarized by Apple: after a download by a browser,
 =xattr -dr com.apple.quarantine= on the unpacked directory lets it run.
-Edits, validation and OCR use the qpdf, veraPDF and ocrmypdf found on
-=PATH=.  The archives are made by the Release workflow
+Validation and OCR use the veraPDF and ocrmypdf installed on the system.
+Edits use the qpdf in the archive; *the archives up to 0.1.7 have none*, and
+every edit, highlighting included, needs qpdf installed there.  The archives are made by the Release workflow
 ([[file:.github/workflows/release.yml][.github/workflows/release.yml]]) with =lean --run scripts/Build.lean bundle=.
 
 [[file:docs/screenshots/doom-download.png]]

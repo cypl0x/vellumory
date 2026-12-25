@@ -102,6 +102,22 @@ jobs:
         run: |
           worker="$(ls -d dist/vellumory-*-"$SYSTEM")/bin/vellumory"
           printf '%s\n' '{"id":1,"method":"hello","params":{}}' | env -i HOME="$HOME" PATH=/usr/bin:/bin "$worker" serve | grep '"protocol":3'
+      # With the qpdf it carries, not one of the system: this PATH has none.
+      - name: The archive's worker edits and undoes
+        env:
+          SYSTEM: ${{ matrix.system }}
+        run: |
+          here="$(ls -d "$PWD"/dist/vellumory-*-"$SYSTEM")"
+          mkdir -p "$RUNNER_TEMP/edit"
+          cp tests/fixtures/one-page.pdf "$RUNNER_TEMP/edit/paper.pdf"
+          cd "$RUNNER_TEMP/edit"
+          run() { env -i HOME="$RUNNER_TEMP/edit" PATH=/usr/bin:/bin "$here/bin/vellumory" "$@"; }
+          before="$(shasum -a 256 paper.pdf)"
+          run edit paper.pdf '{"op":"rotate","pages":[1],"degrees":90}'
+          test "$before" != "$(shasum -a 256 paper.pdf)"
+          run qdf paper.pdf
+          run undo paper.pdf
+          test "$before" = "$(shasum -a 256 paper.pdf)"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: vellumory-${{ matrix.system }}

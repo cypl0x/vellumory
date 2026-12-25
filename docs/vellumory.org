@@ -235,8 +235,12 @@ the features in its row are unavailable.
 | soffice (LibreOffice)                      | reading office documents                                 |
 
 In the Nix build, the worker has the exact paths of qpdf, fix-qdf, veraPDF
-and ocrmypdf compiled in, and ocrmypdf brings its own Tesseract.  Built any
-other way, it finds them on your =PATH=.  ~M-x vellumory-doctor~ tells you
+and ocrmypdf compiled in, and ocrmypdf brings its own Tesseract.  The
+prebuilt archives after 0.1.7 carry qpdf and fix-qdf; those up to 0.1.7
+have none, and every edit needs qpdf installed there.  Otherwise the
+worker looks for the programs on your =PATH=, then where Homebrew and
+MacPorts put them (=/opt/homebrew/bin=, =/usr/local/bin=,
+=/opt/local/bin=).  ~M-x vellumory-doctor~ tells you
 which ones it finds (see [[*Checking that it works]]).
 
 Several Emacs packages add to Vellumory when you have them, and none is
@@ -4110,7 +4114,8 @@ Each of these runs a separate program: veraPDF for validation, ocrmypdf
 for text recognition, LuaLaTeX or Typst for Org export, a converter for
 DVI and the others.  Install the one named in the message (see
 [[*Requirements]]).  The Nix build of the worker includes qpdf, veraPDF and
-ocrmypdf; other builds look for them on your =PATH=.  In Doom, =doom doctor=
+ocrmypdf, the prebuilt archives qpdf; the rest is looked for on your
+=PATH=.  In Doom, =doom doctor=
 lists what is missing.
 
 For the LaTeX export, TeX Live must be 2025 or newer and include the

@@ -623,11 +623,11 @@ def serve : IO UInt32 := do
         shared.send <| Json.mkObj [("id", id), ("result", Json.mkObj [("protocol", toJson (3 : Nat)),
           ("mupdf", toJson shared.engine), ("threads", toJson threads), ("cores", toJson cores),
           ("runtime", toJson shared.runtime.toString),
-          -- The programs it runs: absolute in the Nix package, names on PATH otherwise
-          -- (also when a Nix-built worker has moved, as in the prebuilt archives).
-          ("tools", Json.mkObj [("qpdf", toJson (← Shell.locate Tools.qpdf)),
-            ("verapdf", toJson (← Shell.locate Tools.verapdf)),
-            ("ocrmypdf", toJson (← Shell.locate Tools.ocrmypdf))])])]
+          -- The programs it runs: absolute in the Nix package and for those in the
+          -- prebuilt archives, names when on PATH, or nowhere.
+          ("tools", Json.mkObj [("qpdf", toJson ((← Shell.locate? Tools.qpdf).getD "qpdf")),
+            ("verapdf", toJson ((← Shell.locate? Tools.verapdf).getD "verapdf")),
+            ("ocrmypdf", toJson ((← Shell.locate? Tools.ocrmypdf).getD "ocrmypdf"))])])]
       | "open" =>
         let (next, info) ← openFile params (sizes := some (shared.persistent / "sizes")) (runtime := shared.runtime)
         opened := opened.insert (← optionalNat params "doc" 0) next

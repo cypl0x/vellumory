@@ -6,6 +6,14 @@ where the prebuilt archives are.
 
 * Not yet released (on main)
 
+- Corrected: with the downloaded worker every edit failed, highlighting and
+  notes included, unless qpdf was installed and on Emacs' PATH: "could not
+  execute external process 'qpdf'" on a Mac, "no such file or directory" on
+  Linux.  The archives now carry qpdf.  Until the next release, install qpdf
+  (on a Mac, Emacs must also have its directory on PATH).
+- The worker also finds veraPDF and ocrmypdf where Homebrew and MacPorts put
+  them, which an Emacs started from the Dock does not have on its PATH; a
+  program that is missing is named, with what to do.
 - Corrected: a document that claims several standards, PDF/A-4 and PDF/UA-2
   say, was called compliant by "auto" validation when it met the first
   alone.  All releases so far have this fault, in Emacs, in Dired batches

@@ -796,13 +796,22 @@ def runTool (program : String) (args : Array String) (zopfli : Bool := false) : 
   -- set, ocrmypdf gives a short document's pages up to three, a long one's one.
   let single := program == Tools.ocrmypdf && !(← IO.getEnv "OMP_THREAD_LIMIT").any String.isNat
   let located ← Shell.locate program
+  -- ocrmypdf starts tesseract and Ghostscript by name: found outside PATH
+  -- (`Shell.usualDirectories`), it needs its own directory there.
+  let beside := if program == Tools.ocrmypdf && (System.FilePath.mk located).isAbsolute
+    then (System.FilePath.mk located).parent else none
+  let path := (← IO.getEnv "PATH").getD ""
   let result ← Shell.run <| (if single then Shell.withEnv "OMP_THREAD_LIMIT" "1" else id) <|
+    (match beside with
+      | some directory => Shell.withEnv "PATH" (if path.isEmpty then directory.toString else s!"{path}:{directory}")
+      | none => id) <|
     -- "force": a qpdf built without it fails instead of compressing as usual.
     (if zopfli then Shell.withEnv "QPDF_ZOPFLI" "force" else id) <|
     Shell.capture { program := located, args }
   -- qpdf: 0 clean, 3 warnings; ocrmypdf: 0 success. Both produced a usable file.
   unless result.exitCode == 0 || (program == Tools.qpdf && result.exitCode == 3) do
-    throw <| IO.userError s!"{program} failed ({result.exitCode}): {result.stderr.trimAscii}"
+    let name := (System.FilePath.mk program).fileName.getD program
+    throw <| IO.userError s!"{name} failed ({result.exitCode}): {result.stderr.trimAscii}"
   return result
 
 def runQpdf (args : Array String) (zopfli : Bool := false) : IO Unit := discard <| runTool Tools.qpdf args zopfli

@@ -568,8 +568,12 @@ the features in its row are unavailable.
 @end multitable
 
 In the Nix build@comma{} the worker has the exact paths of qpdf@comma{} fix-qdf@comma{} veraPDF
-and ocrmypdf compiled in@comma{} and ocrmypdf brings its own Tesseract.  Built any
-other way@comma{} it finds them on your @samp{PATH}.  @code{M-x vellumory-doctor} tells you
+and ocrmypdf compiled in@comma{} and ocrmypdf brings its own Tesseract.  The
+prebuilt archives after 0.1.7 carry qpdf and fix-qdf; those up to 0.1.7
+have none@comma{} and every edit needs qpdf installed there.  Otherwise the
+worker looks for the programs on your @samp{PATH}@comma{} then where Homebrew and
+MacPorts put them (@samp{/opt/homebrew/bin}@comma{} @samp{/usr/local/bin}@comma{}
+@samp{/opt/local/bin}).  @code{M-x vellumory-doctor} tells you
 which ones it finds (see @ref{Checking that it works}).
 
 Several Emacs packages add to Vellumory when you have them@comma{} and none is
@@ -6336,7 +6340,8 @@ Each of these runs a separate program: veraPDF for validation@comma{} ocrmypdf
 for text recognition@comma{} Lua@LaTeX{} or Typst for Org export@comma{} a converter for
 DVI and the others.  Install the one named in the message (see
 @ref{Requirements}).  The Nix build of the worker includes qpdf@comma{} veraPDF and
-ocrmypdf; other builds look for them on your @samp{PATH}.  In Doom@comma{} @samp{doom doctor}
+ocrmypdf@comma{} the prebuilt archives qpdf; the rest is looked for on your
+@samp{PATH}.  In Doom@comma{} @samp{doom doctor}
 lists what is missing.
 
 For the @LaTeX{} export@comma{} @TeX{} Live must be 2025 or newer and include the

@@ -1392,10 +1392,24 @@ def testShell : IO Unit := do
   ensure (output.stdout.trimAscii.toString == (toJson literals).compress) "argument boundaries changed"
   let nonzero ← Shell.run <| Shell.capture (command% self.toString ["--exit-seven"])
   ensure (nonzero.exitCode == 7) "exit status lost"
-  -- A tool's pinned path that is gone (a moved Nix worker) becomes its name.
+  -- A tool's pinned path that is gone (a moved Nix worker): the one beside the
+  -- worker, then the name if PATH has it, then the usual places of a Mac.
   ensure ((← Shell.locate self.toString) == self.toString) "an existing path is kept"
   ensure ((← Shell.locate "/nix/store/gone-qpdf-12.0/bin/qpdf") == "qpdf") "a missing path becomes its name"
-  ensure ((← Shell.locate "qpdf") == "qpdf") "a name is kept"
+  IO.FS.withTempDir fun directory => do
+    let gone := "/nix/store/gone-qpdf-12.0/bin/qpdf"
+    for name in ["own", "path", "usual"] do
+      IO.FS.createDir (directory / name)
+      IO.FS.writeFile (directory / name / "qpdf") ""
+    let search (own path usual : Bool) := Shell.search gone (if own then some (directory / "own") else none)
+      (if path then [directory / "empty", directory / "path"] else []) (if usual then [directory / "usual"] else [])
+    ensure ((← search true true true) == some (directory / "own" / "qpdf").toString) "its own tool comes first"
+    ensure ((← search false true true) == some "qpdf") "then the one on PATH, by its name"
+    ensure ((← search false false true) == some (directory / "usual" / "qpdf").toString) "then the usual places"
+    ensure ((← search false false false) == none) "and none is none"
+  let missing ← try discard <| Shell.locate "vellumory-no-such-tool"; pure ""
+    catch error => pure (toString error)
+  ensure ((missing.splitOn "This needs vellumory-no-such-tool").length == 2) s!"a missing tool is said plainly: {missing}"
   let rejected ← try
     let _ ← Shell.run <| Shell.checked (command% self.toString ["--exit-seven"])
     pure false
