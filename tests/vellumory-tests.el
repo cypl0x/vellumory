@@ -1584,8 +1584,10 @@ Names, not forms: each Emacs version writes them a little differently."
 pages, also through another object, and what a page names leads to it."
   (require 'vellumory-features)
   (should (equal (mapcar #'vellumory-features--words
-                         '("iccProfile" "imageXobject" "lowLevelInfo" "exGSt" "documentId" "dc:title"))
-                 '("ICC profile" "image XObject" "low level info" "graphics state" "document ID" "dc:title")))
+                         '("iccProfile" "imageXobject" "lowLevelInfo" "exGSt" "documentId" "dc:title"
+                           "informationDict" "propertiesDicts"))
+                 '("ICC profile" "image XObject" "low level info" "graphics state" "document ID" "dc:title"
+                   "information dictionary" "properties dictionaries")))
   (cl-labels ((node (name &optional attributes text &rest children)
                 `((name . ,name) ,@(and attributes `((attributes . ,attributes))) ,@(and text `((text . ,text)))
                   ,@(and children `((children . ,(vconcat children))))))
@@ -1612,7 +1614,7 @@ pages, also through another object, and what a page names leads to it."
             (vellumory-features-mode)
             (setq vellumory-features--source source)
             (vellumory-features--render report)
-            (should (equal (lines) '("▸ information dict  (1)" "▸ pages  (3)" "▸ fonts  (1)" "▸ XObjects  (1)")))
+            (should (equal (lines) '("▸ information dictionary  (1)" "▸ pages  (3)" "▸ fonts  (1)" "▸ XObjects  (1)")))
             (should (equal (vellumory-features--pages-using "f1") '(1 2)))
             (should (equal (vellumory-features--pages-using "x1") '(2)))
             ;; Open, close, and the same lines as before.
@@ -1644,6 +1646,18 @@ pages, also through another object, and what a page names leads to it."
               (should (= visited 3)))
             (vellumory-features-up)
             (should (string-match-p "pages" (line)))
+            ;; Objects with a name of their own come first.
+            (should (equal (mapcar #'cdr (vellumory-features--choices)) '("f1" "x1")))
+            ;; A click on the triangle, and on the name.
+            (vellumory-features--render report)
+            (cl-letf (((symbol-function 'mouse-set-point) #'ignore))
+              (should (eq (get-text-property (point) 'keymap) vellumory-features--mouse-map))
+              (vellumory-features-click nil)
+              (should (equal (line) "▾ information dictionary  (1)"))
+              (forward-char 3)
+              (should (eq (get-text-property (point) 'keymap) vellumory-features--mouse-map))
+              (vellumory-features-click nil)
+              (should (equal (line) "▸ information dictionary  (1)")))
             ;; An object whose kind was not asked for.
             (vellumory-features-find "x1")
             (vellumory-features-toggle '(4))
@@ -3064,6 +3078,22 @@ button; Contents is disabled, with the reason, when the document has none."
             (should (eq (lookup-key vellumory--sidebar-tab-map [header-line mouse-1]) 'vellumory-sidebar-switch))
             (should (string-match-p "s switch" (vellumory--sidebar-tabs 'pages "RET visit")))))
       (kill-buffer source))))
+
+(ert-deftest vellumory-evil-snipe-is-off-where-its-keys-are-bound ()
+  "A view that binds a key evil-snipe takes is on the list that turns it off.
+Keys a view inherits are its parent mode's, which evil-snipe knows."
+  (skip-unless (require 'evil nil t))
+  (require 'vellumory-evil)
+  (pcase-dolist (`(,feature . ,map) vellumory-evil--views)
+    (require feature)
+    (dolist (key '("s" "S" "f" "F" "t" "T"))
+      (when-let* ((command (keymap-lookup (symbol-value map) key))
+                  ((commandp command))
+                  ((not (eq command (when-let* ((parent (keymap-parent (symbol-value map))))
+                                      (keymap-lookup parent key))))))
+        (ert-info ((format "%s in %s" key map))
+          (should (memq (intern (string-remove-suffix "-map" (symbol-name map)))
+                        vellumory-evil--snipe-free-modes)))))))
 
 (ert-deftest vellumory-evil-snipe-leaves-document-keys-alone ()
   "Under Doom's evil-snipe, s f t in a document are Vellumory's."

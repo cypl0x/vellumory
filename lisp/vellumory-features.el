@@ -96,6 +96,8 @@
       (thread-last (replace-regexp-in-string "\\([a-z]\\)\\([A-Z]\\)" "\\1 \\2" name)
                    (downcase)
                    (replace-regexp-in-string "\\_<\\(?:icc\\|cmm\\|pdf\\|xmp\\|url\\|id\\)\\_>" #'upcase)
+                   (replace-regexp-in-string "\\_<dicts\\_>" "dictionaries")
+                   (replace-regexp-in-string "\\_<dict\\_>" "dictionary")
                    (replace-regexp-in-string "\\_<xobject" "XObject")
                    (replace-regexp-in-string "\\_<ex gst" "graphics state")))))
 
@@ -138,12 +140,20 @@
 
 ;;;; The tree in its buffer: a line knows its node and depth
 
+(defvar vellumory-features--mouse-map
+  (let ((map (make-sparse-keymap))) (keymap-set map "<mouse-2>" #'vellumory-features-click) map)
+  "Keymap of a line's triangle and name, which a click follows as it does links.")
+
 (defun vellumory-features--insert (node depth)
   "Insert the line of NODE at DEPTH."
-  (let ((start (point)))
-    (insert (make-string (* 2 depth) ?\s)
-            (if (> (length (vellumory-features--children node)) 0) "▸ " "  ")
-            (vellumory-features--label node) "\n")
+  (let ((start (point)) (parent (> (length (vellumory-features--children node)) 0)))
+    (insert (make-string (* 2 depth) ?\s) (if parent "▸ " "  "))
+    (let ((name (point)))
+      (insert (vellumory-features--label node))
+      (when (or parent (vellumory-features--reference-p node))
+        (add-text-properties (- name 2) (or (next-single-property-change name 'face) (point))
+                             (list 'keymap vellumory-features--mouse-map 'follow-link t 'mouse-face 'highlight))))
+    (insert "\n")
     (add-text-properties start (point) (list 'vellumory-node node 'vellumory-depth depth))))
 
 (defun vellumory-features--insert-users (node depth)
@@ -244,10 +254,16 @@ With a prefix argument ALL, open everything under it."
            (let ((path (or (gethash (vellumory-features--id node) vellumory-features--places)
                            (user-error "Its kind is not in the list (%s lists others)"
                                        (substitute-command-keys "\\[vellumory-features-choose]")))))
-             (push-mark)
+             (push-mark nil t)
              (vellumory-features--reveal path)
              (vellumory-features--open)))
           (t (vellumory-features-toggle)))))
+
+(defun vellumory-features-click (event)
+  "Open or close the node whose triangle EVENT clicks; on its name, visit it."
+  (interactive "e" vellumory-features-mode)
+  (mouse-set-point event)
+  (if (memq (char-after) '(?▸ ?▾)) (vellumory-features-toggle) (vellumory-features-visit)))
 
 (defun vellumory-features-up ()
   "Go to the node this line's is under."
@@ -257,16 +273,31 @@ With a prefix argument ALL, open everything under it."
     (while (>= (or (vellumory-features--depth) 0) depth) (forward-line -1))
     (back-to-indentation)))
 
+(defun vellumory-features--choices ()
+  "The objects to choose from, as (LABEL . ID): named ones first, by kind."
+  (let (named others)
+    (maphash (lambda (id path)
+               (let* ((node (car (last path)))
+                      (choice (cons (substring-no-properties (vellumory-features--label node)) id)))
+                 (if (vellumory-features--telling-text node) (push choice named) (push choice others))))
+             vellumory-features--places)
+    (cl-flet ((sorted (choices) (sort choices (lambda (a b) (string< (car a) (car b))))))
+      (append (sorted named) (sorted others)))))
+
 (defun vellumory-features-find (id)
   "Go to the object ID, chosen by its kind and name."
   (interactive
-   (let (choices)
-     (maphash (lambda (id path) (push (cons (substring-no-properties (vellumory-features--label (car (last path)))) id) choices))
-              vellumory-features--places)
-     (unless choices (user-error "No objects with names of their own here"))
-     (list (cdr (assoc (completing-read "Object: " (sort choices (lambda (a b) (string< (car a) (car b)))) nil t) choices))))
+   (let* ((choices (or (vellumory-features--choices) (user-error "No objects with names of their own here")))
+          (table (lambda (string predicate action)
+                   (if (eq action 'metadata)
+                       `(metadata (category . vellumory-object) (display-sort-function . identity)
+                                  (group-function
+                                   . ,(lambda (label transform)
+                                        (if transform label (substring label 0 (string-search "  " label))))))
+                     (complete-with-action action choices string predicate)))))
+     (list (cdr (assoc (completing-read "Object: " table nil t) choices))))
    vellumory-features-mode)
-  (push-mark)
+  (push-mark nil t)
   (vellumory-features--reveal (gethash id vellumory-features--places))
   (vellumory-features--open))
 

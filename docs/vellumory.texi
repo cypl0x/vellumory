@@ -3332,7 +3332,8 @@ PostScript XObjects@comma{} property lists@comma{} shadings and signatures.
 The list is a tree@comma{} closed at first.  An open object says "used on" and the
 pages@comma{} also when a page uses it only through another object@comma{} such as a font
 inside a drawing.  A page lists what it uses@comma{} and each of these leads to
-the object's description.
+the object's description.  A click on a triangle opens or closes its line@comma{}
+and a click on a name does what @code{RET} does.
 
 @table @asis
 @item @kbd{@key{TAB}} (@code{vellumory-features-toggle})

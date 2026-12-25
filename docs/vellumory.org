@@ -2158,7 +2158,8 @@ PostScript XObjects, property lists, shadings and signatures.
 The list is a tree, closed at first.  An open object says "used on" and the
 pages, also when a page uses it only through another object, such as a font
 inside a drawing.  A page lists what it uses, and each of these leads to
-the object's description.
+the object's description.  A click on a triangle opens or closes its line,
+and a click on a name does what ~RET~ does.
 
 #+attr_texinfo: :compact t
 - Key: TAB (vellumory-features-toggle) :: Open or close this line; with a

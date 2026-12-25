@@ -244,8 +244,10 @@ search or newline; the syntax view's q closes it while it is read-only."
     (when bindings (apply #'evil-define-key* 'normal map (nreverse bindings)))))
 
 ;; evil-snipe's s, S, f, F, t and T outrank a major mode's evil keys; in a
-;; document they mean the sidebar, links and previews, not finding characters.
-(defconst vellumory-evil--snipe-free-modes '(vellumory-mode vellumory-thumbnails-mode vellumory-outline-mode))
+;; document they mean the sidebar, links and previews, not finding characters,
+;; and s in the list of its objects goes to one of them.
+(defconst vellumory-evil--snipe-free-modes
+  '(vellumory-mode vellumory-thumbnails-mode vellumory-outline-mode vellumory-features-mode))
 (with-eval-after-load 'evil-snipe
   (defvar evil-snipe-disabled-modes)
   (dolist (mode vellumory-evil--snipe-free-modes) (add-to-list 'evil-snipe-disabled-modes mode)))
