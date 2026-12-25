@@ -128,6 +128,7 @@ Changing it shows at once in the documents in view.")
     ("l" "Page labels" vellumory-set-page-labels)]
    ["Document"
     ("i" "Metadata" vellumory-edit-metadata)
+    ("V" "Repair metadata (veraPDF)" vellumory-repair-metadata)
     ("A" "Attach a file" vellumory-attach-file)
     ("Y" "Copy a document's attachments" vellumory-copy-attachments)
     ("D" "Remove an attachment" vellumory-remove-attachment)

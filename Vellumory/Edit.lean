@@ -4,6 +4,7 @@ import Vellumory.History
 import Vellumory.Native
 import Vellumory.Tools
 import Vellumory.Metadata
+import Vellumory.Validate
 import Std.Time.DateTime.Timestamp
 import Std.Data.HashMap
 
@@ -45,6 +46,11 @@ inductive Operation where
   | detach (key : String)
   /-- Add a searchable text layer with ocrmypdf; `mode` is skip, redo or force. -/
   | ocr (languages : String) (mode : String)
+  /-- veraPDF's metadata fixer, for FLAVOUR (`0`: the one the document claims,
+      or PDF/A-1b): it writes the claim of a document that keeps every other
+      rule, removes the claim of one that does not, adds missing XMP, and for
+      PDF/A-1 makes the Info dictionary agree with the XMP. -/
+  | fixMetadata (flavour : String)
   /-- Adopt an edited QDF rendering of the document (from `vellumory qdf`). -/
   | syntax (qdf : String)
   /-- Info, XMP, language and title display, kept consistent; DATE (ISO 8601)
@@ -127,6 +133,8 @@ def Operation.label : Operation → String
     s!"attach {(FilePath.mk file).fileName.getD file} as {key}{if relationship.isEmpty then "" else s!" ({relationship.toLower} of the document)"}"
   | .detach key => s!"remove attachment {key}"
   | .ocr languages mode => s!"recognize text ({languages}, {mode})"
+  | .fixMetadata flavour =>
+    s!"repair metadata with veraPDF{if flavour == "0" then "" else s!" (as {flavour})"}"
   | .syntax _ => "edit PDF syntax"
   | .metadata set remove _ => s!"set metadata ({", ".intercalate ((set.map (·.1) ++ remove).toList)})"
   | .stamp file under pages =>
@@ -166,6 +174,7 @@ def Operation.toJson : Operation → Json
       ("key", .str key), ("description", .str description), ("relationship", .str relationship)]
   | .detach key => .mkObj [("op", .str "detach"), ("key", .str key)]
   | .ocr languages mode => .mkObj [("op", .str "ocr"), ("languages", .str languages), ("mode", .str mode)]
+  | .fixMetadata flavour => .mkObj [("op", .str "fix-metadata"), ("flavour", .str flavour)]
   | .syntax _ => .mkObj [("op", .str "syntax")]
   | .metadata set remove date => .mkObj [("op", .str "metadata"),
       ("set", .obj (set.map fun (k, v) => (k, .str v))), ("remove", Vellumory.toJson remove), ("date", .str date)]
@@ -232,6 +241,7 @@ def Operation.fromJson (j : Json) : Except String Operation := do
       | _ => throw "metadata set must be an object"
     return .metadata set ((j.getObjValAs? (Array String) "remove").toOption.getD #[])
       ((j.getObjValAs? String "date").toOption.getD "")
+  | "fix-metadata" => return .fixMetadata ((j.getObjValAs? String "flavour").toOption.getD "0")
   | "ocr" => return .ocr ((j.getObjValAs? String "languages").toOption.getD "eng")
                         ((j.getObjValAs? String "mode").toOption.getD "skip")
   | "stamp" => return .stamp (← j.getObjValAs? String "file") ((j.getObjValAs? Bool "under").toOption.getD false)
@@ -314,6 +324,9 @@ def Operation.validate (count : Nat) (op : Operation) : Except String Unit := ma
     unless ["skip", "redo", "force"].contains mode do throw "OCR mode is skip, redo or force"
     unless !languages.isEmpty && languages.all (fun c => c.isAlphanum || c == '+' || c == '_') do
       throw "OCR languages are tesseract codes such as eng or deu+eng"
+  | .fixMetadata flavour =>
+    unless Validate.flavours.contains flavour do
+      throw s!"unknown veraPDF flavour {flavour}; one of {", ".intercalate Validate.flavours}"
   | .metadata set remove date => Metadata.validate set remove date
   | .stamp file _ pages => do
     if file.isEmpty then throw "no stamp document"
@@ -419,6 +432,8 @@ def Operation.qpdfArgs (op : Operation) (input output : String) (pdfa : Option N
       s!"--mimetype={mimeType file}", "--replace", "--"] ++ deterministic
   | .detach key => #[input, s!"--update-from-json={output}.update.json", output, s!"--remove-attachment={key}",
       s!"@{output}.args"] ++ deterministic
+  -- veraPDF's work, not qpdf's (`repairMetadata`): these are never run.
+  | .fixMetadata .. => #[input, output]
   | .ocr languages mode =>
     let flag := match mode with | "redo" => "--redo-ocr" | "force" => "--force-ocr" | _ => "--skip-text"
     -- Not --quiet: it hides the warning about a page tesseract gave up on (ocrSkipped).
@@ -443,6 +458,7 @@ def Operation.qpdfArgs (op : Operation) (input output : String) (pdfa : Option N
 /-- The program that performs an operation: ocrmypdf for OCR, qpdf otherwise. -/
 def Operation.program : Operation → String
   | .ocr .. => Tools.ocrmypdf
+  | .fixMetadata .. => Tools.verapdf
   | _ => Tools.qpdf
 
 /-- One step of an edit: a tool run with literal arguments, or work done here. -/
@@ -454,7 +470,7 @@ inductive Step where
     the secrets of encryption and decryption (in the store's private directory,
     removed after the edit). -/
 def sideFiles (output : String) : Array String :=
-  #[s!"{output}.update.json", s!"{output}.xmp", s!"{output}.args", s!"{output}.password", s!"{output}.annotated",
+  #[s!"{output}.fixed", s!"{output}.update.json", s!"{output}.xmp", s!"{output}.args", s!"{output}.password", s!"{output}.annotated",
     s!"{output}.stage.pdf", s!"{output}.stage.pdf.update.json", s!"{output}.stage.pdf.args", s!"{output}.attachment"]
 
 /-- qpdf can lose a JSON update of an object inside an object stream: a PDF/A-4f
@@ -501,12 +517,59 @@ def annotationType (file : String) (page object : Nat) : IO (Option String) := d
   return found.findSome? fun a =>
     if (a.getObjValAs? Nat "object").toOption == some object then (a.getObjValAs? String "type").toOption else none
 
+/-- veraPDF's metadata fixer on INPUT for FLAVOUR: the repaired document to
+    OUTPUT and what was repaired to OUTPUT.fixed; INPUT itself to OUTPUT when
+    nothing needed repair. veraPDF writes beside nothing: it gets a copy in a
+    directory of its own, private and gone afterwards. It exits 1 for a
+    document that was not compliant, repaired or not (veraPDF 1.30.2).
+
+    It fails when veraPDF can repair nothing: an unclaimed document that
+    fails other rules of FLAVOUR, or one that claims several standards while
+    FLAVOUR names none. -/
+def repairMetadata (input output flavour : String) : IO Unit :=
+  IO.FS.withTempDir fun directory => do
+    let copy := directory / "document.pdf"
+    let saved := directory / "saved"
+    IO.FS.createDirAll saved
+    IO.FS.writeBinFile copy (← IO.FS.readBinFile input)
+    let program ← Shell.locate Tools.verapdf
+    let args := #["--flavour", flavour, "--fixmetadata", "--prefix", "fixed-", "--savefolder", saved.toString,
+      "--format", "json", copy.toString]
+    let result ← Shell.run <| Shell.capture { program, args }
+    unless result.exitCode == 0 || result.exitCode == 1 do
+      throw <| IO.userError s!"veraPDF: {Validate.exitMeaning result.exitCode}: {Validate.cause result.stderr}"
+    let report ← IO.ofExcept (Json.parse result.stdout)
+    let jobs := ((report.getObjValD "report").getObjValAs? (Array Json) "jobs").toOption.getD #[]
+    let job := jobs[0]?.getD Json.null
+    -- "Fixing metadata is not supported for several flavours" (veraPDF 1.30.2):
+    -- a document that claims PDF/A and PDF/UA, say, gets no fixer's report.
+    let claimed := ((job.getObjValAs? (Array Json) "validationResult").toOption.getD #[]).filterMap fun v =>
+      (v.getObjValAs? String "profileName").toOption.map (·.replace " validation profile" "")
+    if (job.getObjValD "fixerReport").isNull && claimed.size > 1 then
+      throw <| IO.userError s!"The document claims several standards ({", ".intercalate claimed.toList}): \
+        veraPDF repairs the metadata for one, name it"
+    let fixer := job.getObjValD "fixerReport"
+    let status := (fixer.getObjValAs? String "status").toOption.getD "no report"
+    let fixes : Array String := (fixer.getObjValAs? (Array String) "fixes").toOption.getD #[]
+    -- veraPDF writes "Can`t Fix".
+    let said := status.replace "`" "'"
+    let fixed := saved / "fixed-document.pdf"
+    if ← fixed.pathExists then
+      IO.FS.writeBinFile output (← IO.FS.readBinFile fixed)
+      -- The dates it sets with every repair say nothing of the repair.
+      IO.FS.writeFile s!"{output}.fixed" <|
+        "; ".intercalate (fixes.filter fun fix => !fix.startsWith "Set new modification date").toList
+    else if status == "No Action" then IO.FS.writeBinFile output (← IO.FS.readBinFile input)
+    else throw <| IO.userError s!"veraPDF repaired nothing ({said}): the document does not \
+      claim the standard and fails other rules of it; validate it to see which"
+
 /-- Steps to run, in order. A syntax edit first lets fix-qdf recompute
     offsets and stream lengths, then qpdf writes a normal PDF from it. A
     metadata edit first prepares the qpdf update and the new XMP packet. -/
 def Operation.steps (op : Operation) (input output scratch : String) (pdfa : Option Nat := none) :
     Array Step :=
   match op with
+  | .fixMetadata flavour => #[.native (repairMetadata input output flavour)]
   | .syntax qdf =>
     #[.tool Tools.fixQdf #[qdf, scratch], .tool Tools.qpdf ((Operation.syntax scratch).qpdfArgs input output pdfa)]
   | .metadata set remove date =>
@@ -894,6 +957,7 @@ def apply (s : Store) (path : FilePath) (op : Operation) (password : String := "
     let unpacked := s.root / "tmp" / s!"unpacked-{← nonce}.pdf"
     let bytes ← if packed then Native.gunzip bytes else pure bytes
     let skipped ← IO.mkRef (#[] : Array Nat)
+    let repaired ← IO.mkRef ""
     -- An encrypted document's readable copy, if this edit works on one.
     let plain := s.root / "tmp" / s!"plain-{← nonce}.pdf"
     let mut before := bytes
@@ -913,6 +977,7 @@ def apply (s : Store) (path : FilePath) (op : Operation) (password : String := "
             let result ← runTool program args (op matches .compressMore)
             if program == Tools.ocrmypdf then skipped.modify (· ++ ocrSkipped result.stderr)
           | .native run => run
+        if ← FilePath.pathExists s!"{output}.fixed" then repaired.set (← IO.FS.readFile s!"{output}.fixed")
         if encrypted && op.keepsEncryption then
           -- What changed nothing stays the file it is, not one encrypted anew.
           if (← IO.FS.readBinFile output) == before then return summary h false
@@ -936,12 +1001,14 @@ def apply (s : Store) (path : FilePath) (op : Operation) (password : String := "
       let stored ← if packed then Native.gzip result else pure result
       let hash ← s.put stored
       let skipped ← skipped.get
+      let repaired ← repaired.get
       let label := match op with
         | .compress | .compressMore | .recompressImages .. => s!"{op.label} ({bytes.size} → {result.size} bytes)"
         -- Kept, and said: recognizing again in skip mode retries only those pages.
         | .ocr .. => if skipped.isEmpty then s!"{op.label} ({History.pagesText pages})" else
           s!"{op.label} ({History.pagesText pages}; {if skipped.size == 1 then "page" else "pages"} \
             {", ".intercalate (skipped.toList.map toString)} timed out, recognize again to retry)"
+        | .fixMetadata .. => s!"{op.label}: {repaired}"
         | _ => s!"{op.label} ({History.pagesText pages})"
       -- A tool can run for minutes (OCR): what was written to the file in the
       -- meantime, by LaTeX say, must not be replaced by an edit of the old bytes.

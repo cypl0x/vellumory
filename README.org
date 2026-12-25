@@ -434,7 +434,7 @@ pages on, previewed over the page./
 All edits are under =e=: rotate (=e r=, =e R=), delete (=e d=), move
 (=e m=), keep or reorder pages (=e k=, e.g. =3,1-2=), append documents
 (=e a=) or interleave them (=e I=, for the two passes of a duplex scan),
-page labels (=e l=), metadata (=e i=), attachments (=e A=, =e D=; =e Y= copies another document's), stamps
+page labels (=e l=), metadata (=e i=; =e V= repairs it with veraPDF's fixer), attachments (=e A=, =e D=; =e Y= copies another document's), stamps
 and watermarks (=e w=), OCR with ocrmypdf (=e o=), lossless
 compression (=e c=; =e C= smaller and slowly, with Zopfli), linearization (=e L=), AES-256 encryption (=e E=, or =e e= as another document has it) and
 its removal (=e P=), images as smaller JPEG (=e j=, lossy), the PDF version (=e v=), and qpdf's transformations of a whole document

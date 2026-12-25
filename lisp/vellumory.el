@@ -2972,7 +2972,7 @@ buffer, now holding the room, is killed.  Call this in an empty buffer."
                        ("l" . vellumory-set-page-labels) ("A" . vellumory-attach-file)
                        ("D" . vellumory-remove-attachment) ("x" . vellumory-extract-pages)
                        ("s" . vellumory-split) ("t" . vellumory-export-text)
-                       ("o" . vellumory-ocr) ("i" . vellumory-edit-metadata) ("w" . vellumory-stamp) ("f" . vellumory-fill-form)
+                       ("o" . vellumory-ocr) ("i" . vellumory-edit-metadata) ("V" . vellumory-repair-metadata) ("w" . vellumory-stamp) ("f" . vellumory-fill-form)
                        ("E" . vellumory-encrypt) ("P" . vellumory-decrypt)
                        ("e" . vellumory-copy-encryption) ("Y" . vellumory-copy-attachments)
                        ("j" . vellumory-recompress-images) ("v" . vellumory-set-version)
@@ -3119,7 +3119,8 @@ Mouse events inside an area arrive prefixed with its id.")
      ["Transform (flatten, remove…)…" vellumory-transform]
      ["Set page labels…" vellumory-set-page-labels] ["Attach file…" vellumory-attach-file]
      ["Copy attachments of a document…" vellumory-copy-attachments]
-     ["Remove attachment…" vellumory-remove-attachment] ["Recognize text (OCR)…" vellumory-ocr] "--"
+     ["Remove attachment…" vellumory-remove-attachment] ["Recognize text (OCR)…" vellumory-ocr]
+     ["Repair metadata (veraPDF)…" vellumory-repair-metadata] "--"
      ["Undo" vellumory-undo] ["Redo" vellumory-redo] ["History tree" vellumory-history])
     ("Export"
      ["Extract pages…" vellumory-extract-pages] ["Split…" vellumory-split]

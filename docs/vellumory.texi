@@ -3988,6 +3988,26 @@ property@comma{} including the PDF/A and PDF/UA identification@comma{} stays.  P
 documents get no Info dictionary added.
 
 @table @asis
+@item @kbd{e V} (@code{vellumory-repair-metadata})
+@kindex e V
+@findex vellumory-repair-metadata
+Repair the metadata with
+  veraPDF's fixer@comma{} for the standard you choose or the one the document
+  claims.  A document that keeps every other rule of the standard gets
+  its claim written (the PDF/A or PDF/UA identification in the XMP); one
+  that does not loses a claim it makes@comma{} so that it no longer says what
+  is not true; missing XMP metadata is added; and for PDF/A-1 the Info
+  dictionary is made to agree with the XMP@.
+@end table
+
+The history names what was repaired@comma{} and undo gives the document back as
+it was.  Where nothing needs repair nothing is changed.  A document that
+claims several standards (PDF/A-4f and PDF/UA-2@comma{} say) is repaired for the
+one you name: veraPDF's fixer takes one at a time.  A document that claims
+nothing and fails other rules cannot be helped this way: validate it
+(@code{v}) to see the rules.
+
+@table @asis
 @item @kbd{e Y} (@code{vellumory-copy-attachments})
 @kindex e Y
 @findex vellumory-copy-attachments

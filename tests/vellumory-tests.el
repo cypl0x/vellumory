@@ -1551,6 +1551,49 @@ Names, not forms: each Emacs version writes them a little differently."
       (vellumory--validation-render '((decrypted . t) (compliant) (profile . "PDF/A-2b") (rules . [])))
       (should (string-match-p "A copy without the encryption was checked" (buffer-string))))))
 
+(ert-deftest vellumory-metadata-repaired-by-verapdf ()
+  "veraPDF's metadata fixer is an edit: it removes a claim that is not true,
+says what it did, is undone, and leaves nothing of its working copy."
+  (let* ((program (getenv "VELLUMORY_TEST_PROGRAM")) (fixture (getenv "VELLUMORY_PDFA4_FIXTURE"))
+         (directory (make-temp-file "vellumory-repair-" t))
+         (file (expand-file-name "doc.pdf" directory)) (temporary (expand-file-name "tmp" directory))
+         (run (lambda (&rest arguments)
+                (with-temp-buffer
+                  (let ((code (apply #'call-process program nil t nil arguments)))
+                    (goto-char (point-min))
+                    (cons code (ignore-errors (json-parse-buffer :object-type 'alist))))))))
+    (skip-unless (and program fixture (executable-find "verapdf") (executable-find "qpdf")))
+    (unwind-protect
+        (let ((process-environment
+               (append (list (concat "TMPDIR=" temporary)
+                             (concat "VELLUMORY_STORE=" (expand-file-name "store" directory)))
+                       process-environment))
+              (bytes (lambda () (with-temp-buffer (set-buffer-multibyte nil)
+                                                  (insert-file-contents-literally file) (buffer-string)))))
+          (make-directory temporary)
+          ;; PDF/A-4 is PDF 2.0: with a header that says 1.4 its claim is false.
+          (should (zerop (call-process "qpdf" nil nil nil "--force-version=1.4"
+                                       (expand-file-name "doc.pdf" fixture) file)))
+          (let ((before (funcall bytes)))
+            (pcase-let ((`(,code . ,result)
+                         (funcall run "edit" file (json-serialize '((op . "fix-metadata") (flavour . "4f"))))))
+              (should (zerop code))
+              (should (eq (alist-get 'changed result) t))
+              (should (string-prefix-p "repair metadata with veraPDF (as 4f): Identification schema removed"
+                                       (alist-get 'label (alist-get 'node result)))))
+            (should-not (equal (funcall bytes) before))
+            ;; It claims PDF/UA-2 and WTPDF still: the fixer wants one of them named.
+            (with-temp-buffer
+              (should-not (zerop (call-process program nil t nil "edit" file
+                                               (json-serialize '((op . "fix-metadata"))))))
+              (should (string-search "The document claims several standards (PDF/UA-2" (buffer-string))))
+            (should (zerop (car (funcall run "undo" file))))
+            (should (equal (funcall bytes) before))
+            (should-not (directory-files temporary nil directory-files-no-dot-files-regexp))
+            (should (equal (vellumory--run-label '("edit" "f" "-") "{\"op\":\"fix-metadata\"}")
+                           "Repairing metadata"))))
+      (delete-directory directory t))))
+
 (ert-deftest vellumory-validation-where-verapdf-refuses-the-password ()
   "veraPDF cannot read some AES-256 documents with the right password.
 The worker then validates a copy without the encryption and says so; a wrong

@@ -29,6 +29,11 @@ where the prebuilt archives are.
   1.30.3 cannot read some documents encrypted with AES-256 that qpdf and
   MuPDF read (about one in forty).  A copy without the encryption
   is checked then, and the report says so.
+- ~e V~ (~vellumory-repair-metadata~) runs veraPDF's metadata fixer as an
+  edit, recorded and undoable: a document that keeps every other rule of
+  a standard gets its claim written, one that does not loses a claim it
+  makes, missing XMP is added, and for PDF/A-1 the Info dictionary is
+  made to agree with the XMP.  The history says what was repaired.
 - A release's archive is published only after an Emacs with an empty home
   has downloaded it, checked its sum, unpacked it and opened a document
   with its worker, on each of the three systems; and the version is set on

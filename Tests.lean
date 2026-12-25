@@ -619,6 +619,41 @@ def testMetadata : IO Unit := do
     ensure ((← Metadata.pdfaPart modern.toString) == some 4) "PDF/A-4 claim kept"
   IO.println "PASS metadata: dates, Info/XMP/catalog consistency, removal, undo, determinism; PDF/UA rules fixed; PDF/A-1b, -2b, -4f kept; PDF 2.0 in XMP only"
 
+/-- veraPDF's metadata fixer as an edit: nothing where the claim is true, the
+    claim removed where it is false, and that undone. -/
+def testRepairMetadata : IO Unit := do
+  withScratchDir fun dir => do
+    let some fixture ← IO.getEnv "VELLUMORY_PDFA4_FIXTURE"
+      | throw <| IO.userError "VELLUMORY_PDFA4_FIXTURE is not set (nix develop provides it)"
+    let store : Edit.Store := { root := dir / "store" }
+    let changed := fun (j : Json) => (j.getObjValAs? Bool "changed").toOption
+    let label := fun (j : Json) => ((j.getObjValD "node").getObjValAs? String "label").toOption.getD ""
+    let valid := dir / "valid.pdf"
+    IO.FS.writeBinFile valid (← IO.FS.readBinFile s!"{fixture}/doc.pdf")
+    -- The fixture claims PDF/A-4f and PDF/UA-2: veraPDF wants one named.
+    let several ← (Edit.apply store valid (.fixMetadata "0")).toBaseIO
+    ensure (match several with | .error e => (toString e).startsWith "The document claims several standards (PDF/A-4f, " | .ok _ => false)
+      "several claims and no flavour named: said"
+    let untouched ← Edit.apply store valid (.fixMetadata "4f")
+    ensure (changed untouched == some false && (← IO.FS.readBinFile valid) == (← IO.FS.readBinFile s!"{fixture}/doc.pdf"))
+      s!"a true claim is left alone: {untouched.compress.take 200}"
+    -- PDF/A-4 is PDF 2.0: a header that says 1.4 makes the claim false.
+    let false_ := dir / "false.pdf"
+    let made ← IO.Process.output { cmd := Tools.qpdf, args := #["--force-version=1.4", valid.toString, false_.toString] }
+    ensure (made.exitCode == 0) s!"qpdf --force-version: {made.stderr}"
+    ensure ((← Metadata.pdfaPart false_.toString) == some 4) "the false claim is there"
+    let before ← IO.FS.readBinFile false_
+    let repaired ← Edit.apply store false_ (.fixMetadata "4f")
+    ensure (changed repaired == some true && (label repaired).startsWith "repair metadata with veraPDF (as 4f): Identification schema removed")
+      s!"a false claim is removed and said: {repaired.compress.take 300}"
+    ensure ((← Metadata.pdfaPart false_.toString) == none) "no claim afterwards"
+    let _ ← Edit.undo store false_
+    ensure ((← IO.FS.readBinFile false_) == before) "undo gives the document with its claim back"
+    let refused ← (Edit.apply store valid (.fixMetadata "9z")).toBaseIO
+    ensure (match refused with | .error e => (toString e).startsWith "unknown veraPDF flavour" | .ok _ => false)
+      "an unknown flavour is refused"
+  IO.println "PASS repair metadata: veraPDF's fixer leaves a true claim, removes a false one, undone"
+
 def testAssociatedFiles : IO Unit := do
   withScratchDir fun dir => do
     let some fixture ← IO.getEnv "VELLUMORY_PDFA4_FIXTURE"
@@ -2733,6 +2768,7 @@ def main (args : List String) : IO UInt32 := do
       testSynctex
       testMetadata
       testAssociatedFiles
+      testRepairMetadata
       testStampAndEncryption
       testAnnotations
       testAnnotationStyleAndMove

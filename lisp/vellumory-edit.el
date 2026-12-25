@@ -345,7 +345,7 @@ error of the system names a file: a program when it is a bare name."
   (pcase (car args)
     ("edit" (let ((json (if (equal (nth 2 args) "-") input (nth 2 args))))
               (pcase (ignore-errors (alist-get 'op (json-parse-string json :object-type 'alist)))
-                ("ocr" "Recognizing text") ((or "compress" "compress-more") "Compressing") ("linearize" "Linearizing")
+                ("ocr" "Recognizing text") ("fix-metadata" "Repairing metadata") ((or "compress" "compress-more") "Compressing") ("linearize" "Linearizing")
                 (_ "Editing"))))
     ((or "validate" "batch-validate" "preflight") "Validating")
     ("merge" "Merging") ("split" "Splitting") ("extract" "Extracting pages") ("diff" "Comparing")
@@ -804,6 +804,23 @@ it is asked for when FILE needs one."
   "Remove the embedded file KEY."
   (interactive (list (read-string "Remove attachment: ")))
   (vellumory--edit `((op . "detach") (key . ,key))))
+
+;;;###autoload
+(defun vellumory-repair-metadata (flavour)
+  "Repair the document's metadata with veraPDF's fixer, for FLAVOUR.
+FLAVOUR is one of veraPDF's flavours such as \"2b\", or \"0\" for the
+standard the document claims (PDF/A-1b when it claims none).  A document
+that keeps every other rule of the standard gets its claim written; one
+that does not loses a claim it makes, so that it no longer says what is
+not true; missing XMP metadata is added; and for PDF/A-1 the Info
+dictionary is made to agree with the XMP.  Nothing is changed where
+nothing needs repair.  Recorded and undoable."
+  (interactive
+   (progn (require 'vellumory-validate)
+          (list (cdr (assoc (vellumory--choose "Repair the metadata for: " vellumory-validation-profiles)
+                            vellumory-validation-profiles)))))
+  (message "Repairing the metadata with veraPDF…")
+  (vellumory--edit `((op . "fix-metadata") (flavour . ,flavour))))
 
 ;;;###autoload
 (defun vellumory-ocr (languages mode)
