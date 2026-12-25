@@ -132,7 +132,8 @@ Its corners are X0 Y0, X1 Y0, X1 Y1 and X0 Y1, in one flat vector."
 
 (defun vellumory--event-location (posn)
   "(PAGE X Y) in page points for the tile under POSN, or nil."
-  (when-let* ((pos (posn-point posn))
+  (when-let* (((not (memq (posn-area posn) '(left-fringe right-fringe))))
+              (pos (posn-point posn))
               ;; Left of the page is the line's prefix, a string at the tile's position.
               ((not (posn-string posn)))
               (tile (and (integer-or-marker-p pos) (get-text-property pos 'vellumory-tile)))
@@ -441,10 +442,13 @@ Dragging a note or another placed annotation moves it instead."
   (let* ((posn (event-start event)) (window (posn-window posn)))
     (when (windowp window)
       ;; Beside the pages of the book view, but not when the click selects the window.
-      (when (and vellumory--book-view (eq window (selected-window)) (not (posn-area posn))
+      (when (and vellumory--book-view (eq window (selected-window))
+                 (memq (posn-area posn) '(nil left-fringe right-fringe))
                  (not (vellumory--event-location posn)) (vellumory--turns-sideways-p)
                  (vellumory--clicked-p))
-        (vellumory--turn-sideways (if (< (* 2 (car (posn-x-y posn))) (window-body-width window t)) 'left 'right) 1))
+        (vellumory--turn-sideways (pcase (posn-area posn)
+                                     ('left-fringe 'left) ('right-fringe 'right)
+                                     (_ (if (< (* 2 (car (posn-x-y posn))) (window-body-width window t)) 'left 'right))) 1))
       (select-window window)
       (when-let* ((start (vellumory--event-location posn)))
         (if-let* ((annotation (vellumory--movable-annotation-at start)))

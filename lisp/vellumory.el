@@ -2202,13 +2202,24 @@ The top, when the window is below it and COUNT is 1."
        (vellumory--show-page (1+ (if (and (= (or count 1) 1) (> (alist-get 'y position) 1)) page
                                    (vellumory--step-page page (- (or count 1))))))))))
 
+(defvar-local vellumory--spread-anchor nil
+  "(PAGE . SHOWN): the page read when the pairing changed, and the one then first.
+Both zero-based.  Changed back from there, the same pages are open again.")
+
 (defun vellumory-cycle-spread ()
   "Lay out single pages, book spreads (first page alone) or pairs, in turn.
 In the book view, choose whether the first page is alone, as a cover."
   (interactive)
   (setq vellumory--spread (pcase vellumory--spread ('nil 'book) ('book 'pairs) (_ (and vellumory--book-view 'book))))
   (when vellumory--book-view (setq vellumory--view-chosen t))
-  (vellumory--layout-preserving)
+  (let* ((first (lambda () (alist-get 'page (vellumory--reading-position))))
+         (page (funcall first))
+         (read (if (and page (eql page (cdr vellumory--spread-anchor))) (car vellumory--spread-anchor) page)))
+    (vellumory--layout-preserving)
+    (when (and read vellumory--book-view)
+      (vellumory--restore-position `((page . ,read)))
+      (vellumory--refresh)
+      (setq vellumory--spread-anchor (cons read (funcall first)))))
   (message "%s" (if vellumory--book-view
                     (if (eq vellumory--spread 'book) "The first page is alone, then 2–3" "Pages 1–2, then 3–4")
                   (pcase vellumory--spread ('nil "Single pages") ('book "Two pages, as a book opens")
@@ -3018,7 +3029,8 @@ Mouse events inside an area arrive prefixed with its id.")
     (define-key map [triple-mouse-1] #'vellumory-mouse-select-line)
     ;; Inside an image-map area (a link, an annotation, a form field) a mouse
     ;; event arrives prefixed with the area's id; without these it is undefined.
-    (dolist (area vellumory--map-areas)
+    ;; So it does at the window's edges, the easiest place to push a mouse to.
+    (dolist (area (append '(left-fringe right-fringe) vellumory--map-areas))
       (dolist (binding `((down-mouse-1 . vellumory-mouse-press) (mouse-1 . ignore) (drag-mouse-1 . ignore)
                          (double-mouse-1 . vellumory-mouse-select-word)
                          (triple-mouse-1 . vellumory-mouse-select-line)
