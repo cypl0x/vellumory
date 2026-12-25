@@ -7,7 +7,8 @@ where the prebuilt archives are.
 * Not yet released (on main)
 
 - A book view (~D~, with evil ~zb~): two facing pages, whole and centred,
-  with a shaded fold, turned by keys, wheel, swipe or a click beside them.
+  with a shaded fold, turned by keys, wheel, swipe or a click beside them; you
+  see the leaf go over (~vellumory-book-turn~).
   It shows the first page alone as a cover, one page in a tall window, and
   the first page on the right in books read from right to left.  It is
   remembered for each document (~vellumory-open-as-book~ makes it the

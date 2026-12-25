@@ -225,7 +225,10 @@ heights.  FORWARD goes on in the document, otherwise back."
                                 (plist-put turn :waiting nil)
                                 (when (eq vellumory-book--turn turn)
                                   (if-let* ((path (alist-get 'path (alist-get 'result reply))))
-                                      (vellumory-book--show turn path)
+                                      (progn
+                                        ;; The worker bends the next one while this is drawn.
+                                        (when (plist-get turn :overlay) (vellumory-book--ask turn buffer))
+                                        (when (eq vellumory-book--turn turn) (vellumory-book--show turn path)))
                                     ;; A strip gone meanwhile: the page is there.
                                     (vellumory-book--finish)))))))))))))
 

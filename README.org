@@ -236,7 +236,7 @@ page previews on the left, page label and zoom in the mode line./
   (as pdf-tools' slicing and Sioyek's smart fit), kept as the window
   resizes.
 - *A book view* (=D=, with evil =zb=): two facing pages, whole, centred and
-  turned like a book's, by keys, wheel, swipe or a click beside them; the
+  turned like a book's, the leaf going over, by keys, wheel, swipe or a click beside them; the
   cover alone, right-to-left books the right way round, one page in a tall
   window.
 - *Two pages side by side* (=2=): as a book opens (first page alone) or in

@@ -1117,7 +1117,10 @@ time and turn it as in a book:
   click beside the pages on the left.
 
 One swipe turns one page however long it goes on.  The pages before and
-after are ready before you turn.
+after are ready before you turn, and you see the leaf go over.  Any key ends
+that at once, and pages turned in quick succession change without it.
+~vellumory-book-turn~ is how many seconds it takes; nil turns at once, as
+does ~vellumory-smooth-scroll~ set to nil.
 
 The first page is alone on the right, as a cover is.  If the pages of your
 document pair up wrongly, a scan without its cover say, ~2~ pairs the first

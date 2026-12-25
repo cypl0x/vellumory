@@ -483,17 +483,50 @@ def render (shared : Shared) (opened : Opened) (cookie : Native.Cookie) (params 
     ("pixels", toJson (if hit then 0 else (columns.stop - columns.start) * (band.stop - band.start))),
     ("ms", toJson elapsed)] ++ timed
 
+/-- Refuse a raster this worker did not write. -/
+def ownRaster (shared : Shared) (path : String) : IO Unit := do
+  let inside := [shared.runtime, shared.persistent].any fun dir => path.startsWith (dir.toString ++ "/")
+  unless inside && !(path.splitOn "/").contains ".." do
+    throw <| IO.userError "Transitions blend this worker's own rasters only"
+
+/-- Where the next frame of a transition goes, and whether it is for an Emacs
+    canvas: then every frame replaces one file (its slot, of eight), which the
+    canvas rereads; image specs naming new files would each stay in Emacs's image
+    cache.  Of the others only the last few are kept, as each is shown once. -/
+def framePath (shared : Shared) (params : Json) : IO (System.FilePath × Bool) := do
+  if (params.getObjValAs? String "format").toOption == some "argb" then
+    return (shared.runtime / s!"canvas-frame-{(← optionalNat params "slot" 0) % 8}.argb", true)
+  let serial ← shared.frames.atomically (modifyGet fun n => (n, n + 1))
+  if serial ≥ 4 then
+    try IO.FS.removeFile (shared.runtime / s!"frame-{serial - 4}.ppm") catch _ => pure ()
+  return (shared.runtime / s!"frame-{serial}.ppm", false)
+
+/-- One frame of a book's leaf turning from the right to the left between two
+    spreads, given as the strips drawn of them: `{"old": ["X Y PATH"…], "new": …,
+    "width", "height", "spine", "fold": [r, g, b, …], "fold_rows": [old, new],
+    "desk": 0xRRGGBB, "progress"}`. -/
+def turnFrame (shared : Shared) (params : Json) : IO Json := do
+  let strips (name : String) : IO (Array String) := do
+    let list : Array String ← IO.ofExcept (params.getObjValAs? _ name)
+    if list.size > 256 then throw <| IO.userError "Too many strips in a page turn"
+    for strip in list do ownRaster shared (" ".intercalate ((strip.splitOn " ").drop 2))
+    return list
+  let old ← strips "old"
+  let new ← strips "new"
+  let fold : Array Nat := (params.getObjValAs? _ "fold").toOption.getD #[]
+  let rows : Array Nat := (params.getObjValAs? _ "fold_rows").toOption.getD #[]
+  let (path, canvas) ← framePath shared params
+  Native.turnFrame old new path.toString (← natField params "width").toUInt32 (← natField params "height").toUInt32
+    (← natField params "spine").toUInt32 ⟨fold.map (·.toUInt8)⟩ (rows[0]?.getD 0).toUInt32 (rows[1]?.getD 0).toUInt32
+    (← natField params "desk").toUInt32 ((params.getObjValAs? Float "progress").toOption.getD 0) (if canvas then 1 else 0)
+  return Json.mkObj [("path", toJson path.toString)]
+
 /-- One frame of a Dissolve, Glitter, Fade or Fly transition between two of this
-    worker's rasters, written to its runtime directory. Only the last few frames
-    are kept: a presentation shows each once. -/
+    worker's rasters, written to its runtime directory. -/
 def transitionFrame (shared : Shared) (params : Json) : IO Json := do
   let old ← stringField params "old"
   let new ← stringField params "new"
-  -- Only rasters this worker wrote are read.
-  for path in [old, new] do
-    let inside := [shared.runtime, shared.persistent].any fun dir => path.startsWith (dir.toString ++ "/")
-    unless inside && !(path.splitOn "/").contains ".." do
-      throw <| IO.userError "Transitions blend this worker's own rasters only"
+  for path in [old, new] do ownRaster shared path
   let progress := (params.getObjValAs? Float "progress").toOption.getD 0
   -- /Di is degrees, or the name None (Fly: scaling only).
   let undirected := (params.getObjValAs? String "direction").toOption == some "None"
@@ -501,16 +534,7 @@ def transitionFrame (shared : Shared) (params : Json) : IO Json := do
   let fly : Nat := (if (params.getObjValAs? String "motion").toOption == some "O" then 1 else 0) +
     (if undirected then 2 else 0) + (if (params.getObjValAs? Bool "opaque").toOption == some true then 4 else 0)
   let scale := (params.getObjValAs? Float "scale").toOption.getD 1.0
-  -- For an Emacs canvas: every frame of a presentation replaces one file (its
-  -- slot, of eight), which the canvas rereads; image specs naming new files
-  -- would each stay in Emacs's image cache.
-  let canvas := (params.getObjValAs? String "format").toOption == some "argb"
-  let path ← if canvas then pure (shared.runtime / s!"canvas-frame-{(← optionalNat params "slot" 0) % 8}.argb")
-    else do
-      let serial ← shared.frames.atomically (modifyGet fun n => (n, n + 1))
-      if serial ≥ 4 then
-        try IO.FS.removeFile (shared.runtime / s!"frame-{serial - 4}.ppm") catch _ => pure ()
-      pure (shared.runtime / s!"frame-{serial}.ppm")
+  let (path, canvas) ← framePath shared params
   Native.transitionFrame old new path.toString (← stringField params "style") progress (direction % 360).toUInt32
     scale (fly + if canvas then 8 else 0).toUInt8
   return Json.mkObj [("path", toJson path.toString)]
@@ -759,10 +783,11 @@ def serve : IO UInt32 := do
           ("tools", Json.mkObj [("qpdf", toJson ((← Shell.locate? Tools.qpdf).getD "qpdf")),
             ("verapdf", toJson ((← Shell.locate? Tools.verapdf).getD "verapdf")),
             ("ocrmypdf", toJson ((← Shell.locate? Tools.ocrmypdf).getD "ocrmypdf"))])])]
-      | "transition-frame" =>
+      | "transition-frame" | "turn-frame" =>
         let priority ← optionalNat params "priority" 0
         let cookie ← Native.Cookie.new
-        shared.render.push numeric priority { idJson := id, cookie, action := transitionFrame shared params }
+        let frame := if method == "turn-frame" then turnFrame else transitionFrame
+        shared.render.push numeric priority { idJson := id, cookie, action := frame shared params }
       | "rest" =>
         -- Reading rests: what the C library kept of freed memory goes back.
         -- Deeply, after a longer pause, the documents' caches go first.

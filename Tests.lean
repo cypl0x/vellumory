@@ -2303,6 +2303,54 @@ def testContentBox : IO Unit := do
   ensure ((← box 2).isNone) "a blank page has no content box"
   IO.println "PASS content box: ink against the paper, specks and coloured paper ignored, blank pages none"
 
+def testTurnFrames : IO Unit := do
+  withScratchDir fun dir => do
+    -- Two pages of 40 by 30 with a fold of 2: grey values tell the pages apart.
+    let (w, h, page) := (82, 30, 40)
+    let strip (name : String) (value : UInt8) (rows : Nat) : IO String := do
+      let path := dir / name
+      IO.FS.writeBinFile path (s!"P5\n{page} {rows}\n255\n".toUTF8 ++ ⟨Array.replicate (page * rows) value⟩)
+      return path.toString
+    let (a, b, c, d) := (← strip "a.ppm" 10 h, ← strip "b.ppm" 60 h, ← strip "c.ppm" 110 h, ← strip "d.ppm" 160 20)
+    let fold : ByteArray := ⟨#[200, 200, 200, 210, 210, 210]⟩
+    let out := dir / "frame.ppm"
+    let header := s!"P6\n{w} {h}\n255\n"
+    let frame (progress : Float) : IO ByteArray := do
+      Native.turnFrame #[s!"0 0 {a}", s!"42 0 {b}"] #[s!"0 0 {c}", s!"42 0 {d}"] out.toString w.toUInt32 h.toUInt32 40
+        fold h.toUInt32 20 0xfafbfc progress
+      let bytes ← IO.FS.readBinFile out
+      ensure (bytes.extract 0 header.utf8ByteSize == header.toUTF8) "header of a page turn"
+      return bytes.extract header.utf8ByteSize bytes.size
+    let at_ (px : ByteArray) (x y : Nat) : UInt8 := px.get! ((y * w + x) * 3)
+    -- It begins and ends with the spreads themselves, fold and all.
+    let first ← frame 0.0
+    ensure ([(0, 10), (39, 10), (40, 200), (41, 210), (42, 60), (81, 60)].all fun (x, v) => at_ first x 29 == v)
+      "a page turn starts with the old spread"
+    let last ← frame 1.0
+    ensure ([(0, 110), (39, 110), (40, 200), (41, 210), (42, 160), (81, 160)].all fun (x, v) => at_ last x 0 == v)
+      "a page turn ends with the new spread"
+    -- Below the shorter page, and beside it, is the desk, without a fold.
+    ensure ([40, 42, 81].all fun x => at_ last x 25 == 0xfa) "the desk below a shorter page"
+    -- On the way the leaf uncovers the new right page from its outer edge, then
+    -- covers the old left one from the fold.
+    let early ← frame 0.3
+    ensure (at_ early 0 5 ≤ 10 && at_ early 0 5 ≥ 8) "the old left page lies still"
+    ensure (at_ early 81 5 > 110 && at_ early 81 5 ≤ 160) "the new right page comes into view at the edge"
+    ensure (at_ early 45 5 ≤ 60 && at_ early 45 5 ≥ 40) "the old right page rises on the leaf"
+    let late ← frame 0.7
+    ensure (at_ late 0 5 ≤ 10 && at_ late 36 5 > 85 && at_ late 36 5 ≤ 110) "the leaf's back is the new left page"
+    ensure (at_ late 60 5 > 110) "the new right page is uncovered"
+    -- One page in view: the fold at the left edge, no left page.
+    Native.turnFrame #[s!"0 0 {a}"] #[s!"0 0 {b}"] out.toString 40 h.toUInt32 0 .empty 0 0 0 0.9
+    ensure ((← IO.FS.readBinFile out).size == s!"P6\n40 {h}\n255\n".utf8ByteSize + 40 * h * 3) "a single page turns"
+    let fails (action : IO Unit) : IO Bool := try action; pure false catch _ => pure true
+    ensure (← fails (Native.turnFrame #[s!"0 0 {dir / "none.ppm"}"] #[] out.toString 40 30 0 .empty 0 0 0 0.5))
+      "a missing strip is an error"
+    ensure (← fails (Native.turnFrame #[] #[] out.toString 40 30 39 fold 0 0 0 0.5)) "a fold outside is an error"
+    -- Strips may reach over the frame's edge; they are cut there.
+    Native.turnFrame #[s!"30 20 {a}"] #[s!"90 0 {b}", s!"0 90 {b}"] out.toString 40 30 0 .empty 0 0 0 0.5
+  IO.println "PASS page turn: both ends exact, leaf front and back, shorter pages, one page, bounds"
+
 def testTransitionFrames : IO Unit := do
   -- The page report gives Fly its /Di /None, /SS and /B.
   let flying ← Native.openDocument (Fixtures.document #["<< /Type /Catalog /Pages 2 0 R >>",
@@ -2648,6 +2696,7 @@ def main (args : List String) : IO UInt32 := do
       testWorkerDocuments
       testOpeningKeepsNothingWaiting
       testTransitionFrames
+      testTurnFrames
       testContentBox
       testPageReflow
       testCompose

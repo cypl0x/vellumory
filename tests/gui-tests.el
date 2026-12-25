@@ -1004,6 +1004,29 @@ a click beside the pages turn it, and leaving returns to the view before."
               (should (equal (shown) '(5 6)))
               (vellumory-previous-screen)
               (should (equal (shown) '(3 4)))
+              ;; The leaf goes over in frames above the new spread, whose
+              ;; strips are untouched, and a key ends it at once.
+              (let ((vellumory-smooth-scroll t) (vellumory-book-turn 0.3) (executing-kbd-macro nil))
+                (require 'vellumory-book)
+                (setq vellumory-book--turned 0.0)
+                (vellumory-next-page)
+                (when vellumory-book--turn ; a slow machine turns at once
+                  (should (equal (shown) '(5 6)))
+                  (let ((overlay (plist-get vellumory-book--turn :overlay)))
+                    (should (eq (car (overlay-get overlay 'display)) 'image))
+                    (should (vellumory-test-gui--wait (lambda () (redisplay t) (null vellumory-book--turn))))
+                    (should (> vellumory-book--frames 1))
+                    (should-not (overlay-buffer overlay))))
+                (setq vellumory-book--turned 0.0)
+                (vellumory-previous-page)
+                (when vellumory-book--turn
+                  (run-hooks 'pre-command-hook)
+                  (should-not vellumory-book--turn))
+                ;; In quick succession: at once.
+                (vellumory-next-page)
+                (should-not vellumory-book--turn)
+                (vellumory-previous-page)
+                (should (equal (shown) '(3 4))))
               ;; A swipe with its momentum is one turn.
               (setq vellumory--wheeled 0.0)
               (dotimes (_ 12) (swipe 'wheel-right 20))

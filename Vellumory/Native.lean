@@ -437,6 +437,15 @@ opaque collectThread : IO Unit
 opaque transitionFrame (old new out style : @& String) (progress : Float) (direction : UInt32)
   (scaleStart : Float := 1.0) (fly : UInt8 := 0) : IO Unit
 
+/-- One frame, at PROGRESS (0 to 1), of turning a leaf from the right to the left,
+    from the spread of the strips OLD to that of NEW (each "X Y PATH"), WIDTH by
+    HEIGHT pixels on the colour DESK, written to OUT.  FOLD holds the colours of
+    the fold, which starts at column SPINE and reaches down FOLD-ROWS where a
+    spread has two pages.  ARGB as `transitionFrame`'s 8. -/
+@[extern "vellumory_native_turn_frame"]
+opaque turnFrame (old new : @& Array String) (out : @& String) (width height spine : UInt32)
+  (fold : @& ByteArray) (oldFoldRows newFoldRows desk : UInt32) (progress : Float) (argb : UInt8 := 0) : IO Unit
+
 /-- The box around PAGE's visible content (ink against the paper), in points from
     its top-left, as JSON [x0, y0, x1, y1], or null for a blank page. -/
 @[extern "vellumory_native_content_box"]

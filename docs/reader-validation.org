@@ -569,6 +569,13 @@ The CPU time of Emacs (360–390 and 360–400 ms on ISO 32000, 480–500 and
 490–520 on the paper) and of the worker, the time of a step and the memory of
 both processes did not change beyond the spread of the runs.
 
+** A leaf of the book view turns (measured, 2026-12-25)
+The worker bends the leaf from the strips drawn of both spreads, nothing is
+rendered for it.  A spread of 1224 by 783 pixels, Emacs 31.1 on X (Xvfb): a
+frame takes the worker 10–11 ms (the first 18) and Emacs 6–9 ms to decode and
+about 1 ms to draw.  While Emacs draws a frame the worker makes the next.
+Eight turns of 0.32 s had 18 to 28 frames, the first after 13–23 ms.
+
 ** One worker for every document (measured, 2026-10-28)
 The worker used to be one process per document: a worker with one small
 document has 40.5 MB resident and 10 threads (6 render, 1 document, runtime),

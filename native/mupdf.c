@@ -3989,7 +3989,7 @@ static unsigned char *ppm_read(const char *path, unsigned *w, unsigned *h, unsig
     size_t pixels = (size_t)*w * *h;
     if (b[1] == '5') {
         unsigned char *rgb = n - i < pixels ? NULL : malloc(pixels ? pixels * 3 : 1);
-        if (rgb) for (size_t k = 0; k < pixels; ++k) memset(rgb + 3 * k, b[i + k], 3);
+        if (rgb) for (size_t k = 0; k < pixels; ++k) rgb[3 * k] = rgb[3 * k + 1] = rgb[3 * k + 2] = b[i + k];
         free(b);
         return *bytes = rgb;
     }
@@ -4116,6 +4116,129 @@ lean_obj_res vellumory_native_transition_frame(b_lean_obj_arg old_path, b_lean_o
     free(words);
     if (!ok) return failure("could not write the transition frame");
     return lean_io_result_mk_ok(lean_box(0));
+}
+
+/* The strips of a spread, each "X Y PATH", put together in PX, WIDTH by HEIGHT
+   RGB pixels of the colour DESK.  Where both pages are, down to FOLD_ROWS, the
+   FOLD_WIDTH colours of FOLD stand between them from column SPINE on.  Returns
+   0 when a strip cannot be read. */
+static int compose_spread(b_lean_obj_arg strips, unsigned char *px, unsigned width, unsigned height,
+                          const unsigned char *desk, const unsigned char *fold, unsigned spine,
+                          unsigned fold_width, unsigned fold_rows) {
+    for (size_t k = 0; k < width; ++k) memcpy(px + 3 * k, desk, 3);
+    for (unsigned y = 1; y < height; ++y) memcpy(px + 3 * (size_t)y * width, px, 3 * (size_t)width);
+    for (size_t i = 0; i < lean_array_size(strips); ++i) {
+        const char *strip = lean_string_cstr(lean_array_get_core(strips, i));
+        unsigned left, top, w, h;
+        int path = 0;
+        if (sscanf(strip, "%u %u %n", &left, &top, &path) != 2 || !path) return 0;
+        unsigned char *file = NULL;
+        const unsigned char *from = ppm_read(strip + path, &w, &h, &file);
+        if (!from) return 0;
+        if (left < width)
+            for (unsigned y = 0; y < h && y < height && top < height - y; ++y)
+                memcpy(px + 3 * ((size_t)(top + y) * width + left), from + 3 * (size_t)y * w,
+                       3 * (size_t)(w < width - left ? w : width - left));
+        free(file);
+    }
+    for (unsigned y = 0; y < fold_rows && y < height; ++y)
+        for (unsigned x = 0; x < fold_width && spine + x < width; ++x)
+            memcpy(px + 3 * ((size_t)y * width + spine + x), fold + 3 * x, 3);
+    return 1;
+}
+
+/* One frame of turning a book's leaf from the right to the left: PROGRESS 0
+   shows the spread OLD, 1 the spread NEW, bit for bit; the other way is the
+   same with both exchanged and the progress reversed.  The leaf carries OLD's
+   right page and, on its back, NEW's left one.  It is held at the fold and bends:
+   at u of its length it stands at the angle phi(u), its outer part ahead of the
+   rest, so its place in the frame is the integral of cos phi.  With the fold at
+   column 0 (one page in view) the leaf leaves the frame on the left. */
+lean_obj_res vellumory_native_turn_frame(b_lean_obj_arg old_strips, b_lean_obj_arg new_strips,
+                                         b_lean_obj_arg out_path, uint32_t width, uint32_t height,
+                                         uint32_t spine, b_lean_obj_arg fold, uint32_t old_fold_rows,
+                                         uint32_t new_fold_rows, uint32_t desk_rgb, double progress,
+                                         uint8_t argb, lean_obj_arg world) {
+    (void)world;
+    if (!width || !height || width > 16384 || height > 16384) return failure("invalid size of a page turn");
+    unsigned fold_width = (unsigned)(lean_sarray_size(fold) / 3);
+    if (spine > width || fold_width > width - spine) return failure("the fold is outside the page turn");
+    if (!(progress >= 0.0)) progress = 0.0;
+    if (progress > 1.0) progress = 1.0;
+    const unsigned char desk[3] = { (unsigned char)(desk_rgb >> 16), (unsigned char)(desk_rgb >> 8),
+                                    (unsigned char)desk_rgb };
+    size_t pixels = (size_t)width * height;
+    unsigned char *old_px = malloc(pixels * 3), *new_px = malloc(pixels * 3), *out = malloc(pixels * 4 + 64);
+    struct column { unsigned a, b; unsigned char back, part; unsigned short light; } *columns =
+        malloc(width * sizeof *columns);
+    if (!old_px || !new_px || !out || !columns) {
+        free(old_px); free(new_px); free(out); free(columns);
+        return failure("out of memory");
+    }
+    const unsigned char *shades = lean_sarray_cptr(fold);
+    if (!compose_spread(old_strips, old_px, width, height, desk, shades, spine, fold_width, old_fold_rows) ||
+        !compose_spread(new_strips, new_px, width, height, desk, shades, spine, fold_width, new_fold_rows)) {
+        free(old_px); free(new_px); free(out); free(columns);
+        return failure("a strip of the page turn is missing or unreadable");
+    }
+    unsigned axis = spine + fold_width / 2;
+    double length = width - axis, theta = M_PI * progress, rise = sin(theta);
+    if (progress == 0.0 || progress == 1.0) rise = 0.0;
+    /* What lies still: OLD's left side and NEW's right one. */
+    for (unsigned x = 0; x < width; ++x)
+        columns[x] = (struct column){ .a = x, .b = x, .back = x >= axis, .part = 0, .light = 256 };
+    double at = axis, least = axis, most = axis;
+    unsigned steps = (unsigned)(2 * length) + 1;
+    for (unsigned i = 0; i < steps; ++i) {
+        double u = (i + 0.5) / steps, phi = theta + 0.9 * rise * (u - 0.5), c = cos(phi);
+        at += c * length / steps;
+        if (at < least) least = at;
+        if (at > most) most = at;
+        if (at < 0.0 || at >= width) continue;
+        int back = c < 0.0;
+        if (back && !axis) continue;
+        /* The part further out is higher, so it covers what came before. */
+        double from = back ? axis - u * axis - 0.5 : axis + u * length - 0.5;
+        if (from < (back ? 0 : axis)) from = back ? 0 : axis;
+        unsigned a = (unsigned)from, last = back ? axis - 1 : width - 1;
+        double light = 1.0 - (back ? 0.16 : 0.30) * sin(phi);
+        columns[(unsigned)at] = (struct column){
+            .a = a, .b = a < last ? a + 1 : a, .back = (unsigned char)back,
+            .part = (unsigned char)((from - a) * 255.0), .light = (unsigned short)(256.0 * (light > 1.0 ? 1.0 : light)) };
+    }
+    /* The leaf's shadow on the pages beside it, deeper on the side it leans to. */
+    if (rise > 0.0)
+        for (unsigned x = 0; x < width; ++x) {
+            double away = x > most ? x - most : x < least ? least - x : -1.0;
+            double lean = (1.0 + (x > most ? cos(theta) : -cos(theta))) / 2.0;
+            if (away >= 0.0)
+                columns[x].light = (unsigned short)(256.0 * (1.0 - 0.36 * rise * lean * exp(-away / (0.07 * length + 1.0))));
+        }
+    if (progress == 0.0 || progress == 1.0)
+        for (unsigned x = 0; x < width; ++x)
+            columns[x] = (struct column){ .a = x, .b = x, .back = progress == 1.0, .part = 0, .light = 256 };
+    char header[64];
+    size_t header_length = argb ? 0 : (size_t)snprintf(header, sizeof header, "P6\n%u %u\n255\n", width, height);
+    memcpy(out, header, header_length);
+    for (unsigned y = 0; y < height; ++y) {
+        const unsigned char *rows[2] = { old_px + 3 * (size_t)y * width, new_px + 3 * (size_t)y * width };
+        unsigned char *to = out + header_length + (argb ? 4 : 3) * (size_t)y * width;
+        for (unsigned x = 0; x < width; ++x) {
+            const struct column c = columns[x];
+            const unsigned char *p = rows[c.back] + 3 * (size_t)c.a, *q = rows[c.back] + 3 * (size_t)c.b;
+            /* No shadow on the desk: it is no page. */
+            unsigned light = p[0] == desk[0] && p[1] == desk[1] && p[2] == desk[2] ? 256 : c.light, rgb[3];
+            for (int k = 0; k < 3; ++k)
+                rgb[k] = ((p[k] * (256u - c.part) + q[k] * c.part) * light) >> 16;
+            if (argb) {
+                uint32_t word = 0xff000000u | rgb[0] << 16 | rgb[1] << 8 | rgb[2];
+                memcpy(to + 4 * (size_t)x, &word, 4);
+            } else for (int k = 0; k < 3; ++k) to[3 * (size_t)x + k] = (unsigned char)rgb[k];
+        }
+    }
+    int ok = write_atomically(lean_string_cstr(out_path), out, header_length + (argb ? 4 : 3) * pixels);
+    free(old_px); free(new_px); free(out); free(columns);
+    return ok ? lean_io_result_mk_ok(lean_box(0)) : failure("could not write the frame of the page turn");
 }
 
 /* The box around a page's visible content: its ink against the paper, in

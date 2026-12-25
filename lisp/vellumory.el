@@ -795,24 +795,29 @@ See `vellumory--paper-colour' and `vellumory--desk-colour'."
 
 (defun vellumory--spine ()
   "Return the text between the pages of the book view: the shaded fold.
-It is a character a pixel, `vellumory-book-spine' of them, each a little
-darker than the paper towards the middle; nil without colours or width.
-As text it needs no image, and it takes the page colours in effect."
+It is a character a pixel, in the `vellumory--spine-colours'; nil without
+them.  As text it needs no image."
+  (when-let* ((colours (vellumory--spine-colours)))
+    (mapconcat (lambda (rgb)
+                 (propertize " " 'face (list :background (apply #'color-rgb-to-hex (append rgb '(2))))
+                             'display (list 'space :width '(1) :height '(1) :ascent 100)))
+               colours "")))
+
+(defun vellumory--spine-colours ()
+  "Return the colours of the fold, (R G B) for each pixel across, or nil.
+They are `vellumory-book-spine' shades of the paper, in the page colours in
+effect, darkest in the middle."
   (when-let* ((width vellumory-book-spine)
               ((> width 1))
               (rgb (color-name-to-rgb (or (vellumory--paper-colour)
                                           (face-background 'vellumory-paper nil t)))))
-    (mapconcat
+    (mapcar
      (lambda (x)
        (let* ((dark (< (apply #'max rgb) 0.2)) ; black has no darker shade: lighter then
               (away (abs (/ (- (+ x 0.5) (/ width 2.0)) (/ width 2.0)))) ; 0 in the fold, 1 at its edges
               (depth (* (if dark 0.2 0.34) (expt (- 1 away) 1.6))))
-         (propertize " " 'face (list :background (apply #'color-rgb-to-hex
-                                                        (append (mapcar (lambda (c) (+ (* c (- 1 depth)) (if dark depth 0)))
-                                                                        rgb)
-                                                                '(2))))
-                     'display (list 'space :width '(1) :height '(1) :ascent 100))))
-     (number-sequence 0 (1- width)) "")))
+         (mapcar (lambda (c) (+ (* c (- 1 depth)) (if dark depth 0))) rgb)))
+     (number-sequence 0 (1- width)))))
 
 (defun vellumory--layout ()
   "Lay out every page as placeholder tiles.  No raster work is requested."
@@ -1800,15 +1805,25 @@ edge it is the start of the next page, or the end of the one before."
                (let ((there (vellumory--spread-bounds next window)))
                  (if (> turn 0) (car there) (cdr there))))))))
 
+(declare-function vellumory-book-turning "vellumory-book" (turn))
+(autoload 'vellumory-book-turning "vellumory-book")
+
+(defun vellumory--turning (turn)
+  "Call TURN, which may turn the page; the book view shows it going over."
+  (if (and vellumory--book-view (eq (current-buffer) (window-buffer))) (vellumory-book-turning turn)
+    (funcall turn)))
+
 (defun vellumory-scroll (pixels)
   "Scroll continuously by PIXELS.
 With one page at a time, stop at the page's edge, and turn the page there."
   (interactive "nPixels: ")
   (vellumory--stop-animation)
   (vellumory--note-motion pixels)
-  (when-let* ((window (vellumory--window)))
-    (vellumory--seek (vellumory--scroll-target (vellumory--absolute-position window) pixels window) window))
-  (vellumory--refresh))
+  (vellumory--turning
+   (lambda ()
+     (when-let* ((window (vellumory--window)))
+       (vellumory--seek (vellumory--scroll-target (vellumory--absolute-position window) pixels window) window))
+     (vellumory--refresh))))
 
 (defun vellumory--at-edge-p (pixels)
   "Non-nil if scrolling by PIXELS starts from the page's edge in that direction."
@@ -2160,15 +2175,18 @@ run since the last movement."
 
 (defun vellumory-next-page (&optional count)
   "Go forward COUNT pages, or COUNT spreads when pages are side by side." (interactive "p")
-  (vellumory--show-page (1+ (vellumory--step-page (or vellumory--current-page 0) (or count 1)))))
+  (vellumory--turning
+   (lambda () (vellumory--show-page (1+ (vellumory--step-page (or vellumory--current-page 0) (or count 1)))))))
 (defun vellumory-previous-page (&optional count)
   "Go back COUNT pages (or spreads), or to the top of the current one.
 The top, when the window is below it and COUNT is 1."
   (interactive "p")
   (let* ((position (vellumory--reading-position))
          (page (car (vellumory--spread-pages (alist-get 'page position)))))
-    (vellumory--show-page (1+ (if (and (= (or count 1) 1) (> (alist-get 'y position) 1)) page
-                                (vellumory--step-page page (- (or count 1))))))))
+    (vellumory--turning
+     (lambda ()
+       (vellumory--show-page (1+ (if (and (= (or count 1) 1) (> (alist-get 'y position) 1)) page
+                                   (vellumory--step-page page (- (or count 1))))))))))
 
 (defun vellumory-cycle-spread ()
   "Lay out single pages, book spreads (first page alone) or pairs, in turn.

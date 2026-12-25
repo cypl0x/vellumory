@@ -1744,7 +1744,10 @@ click beside the pages on the left.
 @end table
 
 One swipe turns one page however long it goes on.  The pages before and
-after are ready before you turn.
+after are ready before you turn@comma{} and you see the leaf go over.  Any key ends
+that at once@comma{} and pages turned in quick succession change without it.
+@code{vellumory-book-turn} is how many seconds it takes; nil turns at once@comma{} as
+does @code{vellumory-smooth-scroll} set to nil.
 
 The first page is alone on the right@comma{} as a cover is.  If the pages of your
 document pair up wrongly@comma{} a scan without its cover say@comma{} @code{2} pairs the first
