@@ -29,6 +29,13 @@ where the prebuilt archives are.
   1.30.3 cannot read some documents encrypted with AES-256 that qpdf and
   MuPDF read (about one in forty).  A copy without the encryption
   is checked then, and the report says so.
+- Windows that follow each other and differ in width by a pixel, as two
+  columns of an odd width do, share one layout: the pages were laid out
+  and drawn anew, a pixel wider or narrower, whenever the other window
+  was selected and the view refreshed.
+- A document that leaves its window right after it was opened, before
+  anything was scrolled, and returns, gets its sidebar back and its place
+  again: the window still counted as the one just placed.
 - Among windows that follow each other, going back or forward to a place
   in another window than the selected one arrives there also where the
   windows differ in width by a pixel, as columns in Doom do: the others

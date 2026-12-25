@@ -609,9 +609,20 @@ That is the largest scale factor of their frames, at least 1.0."
       (when (fboundp 'frame-scale-factor)
         (setq scale (max scale (frame-scale-factor (window-frame window))))))))
 
+(declare-function vellumory-follow--windows "vellumory-follow" ())
+
 (defun vellumory--body-width ()
-  "Return the body width in pixels of this buffer's window, or 800 without one."
-  (if-let* ((w (vellumory--window))) (window-body-width w t) 800))
+  "Return the body width in pixels of this buffer's window, or 800 without one.
+Of windows that follow each other it is the narrowest's."
+  (if-let* ((w (vellumory--window)))
+      ;; Windows that follow each other are one tall window: the pages fit
+      ;; the narrowest, whichever is selected.  Columns can differ by a
+      ;; pixel, and the pages were laid out and drawn anew for each.
+      (if (bound-and-true-p vellumory-follow-mode)
+          (apply #'min (window-body-width w t)
+                 (mapcar (lambda (window) (window-body-width window t)) (vellumory-follow--windows)))
+        (window-body-width w t))
+    800))
 
 (defun vellumory--passing-height (frame &optional below)
   "Return the pixels FRAME's minibuffer and passing windows take from its others.
@@ -1672,6 +1683,19 @@ Without idle time, in batch, at once."
   "Buffer-local `window-buffer-change-functions' entry for WINDOW."
   (when (buffer-live-p (window-buffer window))
     (with-current-buffer (window-buffer window) (vellumory--note-windows))))
+
+(defun vellumory--windows-left (frame)
+  "Default `window-buffer-change-functions' entry for FRAME.
+A window of FRAME that showed a document and shows another buffer now is
+no longer one the document was placed in: when the document returns to
+it, it newly shows it.  Without this a window kept that mark from the
+moment the document opened until something refreshed it, and a document
+that left and returned before that got neither its place nor its sidebar."
+  (dolist (window (window-list frame 'never))
+    (let ((old (window-old-buffer window)))
+      (when (and (buffer-live-p old) (not (eq old (window-buffer window)))
+                 (memq window (buffer-local-value 'vellumory--placed old)))
+        (with-current-buffer old (setq vellumory--placed (delq window vellumory--placed)))))))
 
 (defun vellumory--narrow-window-reflow (window)
   "Show the document reflowed in WINDOW if narrow.
@@ -3251,6 +3275,7 @@ old entry is dropped when it is next closed."
   (vellumory--advise-recenter)
   ;; Frame-wide: a sidebar closes once its document leaves the frame.
   (add-hook 'window-buffer-change-functions #'vellumory--sidebar-follow)
+  (add-hook 'window-buffer-change-functions #'vellumory--windows-left)
   ;; Pages coloured after the theme follow it when it changes.
   (add-hook 'enable-theme-functions #'vellumory--theme-changed)
   (set-buffer-modified-p nil)

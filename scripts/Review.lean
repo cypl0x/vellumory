@@ -400,7 +400,11 @@ def doomHome (root : System.FilePath) (socket : String) : System.FilePath :=
 
 def doomEnv (root : System.FilePath) (display socket : String) (script : Shell.Script α) : Shell.Script α :=
   let home := doomHome root socket
-  Shell.withEnv "DISPLAY" display <| Shell.withEnv "EMACS_SERVER_NAME" socket <|
+  -- Under Wayland pgtk must not fall back to X: no DISPLAY, the Wayland GDK backend.
+  (if isWayland display then
+    fun script => Shell.withoutEnv "DISPLAY" <| Shell.withEnv "WAYLAND_DISPLAY" display <|
+      Shell.withEnv "GDK_BACKEND" "wayland" script
+   else Shell.withEnv "DISPLAY" display) <| Shell.withEnv "EMACS_SERVER_NAME" socket <|
   Shell.withEnv "XDG_STATE_HOME" (home / "state").toString <|
   Shell.withEnv "XDG_DATA_HOME" (home / "data").toString <|
   Shell.withEnv "XDG_CACHE_HOME" (home / "cache").toString <| script
