@@ -11,9 +11,10 @@ byte.
 
 [[file:docs/screenshots/tour.gif]]
 
-/Half a minute in Doom Emacs, typed with real keys: scrolling, zoom, search,
-page colours, two pages, a heading from the contents (=SPC m .=), page
-previews, an edit and its history, reading mode./
+/Under a minute in Doom Emacs, typed with real keys: scrolling, zoom, search,
+page colours, two pages, the book view and its page turn, the menu of
+settings, a heading from the contents (=SPC m .=), page previews, an edit and
+its history, reading mode./
 
 - *Reading*: continuous scrolling across pages, sharp at every zoom; fit the
   width, the page or the text alone; two pages side by side; page colours
@@ -275,6 +276,16 @@ page previews on the left, page label and zoom in the mode line./
 
 /Two pages side by side, as a book opens./
 
+[[file:docs/screenshots/doom-book.png]]
+
+/The book view (=D=, with evil =zb=): one pair of pages, whole and centred,
+with a fold between them./
+
+[[file:docs/screenshots/doom-turn.png]]
+
+/A leaf on its way over.  Pages can slide or fade instead, or change at
+once./
+
 ** Reading mode
 :PROPERTIES:
 :CUSTOM_ID: reading-mode
@@ -535,6 +546,20 @@ The worker is also a command line tool; see [[#command-line][Command line]].
 [[file:docs/screenshots/doom-menu.png]]
 
 /The menu of every command, on =?=./
+
+[[file:docs/screenshots/doom-settings.png]]
+
+/The menu of settings, on =,= (=g,= with evil): a key changes an option and
+the documents in view follow.  A star marks what is not the default./
+
+[[file:docs/screenshots/doom-book-menu.png]]
+
+/The book menu, on =C-c C-b= (=zB= with evil)./
+
+[[file:docs/screenshots/doom-context.png]]
+
+/A right click beside the pages of a book: turning, and what is in effect
+in its submenus./
 
 * Comparison
 :PROPERTIES:
@@ -1335,6 +1360,12 @@ menu).  The defaults are meant to work without configuration.
 | =vellumory-reflow-colours=          | =auto=                           | reading mode colours: =theme=, =paper=, =sepia=, =night=       |
 | =vellumory-reflow-narrow-width=     | =nil=                            | columns below which windows switch to reading mode             |
 | =vellumory-open-as-book=            | =nil=                            | =t= to open documents in the book view                         |
+| =vellumory-book-turn-style=         | =leaf=                           | the page turn: =leaf=, =slide=, =fade= or =nil=                |
+| =vellumory-book-turn=               | =0.32=                           | seconds a page takes to turn, =nil= for at once                |
+| =vellumory-book-cover=              | =t=                              | the first page alone, as a cover                               |
+| =vellumory-book-spine=              | =14=                             | pixels of the fold between the pages                           |
+| =vellumory-book-margin=             | =8=                              | pixels of surround beside the pages of a book                  |
+| =vellumory-book-adapt=              | =t=                              | one page where two would be much smaller                       |
 | =vellumory-follow-document-display= | =t=                              | open documents as they ask (two pages, outline)                |
 | =vellumory-dired-key=               | =";"=                            | Dired prefix for batch commands, or =nil=                      |
 | =vellumory-sync-tex-viewer=         | =t=                              | become AUCTeX's PDF viewer                                     |
@@ -1360,6 +1391,7 @@ only with a reason.  The manual lists every option.
 | Fit width, page, content     | =w= =P= =c=                           | =zw= =zp= =zc=                    |
 | Two pages                    | =2=                                   | =zs=                              |
 | Book view                    | =D=                                   | =zb=                              |
+| Book menu, settings          | =C-c C-b=, =,=                        | =zB=, =g,=                        |
 | One page at a time           | =S=                                   | =z1=                              |
 | Page colours, night mode     | =C-c C-d=, =M-x vellumory-night-mode= | =zm=, =zd=                        |
 | Reading mode                 | =C-c C-r=                             | =zr=                              |

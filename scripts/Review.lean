@@ -453,7 +453,9 @@ An inner loop becomes a trace of its own; the outer loop calls it.
 /-- The scenes of tests/screenshots.el, in order. -/
 def screenshotScenes : List String :=
   ["reading", "search", "contents", "spread", "info", "validation", "history", "diff", "syntax", "menu",
-   "reflow", "preview",
+   "reflow", "preview", "book", "turn",
+   -- Before the menus on keys: one left open would take the click's keys.
+   "context", "book-menu", "settings",
    -- Last: its question is left open, unanswered, when the review Emacs ends.
    "download"]
 
@@ -510,7 +512,24 @@ def screenshots (p : Parsed) : IO UInt32 := do
           if id.toNat?.isSome then
             let _ ← Shell.capture (command% "xdotool" ["windowactivate", "--sync", id])
             IO.sleep 400
-        Shell.checked (command% "magick" ["import", "-window", title, raw.toString])
+        if scene == "context" then
+          -- The right-click menu beside the pages, its Book submenu open.  A
+          -- menu is a window of its own: the screen is captured, cut to the frame.
+          -- Without a window manager nothing has given the frame the keyboard,
+          -- and a menu wants it.
+          let found ← Shell.capture (command% "xdotool" ["search", "--onlyvisible", "--name", s!"^{title}$"])
+          if let some id := (found.stdout.trimAscii.toString.splitOn "\n").head? then
+            let _ ← Shell.capture (command% "xdotool" ["windowfocus", "--sync", id])
+          let _ ← Shell.capture (command% "xdotool" ["mousemove", "40", "260"])
+          IO.sleep 500
+          let _ ← Shell.capture (command% "xdotool" ["click", "3"])
+          IO.sleep 1500
+          let _ ← Shell.capture (command% "xdotool" ["key", "Down", "Down", "Down", "Down", "Right"])
+          IO.sleep 600
+          let _ ← Shell.checked (command% "magick" ["import", "-window", "root", "-crop", "1280x800+0+0", "+repage", raw.toString])
+          Shell.capture (command% "xdotool" ["key", "Escape", "Escape", "Escape"])
+        else
+          Shell.checked (command% "magick" ["import", "-window", title, raw.toString])
       let _ ← Shell.run <| Shell.checked (command% "oxipng"
         ["--quiet", "--opt", "max", "--strip", "safe", "--out", (out / s!"doom-{scene}.png").toString, raw.toString])
       IO.println s!"{scene}: {(← (out / s!"doom-{scene}.png").metadata).byteSize} bytes"
@@ -549,10 +568,16 @@ inductive TourStep where
   /-- A frame, shown HOLD milliseconds. -/
   | shot (hold : Nat)
 
-/-- The tour, about 35 seconds, on DOCS (the papers' folder). -/
+/-- The tour, about 50 seconds, on DOCS (the papers' folder). -/
 def tourSteps (docs : System.FilePath) : List TourStep :=
   let openDoc (name : String) := TourStep.eval s!"(vellumory-tour-open {repr (docs / name).toString})"
   let press (names : List String) : List TourStep := [.keys names, .settle]
+  -- A page of the book view turned by KEY, its leaf filmed on the way over.
+  let turn (key : String) : List TourStep :=
+    [TourStep.eval "(vellumory-shot-turn-hold)", .keys [key], .wait 250] ++
+    (["0.1", "0.22", "0.34", "0.46", "0.58", "0.7", "0.82", "0.93"].map fun done =>
+      [TourStep.eval s!"(vellumory-shot-turn {done})", .shot 80]).flatten ++
+    [.eval "(vellumory-shot-turn-end)", .settle]
   [openDoc "tracemonkey.pdf",
    .caption "" "A PDF reader for Emacs: Vellumory, here in Doom", .shot 2200,
    .caption "j k" "one continuous column of sharp pages"] ++
@@ -568,7 +593,18 @@ def tourSteps (docs : System.FilePath) : List TourStep :=
   -- One zs is the book (the first page alone, a cover), two are pairs.
   [.caption "zs" "two pages side by side"] ++
   press ["z", "s"] ++ press ["z", "s"] ++ [.shot 1600] ++ press ["z", "s"] ++
-  [openDoc "pdf32000.pdf",
+  [.caption "zb J" "the book view: two whole pages, turned like a book's"] ++
+  press ["z", "b"] ++ [.shot 1500] ++ turn "J" ++ [.shot 900] ++ turn "J" ++ [.shot 900,
+   .caption "zB" "its menu: the fold, the margin and the page turn, changed while you watch",
+   .keys ["z", "B"], .wait 900, .settle, .shot 2200,
+   .keys ["o", "p"], .wait 400, .settle, .shot 1100] ++ turn "n" ++ [.shot 900,
+   .keys ["o", "p"], .keys ["o", "p"], .keys ["o", "p"], .wait 300, .keys ["ctrl+g"], .settle] ++
+  press ["z", "b"] ++
+  [.caption "g," "every setting a key away; the pages in view follow",
+   .keys ["g", "comma"], .wait 900, .settle, .shot 2200,
+   .keys ["a", "h"], .wait 500, .settle, .shot 1500,
+   .keys ["a", "h"], .wait 500, .keys ["ctrl+g"], .settle,
+   openDoc "pdf32000.pdf",
    .caption "SPC m ." "go to a heading, as consult-org-heading does in Org",
    .keys ["space", "m", "period"], .wait 800, .settle, .shot 1300,
    .type "transp", .wait 600, .settle, .shot 1700, .keys ["Return"], .settle, .shot 1400,

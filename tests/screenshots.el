@@ -124,6 +124,27 @@
      (vellumory-fit-page)
      (vellumory-dispatch)
      (sit-for 0.5))
+    ('book
+     ;; The book view: one spread, whole and centred, the fold between.
+     (vellumory-shot--book))
+    ('turn
+     ;; A leaf on its way over.
+     (vellumory-shot--book)
+     (vellumory-shot-turn 0.4))
+    ('book-menu
+     (vellumory-shot--book)
+     (vellumory-dispatch-book)
+     (sit-for 0.5))
+    ('context
+     ;; The caller clicks the right button beside the pages.
+     (vellumory-shot--book))
+    ('settings
+     ;; Every option a key away, over continuous pages.
+     (vellumory-shot--open "tracemonkey")
+     (vellumory-goto-page 2)
+     (vellumory-shot--settle-on (current-buffer))
+     (vellumory-dispatch-settings)
+     (sit-for 0.5))
     ('reflow
      ;; Reading mode: a page with a heading, links, a figure and its caption.
      (vellumory-shot--open "book")
@@ -177,9 +198,81 @@
                                 (ignore-errors (find-file copy)))))))
     (_ (error "Unknown scene %s" scene))))
 
+(defvar vellumory-shot-book-page 200 "The page the book scenes open at.")
+
+(defun vellumory-shot--book ()
+  "Show the long document in the book view, without the page previews."
+  (vellumory-shot--open "pdf32000")
+  ;; It asks for its contents beside it; the spread has the frame here.
+  (unless (one-window-p) (vellumory-sidebar-toggle))
+  (unless vellumory--book-view (vellumory-toggle-book-view))
+  (vellumory-goto-page vellumory-shot-book-page)
+  (vellumory-shot--settle-on (current-buffer)))
+
+(defvar vellumory-shot--turn-seconds nil "Non-nil while turns are held.")
+(defconst vellumory-shot--held 100000.0 "Seconds a held turn would take.")
+
+(defun vellumory-shot--slowly (step &rest arguments)
+  "Call STEP, which draws a frame of a turn, with ARGUMENTS as if turns took hours.
+The option itself stays as it is: menus in the picture show its value."
+  (let ((vellumory-book-turn vellumory-shot--held)) (apply step arguments)))
+
+(defun vellumory-shot-turn-hold ()
+  "Make the next turn of the document in view last until it is ended; return t."
+  (require 'vellumory-book)
+  (unless vellumory-shot--turn-seconds
+    (setq vellumory-shot--turn-seconds t)
+    (advice-add 'vellumory-book--ask :around #'vellumory-shot--slowly))
+  (with-current-buffer (window-buffer (vellumory-shot--document-window))
+    (setq vellumory-book--turned 0.0))
+  t)
+
+(defun vellumory-shot--document-window ()
+  "The window of the document, also while a menu is open below it."
+  (or (seq-find (lambda (window) (with-current-buffer (window-buffer window) (derived-mode-p 'vellumory-mode)))
+                (cons (frame-selected-window) (window-list nil 'no-minibuffer)))
+      (frame-selected-window)))
+
+(defun vellumory-shot-turn (progress)
+  "Hold the turn to the next spread at PROGRESS, 0 to 1; return t.
+It moves a turn that a key began after `vellumory-shot-turn-hold', or begins
+one itself; `vellumory-shot-turn-end' ends it."
+  (require 'vellumory-book)
+  (with-current-buffer (window-buffer (vellumory-shot--document-window))
+    ;; A key's turn begins once Emacs has read the key.
+    (when vellumory-shot--turn-seconds (vellumory-shot--wait (lambda () vellumory-book--turn) 3))
+    (unless vellumory-book--turn
+      (vellumory-shot-turn-hold)
+      (let ((executing-kbd-macro nil)) (vellumory-next-page))
+      (unless vellumory-book--turn
+        (error "The page did not turn in view: %S"
+               (let ((page (alist-get 'page (vellumory--reading-position (selected-window)))))
+                 (list (vellumory--page-string) vellumory-book-turn-style
+                       :may (vellumory-book--may-turn-p (selected-window))
+                       :pending (input-pending-p) :turned vellumory-book--turned :seconds vellumory-book-turn
+                       :sideways (vellumory--turns-sideways-p)
+                       :strips (and (vellumory-book--strips page) t)
+                       :before (and (vellumory-book--strips (max 0 (- page 2))) t)
+                       :bounds (vellumory--spread-bounds page (selected-window))
+                       :heights (vellumory-book--heights page) (vellumory-book--heights (max 0 (- page 2))))))))
+    (let ((turn vellumory-book--turn) (frames vellumory-book--frames))
+      (plist-put turn :start (- (float-time) (* vellumory-shot--held progress)))
+      (vellumory-shot--wait (lambda () (> vellumory-book--frames (+ frames 2))) 5)
+      (redisplay t)))
+  t)
+
+(defun vellumory-shot-turn-end ()
+  "End a turn held by `vellumory-shot-turn': the next spread is there.  Return t."
+  (when vellumory-shot--turn-seconds
+    (with-current-buffer (window-buffer (vellumory-shot--document-window)) (vellumory-book--finish))
+    (advice-remove 'vellumory-book--ask #'vellumory-shot--slowly)
+    (setq vellumory-shot--turn-seconds nil))
+  t)
+
 (defun vellumory-shot-reset ()
   "Close every document and its views, leaving one window."
   (when (bound-and-true-p transient--prefix) (ignore-errors (transient-quit-all)))
+  (vellumory-shot-turn-end)
   (when (fboundp (quote vellumory-link-preview-hide)) (vellumory-link-preview-hide))
   (dolist (buffer (buffer-list))
     (when (and (buffer-live-p buffer)
