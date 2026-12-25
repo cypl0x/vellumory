@@ -368,6 +368,51 @@ def archive (package : FilePath) (system : String) : IO Unit := do
   checked "xz" #["--force", "--threads=1", "-6", s!"{name}.tar"] dist
   IO.println s!"dist/{name}.tar.xz"
 
+/-- Org's ~code~ and =verbatim= as Markdown's: a mark that opens or closes a
+    word, not one within it (the ~ of a home directory, an = between words). -/
+def markdownCode (text : String) : String := Id.run do
+  let chars := text.toList.toArray
+  let mut out := ""
+  for i in [0:chars.size] do
+    let c := chars[i]!
+    if c == '~' || c == '=' then
+      let before := if i == 0 then ' ' else chars[i - 1]!
+      let after := if i + 1 < chars.size then chars[i + 1]! else ' '
+      let opens := (before.isWhitespace || before == '(' || before == '"') && !after.isWhitespace
+      let closes := !before.isWhitespace && (after.isWhitespace || ".,;:)!?\"".contains after)
+      out := out.push (if opens || closes then '`' else c)
+    else out := out.push c
+  return out
+
+/-- What NEWS.org says of VERSION, as Markdown: a release's notes. A release
+    without them is refused. -/
+def releaseNotes (version : String) : IO String := do
+  let sections := (← IO.FS.readFile "NEWS.org").splitOn "\n* "
+  let some own := sections.find? fun s => s.startsWith s!"{version} " || s.startsWith s!"{version}\n"
+    | throw <| IO.userError s!"NEWS.org has no section {version}"
+  let body := "\n".intercalate ((own.splitOn "\n").drop 1)
+  if body.trimAscii.isEmpty then throw <| IO.userError s!"NEWS.org says nothing of {version}"
+  return (markdownCode body).trimAscii.toString ++ "\n"
+
+/-- A new user's Emacs gets the archive in SOURCE (a directory), or the
+    published one when that is `released`, and opens a document with its
+    worker: tests/download.el. Its home is empty and its PATH the system's,
+    with tar, xz and the core utilities (which NixOS has not in /usr/bin), so
+    nothing else of this shell is found. -/
+def archiveCheck (source : String) : IO Unit := do
+  let cwd ← IO.currentDir
+  let home := cwd / "target" / "archive-check"
+  if ← home.pathExists then IO.FS.removeDirAll home
+  IO.FS.createDirAll home
+  let place (tool : String) : IO String := do
+    let path := (← outputOf "which" #[tool]).trimAscii.toString
+    return ((FilePath.mk path).parent.getD "/").toString
+  let path := ":".intercalate [← place "tar", ← place "xz", ← place "readlink", "/usr/bin", "/bin"]
+  let emacs := (← outputOf "which" #["emacs"]).trimAscii.toString
+  checked "env" #["-i", s!"HOME={home}", s!"XDG_DATA_HOME={home}/data", s!"XDG_CACHE_HOME={home}/cache",
+    s!"PATH={path}", "LANG=C.UTF-8", emacs, "-Q", "--batch", "-l", "tests/download.el",
+    "tests/fixtures/one-page.pdf", source] cwd
+
 def lakeArgs : IO (Array String) := do
   return #["--reconfigure", "-KmupdfInclude=" ++ (← requiredEnv "VELLUMORY_MUPDF_INCLUDE"),
            "-KmupdfLib=" ++ (← requiredEnv "VELLUMORY_MUPDF_LIB"),
@@ -407,6 +452,11 @@ def main (args : List String) : IO UInt32 := do
       clean "makeinfo" #["--no-split", "-o", "target/vellumory.info", "docs/vellumory.texi"] cwd "GNU Texinfo"
     | ["bundle", package, output, label] => bundle package output label
     | ["archive", package, system] => archive package system
+    | ["notes"] =>
+      -- dist/notes.md: the release's notes, from NEWS.org's section of this version.
+      IO.FS.createDirAll "dist"
+      IO.FS.writeFile "dist/notes.md" (← releaseNotes (← packageVersion))
+    | ["archive-check", source] => archiveCheck source
     | ["social"] =>
       -- The repository's social preview (Settings, General), from docs/social.svg,
       -- in the font of the pictures only, then losslessly optimized.

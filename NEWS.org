@@ -29,6 +29,11 @@ where the prebuilt archives are.
   1.30.3 cannot read some documents encrypted with AES-256 that qpdf and
   MuPDF read (about one in forty).  A copy without the encryption
   is checked then, and the report says so.
+- A release's archive is published only after an Emacs with an empty home
+  has downloaded it, checked its sum, unpacked it and opened a document
+  with its worker, on each of the three systems; and the version is set on
+  a branch of the release, so the sources on main never name a release
+  whose archives are not there yet.
 - In Doom, the menus are shown across the frame where the window is too
   narrow for them, beside the page previews say; and a menu under the
   window of a book does not make its pages smaller there either.

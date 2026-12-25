@@ -651,8 +651,13 @@
             );
             # The prebuilt archives (Build.lean bundle): Lean for the script, and on
             # Linux patchelf; macOS brings otool, install_name_tool and codesign.
+            # Emacs is the new user's who downloads the archive (archive-check).
             release = pkgs.mkShell {
-              packages = [ pkgs.lean4 ] ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [ pkgs.patchelf ];
+              packages = [
+                pkgs.lean4
+                pkgs.emacs-nox
+              ]
+              ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [ pkgs.patchelf ];
             };
           };
         in
