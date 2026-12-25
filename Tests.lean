@@ -2340,6 +2340,25 @@ def testTurnFrames : IO Unit := do
     let late ← frame 0.7
     ensure (at_ late 0 5 ≤ 10 && at_ late 36 5 > 85 && at_ late 36 5 ≤ 110) "the leaf's back is the new left page"
     ensure (at_ late 60 5 > 110) "the new right page is uncovered"
+    -- Sliding: the old spread leaves on the left, the new one follows it.
+    let slide (progress : Float) : IO ByteArray := do
+      Native.turnFrame #[s!"0 0 {a}", s!"42 0 {b}"] #[s!"0 0 {c}", s!"42 0 {d}"] out.toString w.toUInt32 h.toUInt32 40
+        fold h.toUInt32 20 0xfafbfc progress 2
+      let bytes ← IO.FS.readBinFile out
+      return bytes.extract header.utf8ByteSize bytes.size
+    ensure ((← slide 0.0) == first && (← slide 1.0) == last) "sliding begins and ends with the spreads"
+    let half ← slide 0.5
+    ensure (at_ half 0 5 == at_ first 41 5 && at_ half 40 5 == 60 && at_ half 41 5 == 110 && at_ half 81 5 == 200)
+      "half way, the old right page is on the left and the new left one on the right"
+    -- Fading: every pixel on its way from the old to the new.
+    let fade (progress : Float) : IO ByteArray := do
+      Native.turnFrame #[s!"0 0 {a}", s!"42 0 {b}"] #[s!"0 0 {c}", s!"42 0 {d}"] out.toString w.toUInt32 h.toUInt32 40
+        fold h.toUInt32 20 0xfafbfc progress 4
+      let bytes ← IO.FS.readBinFile out
+      return bytes.extract header.utf8ByteSize bytes.size
+    ensure ((← fade 0.0) == first && (← fade 1.0) == last) "fading begins and ends with the spreads"
+    let mixed ← fade 0.5
+    ensure (at_ mixed 0 5 == 60 && at_ mixed 81 5 == 110 && at_ mixed 40 5 == 200) "half way, half of each"
     -- One page in view: the fold at the left edge, no left page.
     Native.turnFrame #[s!"0 0 {a}"] #[s!"0 0 {b}"] out.toString 40 h.toUInt32 0 .empty 0 0 0 0.9
     ensure ((← IO.FS.readBinFile out).size == s!"P6\n40 {h}\n255\n".utf8ByteSize + 40 * h * 3) "a single page turns"
@@ -2349,7 +2368,7 @@ def testTurnFrames : IO Unit := do
     ensure (← fails (Native.turnFrame #[] #[] out.toString 40 30 39 fold 0 0 0 0.5)) "a fold outside is an error"
     -- Strips may reach over the frame's edge; they are cut there.
     Native.turnFrame #[s!"30 20 {a}"] #[s!"90 0 {b}", s!"0 90 {b}"] out.toString 40 30 0 .empty 0 0 0 0.5
-  IO.println "PASS page turn: both ends exact, leaf front and back, shorter pages, one page, bounds"
+  IO.println "PASS page turn: both ends exact, leaf front and back, sliding, fading, shorter pages, one page, bounds"
 
 def testTransitionFrames : IO Unit := do
   -- The page report gives Fly its /Di /None, /SS and /B.

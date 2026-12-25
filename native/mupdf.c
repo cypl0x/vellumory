@@ -4153,13 +4153,16 @@ static int compose_spread(b_lean_obj_arg strips, unsigned char *px, unsigned wid
    right page and, on its back, NEW's left one.  It is held at the fold and bends:
    at u of its length it stands at the angle phi(u), its outer part ahead of the
    rest, so its place in the frame is the integral of cos phi.  With the fold at
-   column 0 (one page in view) the leaf leaves the frame on the left. */
+   column 0 (one page in view) the leaf leaves the frame on the left.
+   FLAGS: 1 writes ARGB words without a header; 2 slides OLD out to the left
+   and NEW in from the right instead; 4 fades from one to the other. */
 lean_obj_res vellumory_native_turn_frame(b_lean_obj_arg old_strips, b_lean_obj_arg new_strips,
                                          b_lean_obj_arg out_path, uint32_t width, uint32_t height,
                                          uint32_t spine, b_lean_obj_arg fold, uint32_t old_fold_rows,
                                          uint32_t new_fold_rows, uint32_t desk_rgb, double progress,
-                                         uint8_t argb, lean_obj_arg world) {
+                                         uint8_t flags, lean_obj_arg world) {
     (void)world;
+    const int argb = flags & 1, slide = flags & 2, fade = flags & 4;
     if (!width || !height || width > 16384 || height > 16384) return failure("invalid size of a page turn");
     unsigned fold_width = (unsigned)(lean_sarray_size(fold) / 3);
     if (spine > width || fold_width > width - spine) return failure("the fold is outside the page turn");
@@ -4217,6 +4220,15 @@ lean_obj_res vellumory_native_turn_frame(b_lean_obj_arg old_strips, b_lean_obj_a
     if (progress == 0.0 || progress == 1.0)
         for (unsigned x = 0; x < width; ++x)
             columns[x] = (struct column){ .a = x, .b = x, .back = progress == 1.0, .part = 0, .light = 256 };
+    if (slide) {
+        unsigned shift = (unsigned)(progress * width + 0.5);
+        for (unsigned x = 0; x < width; ++x) {
+            unsigned from = x + shift;
+            columns[x] = (struct column){ .a = from % width, .b = from % width, .back = from >= width,
+                                          .part = 0, .light = 256 };
+        }
+    }
+    const unsigned mix = (unsigned)(progress * 256.0 + 0.5);
     char header[64];
     size_t header_length = argb ? 0 : (size_t)snprintf(header, sizeof header, "P6\n%u %u\n255\n", width, height);
     memcpy(out, header, header_length);
@@ -4228,7 +4240,10 @@ lean_obj_res vellumory_native_turn_frame(b_lean_obj_arg old_strips, b_lean_obj_a
             const unsigned char *p = rows[c.back] + 3 * (size_t)c.a, *q = rows[c.back] + 3 * (size_t)c.b;
             /* No shadow on the desk: it is no page. */
             unsigned light = p[0] == desk[0] && p[1] == desk[1] && p[2] == desk[2] ? 256 : c.light, rgb[3];
-            for (int k = 0; k < 3; ++k)
+            if (fade)
+                for (int k = 0; k < 3; ++k)
+                    rgb[k] = (rows[0][3 * (size_t)x + k] * (256u - mix) + rows[1][3 * (size_t)x + k] * mix) >> 8;
+            else for (int k = 0; k < 3; ++k)
                 rgb[k] = ((p[k] * (256u - c.part) + q[k] * c.part) * light) >> 16;
             if (argb) {
                 uint32_t word = 0xff000000u | rgb[0] << 16 | rgb[1] << 8 | rgb[2];

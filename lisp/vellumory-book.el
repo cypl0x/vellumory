@@ -20,7 +20,8 @@
 
 ;;; Commentary:
 ;; In the book view (`vellumory-toggle-book-view') turning a page shows the
-;; leaf going over, from the outer edge to the fold and on to the other side.
+;; leaf going over, from the outer edge to the fold and on to the other side,
+;; or the pages sliding or fading (`vellumory-book-turn-style').
 ;; The worker bends it, from the strips already drawn of both spreads, so
 ;; nothing is rendered for it.  The new spread is there from the start, below
 ;; the frames: any key ends the turn at once and acts on that spread.
@@ -69,6 +70,15 @@
 Pages turned in quick succession go at once in any case, as do all while
 `vellumory-smooth-scroll' is nil."
   :type '(choice (const :tag "At once" nil) (number :tag "Seconds"))
+  :group 'vellumory)
+
+(defcustom vellumory-book-turn-style 'leaf
+  "How a page of the book view is seen to turn.
+`leaf': the leaf goes over, bent, with its shadow.  `slide': the pages
+leave to one side and the next come from the other.  `fade': the pages
+become the next ones where they are.  nil: they change at once."
+  :type '(choice (const :tag "The leaf goes over" leaf) (const :tag "The pages slide" slide)
+                 (const :tag "The pages fade" fade) (const :tag "At once" nil))
   :group 'vellumory)
 
 (defconst vellumory-book--patience 0.08
@@ -124,7 +134,7 @@ Nil unless all of it is there, sharp."
 
 (defun vellumory-book--may-turn-p (window)
   "Return non-nil if a turn can be shown in WINDOW now."
-  (and vellumory-book-turn (> vellumory-book-turn 0) vellumory-smooth-scroll
+  (and vellumory-book-turn (> vellumory-book-turn 0) vellumory-book-turn-style vellumory-smooth-scroll
        (display-graphic-p (window-frame window)) (not noninteractive) (not executing-kbd-macro)
        (not (input-pending-p))
        (> (- (float-time) vellumory-book--turned) (* 1.2 vellumory-book-turn))
@@ -172,6 +182,7 @@ does not go LEFTWARD is drawn as one that does, from the end."
       (width . ,width) (height . ,(vellumory-book--device (car heights)))
       (spine . ,spine) (fold . ,(vconcat fold)) (fold_rows . ,(vconcat rows))
       (desk . ,(+ (ash (nth 0 desk) 16) (ash (nth 1 desk) 8) (nth 2 desk)))
+      (style . ,(symbol-name vellumory-book-turn-style))
       (priority . 0))))
 
 (defun vellumory-book--start (window page old new former heights forward)

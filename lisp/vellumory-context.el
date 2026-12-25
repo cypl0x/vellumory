@@ -24,8 +24,10 @@
 ;; delete or present it; on a page preview, the same for that page; on a
 ;; heading of the contents, go there or fold; in the history tree, the
 ;; validation report and the other views, their own commands for the line
-;; clicked.  Every menu ends with the view, panels and the menu of all
-;; commands (`vellumory-dispatch').
+;; clicked.  Every menu ends with the view, the page colours, the sidebar, the
+;; settings as switches and the menu of all commands (`vellumory-dispatch').
+;; What it offers follows the view: in the book view, turning, the cover, the
+;; direction and how pages turn; elsewhere, how pages are laid out.
 ;;
 ;; With `context-menu-mode' on, these entries are its menu in Vellumory's
 ;; buffers (`context-menu-functions'); without it, down-mouse-3 shows them.
@@ -38,6 +40,30 @@
 (defvar vellumory--pages)
 (defvar vellumory--thumbnail-source)
 (defvar vellumory--marked-pages)
+(defvar vellumory--book-view)
+(defvar vellumory--rtl)
+(defvar vellumory--single)
+(defvar vellumory--spread)
+(defvar vellumory-book-turn)
+(defvar vellumory-book-turn-style)
+(declare-function vellumory-options-set "vellumory-options" (variable value))
+(declare-function vellumory-options-label "vellumory-options" (variable))
+(declare-function vellumory-options-save "vellumory-options" ())
+(declare-function vellumory-options-copy "vellumory-options" ())
+(declare-function vellumory-options-reset "vellumory-options" ())
+(declare-function vellumory-options--choices "vellumory-options" (type))
+(declare-function vellumory-options-type "vellumory-options" (variable))
+(declare-function vellumory-dispatch-book "vellumory-dispatch" ())
+(declare-function vellumory-dispatch-settings "vellumory-dispatch" ())
+(declare-function vellumory-set-spread "vellumory" (spread))
+(declare-function vellumory-toggle-direction "vellumory" ())
+(declare-function vellumory-next-page "vellumory" (&optional count))
+(declare-function vellumory-previous-page "vellumory" (&optional count))
+(declare-function vellumory-recenter "vellumory" ())
+(declare-function vellumory-sidebar-toggle "vellumory-navigation" ())
+(declare-function vellumory-diff "vellumory-diff" (&optional other))
+(declare-function vellumory-annotations "vellumory-annotate" ())
+(declare-function vellumory-search "vellumory-search" ())
 (declare-function vellumory--export "vellumory-edit" (pages output))
 (declare-function vellumory--export-default "vellumory-edit" (pages))
 (declare-function vellumory-mark-page "vellumory-edit" (&optional page))
@@ -189,29 +215,122 @@
       (define-key-after menu (vector (intern (format "vellumory-%d" (cl-incf vellumory-context--count))))
         (cons "Page colours" colours)))))
 
+(defun vellumory-context--check (menu label command on &optional radio)
+  "Add LABEL running COMMAND to MENU, ticked while ON; one of several if RADIO."
+  (define-key-after menu (vector (intern (format "vellumory-%d" (cl-incf vellumory-context--count))))
+    `(menu-item ,label ,command :button (,(if radio :radio :toggle) . ,(and on t)))))
+
+(defmacro vellumory-context--submenu (menu label &rest body)
+  "Add to MENU a submenu LABEL that BODY fills; it is bound to `submenu' there."
+  (declare (indent 2))
+  `(let ((submenu (make-sparse-keymap ,label)))
+     ,@body
+     (define-key-after ,menu (vector (intern (format "vellumory-%d" (cl-incf vellumory-context--count))))
+       (cons ,label submenu))))
+
+(defun vellumory-context--switch (menu variable)
+  "Add to MENU the option VARIABLE, a switch, ticked while it is on."
+  (vellumory-context--check menu (vellumory-options-label variable)
+                            (lambda () (interactive) (vellumory-options-set variable (not (default-value variable))))
+                            (default-value variable)))
+
+(defun vellumory-context--choices (menu variable)
+  "Add to MENU the choices of the option VARIABLE, the one in effect ticked."
+  (pcase-dolist (`(,value . ,tag) (vellumory-options--choices (vellumory-options-type variable)))
+    (vellumory-context--check menu tag (lambda () (interactive) (vellumory-options-set variable value))
+                              (equal value (default-value variable)) t)))
+
+(defun vellumory-context--show (how)
+  "Show this document as HOW says: `strip', `single' or `book'."
+  (when (and vellumory--book-view (not (eq how 'book))) (vellumory-toggle-book-view))
+  (pcase how
+    ('book (unless vellumory--book-view (vellumory-toggle-book-view)))
+    ('single (unless vellumory--single (vellumory-toggle-single-page)))
+    ('strip (when vellumory--single (vellumory-toggle-single-page)))))
+
+(defun vellumory-context--layout (menu)
+  "Add to MENU how this document is shown: the view in effect ticked."
+  (let ((book vellumory--book-view) (single vellumory--single) (spread vellumory--spread))
+    (vellumory-context--submenu menu "View"
+      (vellumory-context--check submenu "Continuous pages" (lambda () (interactive) (vellumory-context--show 'strip))
+                                (not (or book single)) t)
+      (vellumory-context--check submenu "One page at a time" (lambda () (interactive) (vellumory-context--show 'single))
+                                (and single (not book)) t)
+      (vellumory-context--check submenu "Book view" (lambda () (interactive) (vellumory-context--show 'book)) book t)
+      (vellumory-context--separator submenu)
+      (if book
+          (vellumory-context--check submenu "First page alone, as a cover" #'vellumory-cycle-spread (eq spread 'book))
+        (vellumory-context--check submenu "Single pages" (lambda () (interactive) (vellumory-set-spread nil))
+                                  (null spread) t)
+        (vellumory-context--check submenu "Two pages, the first alone"
+                                  (lambda () (interactive) (vellumory-set-spread 'book)) (eq spread 'book) t)
+        (vellumory-context--check submenu "Two pages, in pairs"
+                                  (lambda () (interactive) (vellumory-set-spread 'pairs)) (eq spread 'pairs) t))
+      (vellumory-context--check submenu "Pages from right to left" #'vellumory-toggle-direction vellumory--rtl)
+      (vellumory-context--separator submenu)
+      (vellumory-context--item submenu "Zoom in" #'vellumory-zoom-in)
+      (vellumory-context--item submenu "Zoom out" #'vellumory-zoom-out)
+      (vellumory-context--item submenu "Fit the width" #'vellumory-fit-width)
+      (vellumory-context--item submenu (if book "Fit the whole pages" "Fit the page") #'vellumory-fit-page)
+      (unless book (vellumory-context--item submenu "Fit the content" #'vellumory-fit-content-width))
+      (vellumory-context--separator submenu)
+      (vellumory-context--item submenu "Reading mode (reflowed)" #'vellumory-reflow)
+      (vellumory-context--item submenu "Present" #'vellumory-present))))
+
+(defun vellumory-context--book (menu)
+  "Add to MENU how the book view looks and turns, as switches and choices."
+  (vellumory-context--submenu menu "Book"
+    (vellumory-context--title submenu "Pages turn")
+    (vellumory-context--choices submenu 'vellumory-book-turn-style)
+    (vellumory-context--separator submenu)
+    (pcase-dolist (`(,label . ,seconds) '(("Quickly (0.2 s)" . 0.2) ("Unhurried (0.32 s)" . 0.32)
+                                          ("Slowly (0.6 s)" . 0.6)))
+      (vellumory-context--check submenu label
+                                (lambda () (interactive) (vellumory-options-set 'vellumory-book-turn seconds))
+                                (equal vellumory-book-turn seconds) t))
+    (vellumory-context--separator submenu)
+    (dolist (variable '(vellumory-book-adapt vellumory-book-cover vellumory-open-as-book))
+      (vellumory-context--switch submenu variable))
+    (vellumory-context--separator submenu)
+    (vellumory-context--item submenu "Fold, margin and more…" #'vellumory-dispatch-book)))
+
+(defun vellumory-context--settings (menu)
+  "Add to MENU the options most often changed, as switches, and the rest."
+  (vellumory-context--submenu menu "Settings"
+    (dolist (variable '(vellumory-smooth-scroll vellumory-header-line vellumory-link-preview
+                        vellumory-note-preview vellumory-confirm-external-links vellumory-watch-file
+                        vellumory-desk-follows-pages vellumory-show-thumbnails))
+      (vellumory-context--switch submenu variable))
+    (vellumory-context--separator submenu)
+    (vellumory-context--item submenu "All settings…" #'vellumory-dispatch-settings)
+    (vellumory-context--item submenu "Save for later sessions" #'vellumory-options-save)
+    (vellumory-context--item submenu "Copy as Lisp for an init file" #'vellumory-options-copy)
+    (vellumory-context--item submenu "Back to the defaults" #'vellumory-options-reset)))
+
 (defun vellumory-context--common (menu)
-  "Add the view, the panels and the menu of all commands to MENU."
+  "Add the view, the colours, the panels, the settings and all commands to MENU."
+  (require 'vellumory-options)
   (vellumory-context--separator menu)
-  (vellumory-context--item menu "Zoom in" #'vellumory-zoom-in)
-  (vellumory-context--item menu "Zoom out" #'vellumory-zoom-out)
-  (vellumory-context--item menu "Fit width" #'vellumory-fit-width)
-  (vellumory-context--item menu "Fit page" #'vellumory-fit-page)
-  (vellumory-context--item menu "Fit the content" #'vellumory-fit-content-width)
-  (vellumory-context--item menu "Book view" #'vellumory-toggle-book-view)
-  (vellumory-context--item menu "Two pages" #'vellumory-cycle-spread)
-  (vellumory-context--item menu "One page at a time" #'vellumory-toggle-single-page)
-  (vellumory-context--item menu "Reading mode (reflowed)" #'vellumory-reflow)
+  (vellumory-context--layout menu)
+  (when vellumory--book-view (vellumory-context--book menu))
   (vellumory-context--colours menu)
+  (vellumory-context--submenu menu "Sidebar"
+    (vellumory-context--item submenu "Page previews" #'vellumory-thumbnails)
+    (vellumory-context--item submenu "Contents" #'vellumory-outline)
+    (vellumory-context--item submenu "Show or hide" #'vellumory-sidebar-toggle))
+  (vellumory-context--submenu menu "Document"
+    (vellumory-context--item submenu "Details" #'vellumory-details)
+    (vellumory-context--item submenu "Annotations" #'vellumory-annotations)
+    (vellumory-context--item submenu "Validate…" #'vellumory-validate)
+    (vellumory-context--item submenu "Fonts, images and other objects" #'vellumory-features)
+    (vellumory-context--item submenu "PDF syntax" #'vellumory-syntax)
+    (vellumory-context--item submenu "Compare versions…" #'vellumory-diff)
+    (vellumory-context--item submenu "Edit history" #'vellumory-history)
+    (vellumory-context--separator submenu)
+    (vellumory-context--item submenu "Print…" #'vellumory-print))
+  (vellumory-context--settings menu)
   (vellumory-context--separator menu)
-  (vellumory-context--item menu "Page previews" #'vellumory-thumbnails)
-  (vellumory-context--item menu "Contents" #'vellumory-outline)
-  (vellumory-context--item menu "Details" #'vellumory-details)
-  (vellumory-context--item menu "Validate…" #'vellumory-validate)
-  (vellumory-context--item menu "Fonts, images and other objects" #'vellumory-features)
-  (vellumory-context--item menu "PDF syntax" #'vellumory-syntax)
-  (vellumory-context--item menu "Edit history" #'vellumory-history)
-  (vellumory-context--item menu "Print…" #'vellumory-print)
-  (vellumory-context--separator menu)
+  (vellumory-context--item menu "Find…" #'vellumory-search)
   (vellumory-context--item menu "Undo" #'vellumory-undo)
   (vellumory-context--item menu "Redo" #'vellumory-redo)
   (vellumory-context--item menu "All commands…" #'vellumory-dispatch))
@@ -262,8 +381,14 @@
                                (lambda () (interactive) (vellumory-add-text location (vellumory--read-note "Text"))))
       (vellumory-context--item menu "Add a note here…"
                                (lambda () (interactive) (vellumory-add-note location (vellumory--read-note "Note"))))
-      (vellumory-context--separator menu)
-      (vellumory-context--page-items menu (current-buffer) (car location)))
+      (vellumory-context--separator menu))
+    ;; With one page or spread at a time the next is a turn away.
+    (when (or vellumory--book-view vellumory--single)
+      (let ((forward (if vellumory--rtl "Turn forward (to the left)" "Turn forward")))
+        (vellumory-context--item menu forward #'vellumory-next-page)
+        (vellumory-context--item menu "Turn back" #'vellumory-previous-page)
+        (vellumory-context--separator menu)))
+    (when location (vellumory-context--page-items menu (current-buffer) (car location)))
     (vellumory-context--common menu)))
 
 (defun vellumory-context--thumbnails (menu click)
@@ -345,7 +470,8 @@ For `context-menu-functions'; returns MENU."
         ;; Inside a link, an annotation or a form field on a page, a click
         ;; arrives prefixed with the area's id: the same menu there.
         (when (eq map 'vellumory-mode-map)
-          (dolist (area vellumory--map-areas)
+          ;; And at the window's edges, where the book view turns.
+          (dolist (area (append '(left-fringe right-fringe) vellumory--map-areas))
             (define-key keymap (vector area 'down-mouse-3) #'vellumory-context-menu)
             (define-key keymap (vector area 'mouse-3) #'ignore))))
       (add-hook (intern (concat (string-remove-suffix "-map" (symbol-name map)) "-hook"))

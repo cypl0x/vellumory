@@ -822,8 +822,8 @@ In a document, the menu has these groups:
 - Find :: search for text or a regular expression, list all matches,
   clear the search.
 - View :: zoom; the fitted page or back to your zoom; fit the width, the
-  page or the content; two pages; reading mode (~m~); a menu of page colours
-  (~C~); night mode (~N~).  Zoom and night mode keep the menu open, so you
+  page or the content; two pages; the book menu (~B~); reading mode (~m~); a
+  menu of page colours (~C~); night mode (~N~).  Zoom and night mode keep the menu open, so you
   can press them repeatedly.
 - Around :: page previews, contents, switching the sidebar, presenting,
   reading across windows.
@@ -834,8 +834,8 @@ In a document, the menu has these groups:
   ~vellumory-dispatch-annotate~ and ~vellumory-dispatch-export~), reloading, this
   manual, and the doctor that checks your setup (~!~).
 - Settings :: turn smooth scrolling, the header line, file watching and
-  link previews on or off for this session, or open Customize for all
-  options.
+  link previews on or off, open the menu of all settings (~; a~, see
+  [[*Settings while you read]]), or Customize.
 
 The menu keys are short and belong to the menu.  The same commands have
 their own keys in the reader, listed in this manual; ~C-h k~ followed by a
@@ -850,6 +850,57 @@ menu of its own (see [[*Reading mode]]).
 
 There is also a "Document" menu in the menu bar (~vellumory-menu~) with most
 commands.
+
+** Settings while you read
+#+cindex: settings menu
+#+cindex: options, changing while reading
+#+cindex: saving options
+#+kindex: g , (evil)
+#+findex: vellumory-options-save
+#+findex: vellumory-options-copy
+#+findex: vellumory-options-reset
+
+#+attr_texinfo: :compact t
+- Key: , (vellumory-dispatch-settings) :: Show a menu of the options that
+  shape how documents look and behave.  With evil it is on ~g ,~, in Doom
+  also on ~SPC m ,~.
+
+Each entry shows the value in effect.  Press its keys to change it: a switch
+turns, one of a few choices becomes the next, a number is asked for.  The
+documents in view follow at once, behind the menu, so you see what a gap, a
+colour or a margin does before you settle on it.  A star marks a value that
+is not the default.
+
+The menu has these groups:
+
+- Pages :: the gaps between pages, the margin kept when fitting the content,
+  the page colours and the surround.
+- Moving :: smooth scrolling and how long it takes, the distance of a notch
+  of the wheel.
+- Around the pages :: the header line, previews of links and notes under the
+  mouse, the question before a link leaves the document, reloading changed
+  files, the width of page previews.
+- When a document opens :: two pages side by side, one page at a time, the
+  book view, what the document itself asks for, the page previews.
+- Book view :: the cover, one page in tall windows, the fold, the margin, how
+  pages turn and how long that takes (see [[*Reading like a book]]).
+- Notes :: where notes are typed, the size of text written on pages.
+- Presenting :: transitions, advancing as the document asks, the monitor, the
+  colour around the pages.
+- This document :: the book view, one page at a time, the direction, night
+  mode and the page colours of the document you are reading.  These are
+  remembered for it and are no options.
+
+A change holds until you quit Emacs.  Under Keep:
+
+- ~S~ (~vellumory-options-save~) :: saves what you changed from the menus for
+  later sessions, through Customize.
+- ~Y~ (~vellumory-options-copy~) :: copies every option of the menus that is
+  not at its default as Lisp, a ~setq~ form to paste into your init file.  Use
+  this where Customize cannot write, as with an init file made by Nix.
+- ~X~ (~vellumory-options-reset~) :: returns them all to their defaults, after
+  asking.
+- ~,~ :: opens Customize, which has every option.
 
 ** The mouse
 #+cindex: mouse
@@ -891,10 +942,22 @@ The right-click menu depends on the spot:
 - on a page, rotate it either way, delete it, present from it, export
   it, or mark it for export (and, once pages are marked, export them or
   clear the marks);
-- then always: zoom, fit, two pages, reading mode, a "Page colours"
-  submenu (the four colour choices as radio buttons, and night mode), the
-  sidebars, details, validation, PDF syntax, the edit history, undo, redo,
-  and the menu of all commands.
+- with one page or spread at a time, as in the book view, turn forward or
+  back;
+- then always these submenus: "View", with the view in effect ticked
+  (continuous pages, one page at a time or the book view; single pages or
+  two side by side; right to left), zoom and fit, reading mode and
+  presenting; "Page colours" (the four colour choices and night mode);
+  "Sidebar"; "Document" (details, annotations, validation, fonts and
+  images, PDF syntax, comparing, the edit history, printing); and
+  "Settings", the options most often changed as switches you tick, with
+  saving them and the menu of all settings;
+- in the book view also "Book": how pages turn (the leaf, sliding, fading or
+  at once), how fast, and the book view's switches;
+- at the end searching, undo, redo and the menu of all commands.
+
+A right click beside the pages, or at the window's edge, shows the same menu
+without the entries of a page.
 
 The page previews, the contents and the other Vellumory buffers (the
 history, the validation report and so on) have right-click menus of their
@@ -1106,6 +1169,9 @@ described next.
 #+attr_texinfo: :compact t
 - Key: D (vellumory-toggle-book-view) :: Read the document like an open book,
   or as before again.
+- Key: C-c C-b (vellumory-dispatch-book) :: Show the book menu: turning, how
+  this document is shown, how books look and how pages turn.  With evil it is
+  on ~z B~, in Doom also on ~SPC m B~, and ~B~ in the menu on ~?~.
 
 The book view shows two facing pages, both whole and as large as the window
 allows, centred, with a shaded fold where they meet.  You see one pair at a
@@ -1120,7 +1186,10 @@ One swipe turns one page however long it goes on.  The pages before and
 after are ready before you turn, and you see the leaf go over.  Any key ends
 that at once, and pages turned in quick succession change without it.
 ~vellumory-book-turn~ is how many seconds it takes; nil turns at once, as
-does ~vellumory-smooth-scroll~ set to nil.
+does ~vellumory-smooth-scroll~ set to nil.  ~vellumory-book-turn-style~ is
+what you see: ~leaf~, the leaf going over, bent and with its shadow;
+~slide~, the pages leaving to one side as the next come from the other;
+~fade~, the pages becoming the next where they are; or nil, nothing.
 
 The first page is alone on the right, as a cover is.  If the pages of your
 document pair up wrongly, a scan without its cover say, ~2~ pairs the first
@@ -1147,7 +1216,16 @@ Vellumory remembers for each document that you chose the book view, how its
 pages pair up and their direction.  With ~vellumory-open-as-book~ all documents
 open in the book view, except those you left it in.  Without it, those do
 that ask for two pages at a time.  ~vellumory-book-spine~ is the width of
-the fold in pixels.
+the fold in pixels, ~vellumory-book-margin~ what is left of the surround on
+each side of the pages.
+
+All of this is in the book menu (~C-c C-b~).  Its entries under "This
+document" turn the book view, the cover and the direction on and off; those
+under "How books look", "How pages turn" and "When a document opens" are
+the options named here.  Change one and the pages in view follow, so you can
+try a wider fold or another page turn with ~n~ and ~p~ while the menu stays
+open.  They hold for the session; ~S~ saves them (see [[*Settings while you
+read]]).  A right click has them too, in its "Book" submenu.
 
 ** One page at a time
 #+cindex: single page

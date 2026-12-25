@@ -149,7 +149,8 @@ state."
     "zp" #'vellumory-fit-page "P" #'vellumory-fit-page "H" #'vellumory-fit-page
     "zc" #'vellumory-fit-content-width
     "zd" #'vellumory-night-mode "zm" #'vellumory-cycle-theme "zs" #'vellumory-cycle-spread
-    "z1" #'vellumory-toggle-single-page "zb" #'vellumory-toggle-book-view
+    "z1" #'vellumory-toggle-single-page "zb" #'vellumory-toggle-book-view "zB" #'vellumory-dispatch-book
+    "g," #'vellumory-dispatch-settings
     "gP" #'vellumory-present "g?" #'vellumory-dispatch
     "v" #'vellumory-visual
     "/" #'vellumory-search "?" #'vellumory-evil-search-backward

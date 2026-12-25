@@ -22,7 +22,9 @@
 ;; `vellumory-dispatch' is a transient menu, in the manner of Magit's
 ;; dispatch, that reaches every command: moving, finding, viewing, the
 ;; sidebars, inspecting, annotating, the reversible edits, exporting and
-;; the settings.  In a document it is on ?, C-c C-v and (evil) g?; in
+;; the settings.  `vellumory-dispatch-settings' changes how documents look
+;; and behave while you watch, `vellumory-dispatch-book' is the book view's
+;; menu.  In a document the menu is on ?, C-c C-v and (evil) g?; in
 ;; other buffers it offers what applies there: opening a document, batch
 ;; work in Dired, exporting Org.  Every menu entry is also an ordinary
 ;; command with its own key, shown in the menu so the keys can be learnt.
@@ -32,10 +34,82 @@
 ;; Every suffix must be defined or autoloaded when the menu opens.
 (require 'vellumory)
 
-(defvar vellumory-smooth-scroll)
-(defvar vellumory-header-line)
-(defvar vellumory-watch-file)
-(defvar vellumory-gc-idle-delay)
+(require 'vellumory-options)
+(require 'vellumory-book)
+
+(defvar vellumory--book-view)
+(defvar vellumory--columns)
+(defvar vellumory--rtl)
+(defvar vellumory--single)
+(defvar vellumory--spread)
+(declare-function vellumory--page-string "vellumory" ())
+
+;;;; Options as switches
+
+(defclass vellumory-dispatch-option (transient-lisp-variable) ()
+  "An option of Vellumory as a switch of a menu.
+Changing it shows at once in the documents in view.")
+
+(cl-defmethod transient-init-value ((obj vellumory-dispatch-option))
+  "Take the value of OBJ's option as it is for every document."
+  (oset obj value (default-value (oref obj variable))))
+
+(cl-defmethod transient-infix-read ((obj vellumory-dispatch-option))
+  "Turn OBJ's switch, take its next choice or ask, after its Customize type."
+  (vellumory-options-read (oref obj variable)))
+
+(cl-defmethod transient-infix-set ((obj vellumory-dispatch-option) value)
+  "Set OBJ's option to VALUE for this session and show the documents after it."
+  (oset obj value (vellumory-options-set (oref obj variable) value)))
+
+(cl-defmethod transient-format-value ((obj vellumory-dispatch-option))
+  "Show the value of OBJ's option in words, with a star when it is not the default."
+  (let* ((variable (oref obj variable)) (value (default-value variable)))
+    (concat (propertize (vellumory-options-text variable value)
+                        'face (if (and (null value) (eq (vellumory-options-type variable) 'boolean))
+                                  'transient-inactive-value
+                                'transient-value))
+            (if (vellumory-options-changed-p variable) "*" ""))))
+
+(defmacro vellumory-dispatch--define-options ()
+  "Define a switch `vellumory-dispatch-set-NAME' for every option of the menus."
+  (cons 'progn
+        (mapcar (lambda (option)
+                  (let ((variable (car option)))
+                    `(transient-define-infix
+                       ,(intern (concat "vellumory-dispatch-set-"
+                                        (string-remove-prefix "vellumory-" (symbol-name variable))))
+                       ()
+                       ,(format "Change `%s' from a menu." variable)
+                       :class 'vellumory-dispatch-option
+                       :variable ',variable
+                       :description ,(nth 1 option))))
+                vellumory-options--known)))
+(vellumory-dispatch--define-options)
+
+(defun vellumory-dispatch--state (label on)
+  "LABEL followed by on or off, after ON: how one document is shown."
+  (concat label " " (propertize (if on "on" "off") 'face (if on 'transient-value 'transient-inactive-value))))
+
+(defun vellumory-dispatch--book-p () "Whether this document is in the book view." (and vellumory--book-view t))
+(defun vellumory-dispatch--book-state () "The book view's entry."
+       (vellumory-dispatch--state "Book view" vellumory--book-view))
+(defun vellumory-dispatch--cover-state () "The cover's entry."
+       (vellumory-dispatch--state "First page alone, as a cover" (eq vellumory--spread 'book)))
+(defun vellumory-dispatch--direction-state () "The page direction's entry."
+       (vellumory-dispatch--state "From right to left" vellumory--rtl))
+(defun vellumory-dispatch--single-state () "The entry of one page at a time."
+       (vellumory-dispatch--state "One page at a time" (and vellumory--single (not vellumory--book-view))))
+(defun vellumory-dispatch--night-state () "Night mode's entry."
+       (vellumory-dispatch--state "Night mode" (bound-and-true-p vellumory-night-mode)))
+(defun vellumory-dispatch--book-heading ()
+  "What the book menu is about: the pages in view."
+  (format "Turn (page %s)" (or (ignore-errors (vellumory--page-string)) "")))
+
+(defun vellumory-dispatch--desk-face ()
+  "Choose the colour around the pages, the face `vellumory-desk'."
+  (interactive)
+  (customize-face 'vellumory-desk))
 
 (defun vellumory-dispatch--document-p ()
   "Whether the current buffer reads a document."
@@ -104,6 +178,8 @@
     ("P" "Print…" vellumory-print)]])
 
 ;;;###autoload (autoload 'vellumory-dispatch "vellumory-dispatch" nil t)
+;;;###autoload (autoload 'vellumory-dispatch-book "vellumory-dispatch" nil t)
+;;;###autoload (autoload 'vellumory-dispatch-settings "vellumory-dispatch" nil t)
 (transient-define-prefix vellumory-dispatch-reflow ()
   "Reading mode: the document reflowed to the window, and its settings."
   [["Read"
@@ -139,6 +215,105 @@
     ("a" "Inverted with a dark theme" vellumory-theme-auto :transient t)
     ("n" "Night mode" vellumory-night-mode :transient t)]])
 
+(transient-define-prefix vellumory-dispatch-settings ()
+  "How documents look and behave; every change shows at once.
+A change holds for this session: a star marks what is not the default.
+Save keeps the changes, Copy gives them as Lisp for an init file."
+  [["Pages"
+    ("pg" vellumory-dispatch-set-page-gap)
+    ("ps" vellumory-dispatch-set-spread-gap)
+    ("pm" vellumory-dispatch-set-content-padding)
+    ("pc" vellumory-dispatch-set-theme)
+    ("pk" vellumory-dispatch-set-desk-follows-pages)
+    ("pf" "Colour of the surround…" vellumory-dispatch--desk-face)]
+   ["Moving"
+    ("ms" vellumory-dispatch-set-smooth-scroll)
+    ("md" vellumory-dispatch-set-smooth-scroll-duration)
+    ("mw" vellumory-dispatch-set-wheel-step)]
+   ["Around the pages"
+    ("ah" vellumory-dispatch-set-header-line)
+    ("al" vellumory-dispatch-set-link-preview)
+    ("ad" vellumory-dispatch-set-link-preview-delay)
+    ("an" vellumory-dispatch-set-note-preview)
+    ("ax" vellumory-dispatch-set-confirm-external-links)
+    ("aw" vellumory-dispatch-set-watch-file)
+    ("at" vellumory-dispatch-set-thumbnail-width)]]
+  [["When a document opens"
+    ("os" vellumory-dispatch-set-spread)
+    ("o1" vellumory-dispatch-set-single-page)
+    ("ob" vellumory-dispatch-set-open-as-book)
+    ("of" vellumory-dispatch-set-follow-document-display)
+    ("op" vellumory-dispatch-set-show-thumbnails)]
+   ["Book view"
+    ("bc" vellumory-dispatch-set-book-cover)
+    ("ba" vellumory-dispatch-set-book-adapt)
+    ("bs" vellumory-dispatch-set-book-spine)
+    ("bm" vellumory-dispatch-set-book-margin)
+    ("bt" vellumory-dispatch-set-book-turn-style)
+    ("bd" vellumory-dispatch-set-book-turn)]
+   ["Notes"
+    ("ni" vellumory-dispatch-set-note-input)
+    ("ns" vellumory-dispatch-set-annotation-text-size)]]
+  [["Presenting"
+    ("rt" vellumory-dispatch-set-present-transitions)
+    ("rd" vellumory-dispatch-set-present-follow-durations)
+    ("rm" vellumory-dispatch-set-present-monitor)
+    ("rb" vellumory-dispatch-set-present-background)]
+   ["Keep"
+    ("S" "Save for later sessions" vellumory-options-save :transient t)
+    ("Y" "Copy as Lisp for an init file" vellumory-options-copy :transient t)
+    ("X" "Back to the defaults" vellumory-options-reset :transient t)
+    ("," "Customize…" vellumory-dispatch--customize)]
+   [:description "This document" :if vellumory-dispatch--document-p
+    ("vb" vellumory-toggle-book-view :description vellumory-dispatch--book-state :transient t)
+    ("v1" vellumory-toggle-single-page :description vellumory-dispatch--single-state :transient t)
+    ("vd" vellumory-toggle-direction :description vellumory-dispatch--direction-state :transient t)
+    ("vn" vellumory-night-mode :description vellumory-dispatch--night-state :transient t)
+    ("vc" "Page colours…" vellumory-dispatch-colours)
+    ("B" "Book…" vellumory-dispatch-book)]])
+
+(transient-define-prefix vellumory-dispatch-book ()
+  "The book view: turning, how this document is shown, how books look and turn.
+The entries under This document are remembered for it; the options hold for
+every document, for this session unless saved."
+  [:if vellumory-dispatch--document-p
+   [:description vellumory-dispatch--book-heading
+    ("n" "Forward" vellumory-next-page :transient t)
+    ("p" "Back" vellumory-previous-page :transient t)
+    ("<" "First page" vellumory-first-page :transient t)
+    (">" "Last page" vellumory-last-page :transient t)
+    ("g" "Page…" vellumory-goto-page)]
+   ["This document"
+    ("b" vellumory-toggle-book-view :description vellumory-dispatch--book-state :transient t)
+    ("c" vellumory-cycle-spread :description vellumory-dispatch--cover-state
+     :inapt-if-not vellumory-dispatch--book-p :transient t)
+    ("d" vellumory-toggle-direction :description vellumory-dispatch--direction-state :transient t)
+    ("w" "Fit the width" vellumory-fit-width :transient t)
+    ("h" "Fit the whole pages" vellumory-fit-page :transient t)
+    ("+" "Larger" vellumory-zoom-in :transient t)
+    ("-" "Smaller" vellumory-zoom-out :transient t)
+    ("N" vellumory-night-mode :description vellumory-dispatch--night-state :transient t)
+    ("C" "Page colours…" vellumory-dispatch-colours)]]
+  [["How books look"
+    ("os" vellumory-dispatch-set-book-spine)
+    ("om" vellumory-dispatch-set-book-margin)
+    ("oa" vellumory-dispatch-set-book-adapt)
+    ("ok" vellumory-dispatch-set-desk-follows-pages)
+    ("of" "Colour of the surround…" vellumory-dispatch--desk-face)]
+   ["How pages turn"
+    ("op" vellumory-dispatch-set-book-turn-style)
+    ("od" vellumory-dispatch-set-book-turn)
+    ("oS" vellumory-dispatch-set-smooth-scroll)]
+   ["When a document opens"
+    ("ob" vellumory-dispatch-set-open-as-book)
+    ("oc" vellumory-dispatch-set-book-cover)
+    ("oD" vellumory-dispatch-set-follow-document-display)]
+   ["Keep"
+    ("S" "Save for later sessions" vellumory-options-save :transient t)
+    ("Y" "Copy as Lisp for an init file" vellumory-options-copy :transient t)
+    ("X" "Back to the defaults" vellumory-options-reset :transient t)
+    ("," "All settings…" vellumory-dispatch-settings)]])
+
 (transient-define-prefix vellumory-dispatch ()
   "Every Vellumory command, grouped; each shows its own key too."
   [:if vellumory-dispatch--document-p
@@ -165,7 +340,7 @@
     ("c" "Fit the content" vellumory-fit-content-width)
     ("2" "Two pages" vellumory-cycle-spread)
     ("1" "One page at a time" vellumory-toggle-single-page)
-    ("B" "Book view" vellumory-toggle-book-view)
+    ("B" "Book…" vellumory-dispatch-book)
     ("T" "Pages from right to left" vellumory-toggle-direction)
     ("m" "Reading mode (reflowed)" vellumory-reflow)
     ("C" "Page colours…" vellumory-dispatch-colours)
@@ -198,10 +373,11 @@
     ("M" "The manual" vellumory-info)
     ("!" "Check the setup (doctor)" vellumory-doctor)]
    ["Settings"
-    (";s" "Smooth scrolling" vellumory-dispatch--smooth-scroll)
-    (";h" "Header line" vellumory-dispatch--header-line)
-    (";W" "Reload when the file changes" vellumory-dispatch--watch-file)
-    (";l" "Preview links on hover" vellumory-dispatch--link-preview)
+    (";s" vellumory-dispatch-set-smooth-scroll)
+    (";h" vellumory-dispatch-set-header-line)
+    (";W" vellumory-dispatch-set-watch-file)
+    (";l" vellumory-dispatch-set-link-preview)
+    (";a" "All settings…" vellumory-dispatch-settings)
     ("," "Customize…" vellumory-dispatch--customize)]]
   [:if-not vellumory-dispatch--document-p
    ["Open"
@@ -220,31 +396,8 @@
     ("m" "The manual" vellumory-info)
     ("!" "Check the setup (doctor)" vellumory-doctor)
     ("S" "The snapshot store" vellumory-store)
+    ("s" "Settings…" vellumory-dispatch-settings)
     ("," "Customize…" vellumory-dispatch--customize)]])
-
-(transient-define-infix vellumory-dispatch--link-preview ()
-  "Toggle `vellumory-link-preview' for this session."
-  :class 'transient-lisp-variable
-  :variable 'vellumory-link-preview
-  :reader (lambda (&rest _) (not vellumory-link-preview)))
-
-(transient-define-infix vellumory-dispatch--smooth-scroll ()
-  "Toggle `vellumory-smooth-scroll' for this session."
-  :class 'transient-lisp-variable
-  :variable 'vellumory-smooth-scroll
-  :reader (lambda (&rest _) (not vellumory-smooth-scroll)))
-
-(transient-define-infix vellumory-dispatch--header-line ()
-  "Toggle `vellumory-header-line' for this session."
-  :class 'transient-lisp-variable
-  :variable 'vellumory-header-line
-  :reader (lambda (&rest _) (not vellumory-header-line)))
-
-(transient-define-infix vellumory-dispatch--watch-file ()
-  "Toggle `vellumory-watch-file' for this session."
-  :class 'transient-lisp-variable
-  :variable 'vellumory-watch-file
-  :reader (lambda (&rest _) (not vellumory-watch-file)))
 
 (defun vellumory-dispatch--customize ()
   "Show every Vellumory option."

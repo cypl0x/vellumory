@@ -515,10 +515,14 @@ def turnFrame (shared : Shared) (params : Json) : IO Json := do
   let new ← strips "new"
   let fold : Array Nat := (params.getObjValAs? _ "fold").toOption.getD #[]
   let rows : Array Nat := (params.getObjValAs? _ "fold_rows").toOption.getD #[]
+  let style := match (params.getObjValAs? String "style").toOption with
+    | some "slide" => 2
+    | some "fade" => 4
+    | _ => 0
   let (path, canvas) ← framePath shared params
   Native.turnFrame old new path.toString (← natField params "width").toUInt32 (← natField params "height").toUInt32
     (← natField params "spine").toUInt32 ⟨fold.map (·.toUInt8)⟩ (rows[0]?.getD 0).toUInt32 (rows[1]?.getD 0).toUInt32
-    (← natField params "desk").toUInt32 ((params.getObjValAs? Float "progress").toOption.getD 0) (if canvas then 1 else 0)
+    (← natField params "desk").toUInt32 ((params.getObjValAs? Float "progress").toOption.getD 0) (style + if canvas then 1 else 0)
   return Json.mkObj [("path", toJson path.toString)]
 
 /-- One frame of a Dissolve, Glitter, Fade or Fly transition between two of this

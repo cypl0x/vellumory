@@ -236,9 +236,11 @@ page previews on the left, page label and zoom in the mode line./
   (as pdf-tools' slicing and Sioyek's smart fit), kept as the window
   resizes.
 - *A book view* (=D=, with evil =zb=): two facing pages, whole, centred and
-  turned like a book's, the leaf going over, by keys, wheel, swipe or a click beside them; the
-  cover alone, right-to-left books the right way round, one page in a tall
-  window.
+  turned like a book's, by keys, wheel, swipe or a click beside them.  You
+  see the leaf go over, or the pages slide or fade.  The cover is alone,
+  right-to-left books are the right way round, a tall window shows one
+  page.  Its menu (=C-c C-b=, =zB=) changes the fold, the margin and the
+  page turn while you watch.
 - *Two pages side by side* (=2=): as a book opens (first page alone) or in
   pairs, still continuous.  Documents that ask for two columns open that
   way, and ones that ask for their outline open with it.
@@ -519,7 +521,12 @@ The worker is also a command line tool; see [[#command-line][Command line]].
   menu bar has a Document menu; a right click anywhere offers what applies
   there: on a link, a selection, a page, a page preview, a heading of the
   contents, and the lines of the history, validation and other views.
+  It shows what is in effect, the view ticked and the settings as switches.
   With =context-menu-mode=, these become its menu.
+- *Settings while you read*: =,= (=g,= with evil) is a menu of the options
+  that shape how documents look and behave.  A key changes one and the
+  documents in view follow at once; =S= saves the changes, =Y= copies them
+  as Lisp for an init file.
 - *Self-check*: =M-x vellumory-doctor= checks Emacs, the worker, file
   associations, the helper programs, evil, Doom and the directories, and
   offers buttons for what Emacs can fix itself.

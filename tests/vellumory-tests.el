@@ -2603,13 +2603,18 @@ Nothing readable of it stays in a file, and no command line has the password."
                   (kill-buffer))
                 (vellumory-validate "2b" 'none)
                 ;; Nothing runs for a moment between our own checks and veraPDF's.
-                (should (vellumory-test--wait
-                         (lambda ()
-                           (and (null vellumory--runs)
-                                (or (not (executable-find "verapdf"))
-                                    (buffer-local-value 'vellumory--validation-report
-                                                        (get-buffer "*Validation: doc.pdf*")))))
-                         120))
+                (vellumory-test--wait
+                 (lambda ()
+                   (and (null vellumory--runs)
+                        (or (not (executable-find "verapdf"))
+                            (with-current-buffer "*Validation: doc.pdf*"
+                              (or vellumory--validation-report
+                                  (string-match-p "did not finish" (buffer-string)))))))
+                 120)
+                ;; What is still running, and what the report says, if it failed.
+                (should-not (mapcar #'process-command vellumory--runs))
+                (with-current-buffer "*Validation: doc.pdf*"
+                  (should-not (and (string-match "did not finish.*" (buffer-string)) (match-string 0 (buffer-string)))))
                 (with-current-buffer "*Validation: doc.pdf*"
                   (should (> (length vellumory--preflight) 0))
                   (when (executable-find "verapdf") (should vellumory--validation-report))
@@ -4365,6 +4370,103 @@ instead of failing in the worker on the temporary file it writes."
       (should (member (vellumory-context--label #'vellumory-history-checkout) labels))
       (should (member "Close" labels)))))
 
+(ert-deftest vellumory-options-are-read-set-and-written ()
+  "An option of the menus is changed after its type, shown in words, refused
+when it does not fit, written as Lisp when it is not the default, and reset."
+  (require 'vellumory-options)
+  (require 'vellumory-book)
+  ;; Every option of the menus exists, fits its own type and has a label.
+  (pcase-dolist (`(,variable ,label . ,_) vellumory-options--known)
+    (should (custom-variable-p variable))
+    (should (widget-apply (widget-convert (vellumory-options-type variable)) :match (default-value variable)))
+    (should (stringp label)))
+  (let ((vellumory-book-spine 14) (vellumory-book-turn-style 'leaf) (vellumory-book-turn 0.32)
+        (vellumory-smooth-scroll t) (vellumory-options--changed nil) applied)
+    (cl-letf (((symbol-function 'vellumory-options-apply) (lambda (&optional variable) (push variable applied)))
+              ((symbol-function 'customize-set-variable) #'set))
+      ;; A switch turns, a choice becomes the next and comes round again.
+      (should (eq (vellumory-options-read 'vellumory-smooth-scroll) nil))
+      (should (equal (vellumory-options-text 'vellumory-smooth-scroll t) "on"))
+      (should (equal (cl-loop repeat 4 collect (vellumory-options-set 'vellumory-book-turn-style
+                                                                      (vellumory-options-read 'vellumory-book-turn-style)))
+                     '(slide fade nil leaf)))
+      (should (equal (vellumory-options-text 'vellumory-book-turn-style 'slide) "The pages slide"))
+      ;; A number is asked for; nothing typed is what the constant stands for.
+      (cl-letf (((symbol-function 'read-number) (lambda (&rest _) 30)))
+        (vellumory-options-set 'vellumory-book-spine (vellumory-options-read 'vellumory-book-spine)))
+      (should (equal (vellumory-options-text 'vellumory-book-spine vellumory-book-spine) "30 px"))
+      (cl-letf (((symbol-function 'read-string) (lambda (&rest _) "")))
+        (should (eq (vellumory-options-read 'vellumory-book-turn) nil)))
+      (cl-letf (((symbol-function 'read-string) (lambda (&rest _) "0.5")))
+        (should (equal (vellumory-options-read 'vellumory-book-turn) 0.5)))
+      (should-error (vellumory-options-set 'vellumory-book-spine -3) :type 'user-error)
+      (should-error (vellumory-options-set 'vellumory-book-turn-style 'curl) :type 'user-error)
+      (should (= vellumory-book-spine 30))
+      (should (equal (delete-dups (copy-sequence applied)) '(vellumory-book-spine vellumory-book-turn-style)))
+      (should (memq 'vellumory-book-spine vellumory-options--changed))
+      ;; As Lisp: what is not the default, symbols quoted.
+      (setq vellumory-book-turn-style 'fade)
+      (let ((lisp (vellumory-options--lisp)))
+        (should (string-match-p "vellumory-book-spine 30" lisp))
+        (should (string-match-p "vellumory-book-turn-style 'fade" lisp))
+        (should (equal (car (read-from-string lisp))
+                       (car (read-from-string (with-temp-buffer (vellumory-options-copy) (current-kill 0)))))))
+      (cl-letf (((symbol-function 'y-or-n-p) #'always)) (vellumory-options-reset))
+      (should (= vellumory-book-spine 14))
+      (should (eq vellumory-book-turn-style 'leaf)))))
+
+(ert-deftest vellumory-context-menu-follows-the-view ()
+  "The right-click menu ticks the view in effect, offers turning and the book's
+settings in the book view only, and its switches change the options."
+  (require 'vellumory-context)
+  (require 'vellumory-options)
+  (require 'vellumory-book)
+  (cl-labels ((entries (menu)
+                (let (all)
+                  (map-keymap (lambda (_ item)
+                                (pcase item
+                                  (`(menu-item ,label . ,rest)
+                                   (push (list label (car rest) (cdr (plist-get (cdr rest) :button))) all))
+                                  (`(,(and label (pred stringp)) . ,(and sub (pred keymapp)))
+                                   (push (cons label (entries sub)) all))))
+                              menu)
+                  (nreverse all))))
+    (with-temp-buffer
+      (setq major-mode 'vellumory-mode)
+      (let* ((vellumory--book-view nil) (vellumory--single nil) (vellumory--spread 'pairs) (vellumory--rtl nil)
+             (vellumory-header-line t) (vellumory-options--changed nil)
+             (click `(mouse-3 ,(posn-at-point)))
+             (menu (entries (vellumory--context-menu (make-sparse-keymap) click)))
+             (view (cdr (assoc "View" menu))))
+        (should (equal (nth 2 (assoc "Continuous pages" view)) t))
+        (should (equal (nth 2 (assoc "Book view" view)) nil))
+        (should (equal (nth 2 (assoc "Two pages, in pairs" view)) t))
+        (should (assoc "Fit the content" view))
+        (should-not (assoc "Book" menu))
+        (should-not (assoc "Turn forward" menu))
+        (dolist (label '("Page colours" "Sidebar" "Document" "Settings" "All commands…"))
+          (should (assoc label menu)))
+        ;; A switch of the settings turns its option, for this session.
+        (let ((switch (assoc "Header line" (cdr (assoc "Settings" menu)))))
+          (should (equal (nth 2 switch) t))
+          (cl-letf (((symbol-function 'vellumory-options-apply) #'ignore)
+                    ((symbol-function 'customize-set-variable) #'set))
+            (call-interactively (nth 1 switch)))
+          (should-not vellumory-header-line))
+        ;; In the book view: turning, the cover, and how pages turn.
+        (setq vellumory--book-view 'page vellumory--single t vellumory--spread 'book)
+        (let* ((vellumory-book-turn-style 'slide) (vellumory-book-turn 0.2)
+               (menu (entries (vellumory--context-menu (make-sparse-keymap) click)))
+               (view (cdr (assoc "View" menu))) (book (cdr (assoc "Book" menu))))
+          (should (assoc "Turn forward" menu))
+          (should (equal (nth 2 (assoc "Book view" view)) t))
+          (should (equal (nth 2 (assoc "One page at a time" view)) nil))
+          (should (equal (nth 2 (assoc "First page alone, as a cover" view)) t))
+          (should-not (assoc "Fit the content" view))
+          (should (equal (nth 2 (assoc "The pages slide" book)) t))
+          (should (equal (nth 2 (assoc "The leaf goes over" book)) nil))
+          (should (equal (nth 2 (assoc "Quickly (0.2 s)" book)) t)))))))
+
 (ert-deftest vellumory-dispatch-opens-everywhere ()
   "The menu opens from the generated autoloads alone, in a document, a plain
 buffer, Dired and Org, and every entry names a defined or autoloaded command.
@@ -4383,7 +4485,10 @@ In another Emacs: a menu left open in batch keeps its keys active."
            (load "vellumory-autoloads" nil t)
            (dolist (mode '(fundamental-mode dired-mode org-mode vellumory-mode))
              (with-temp-buffer
-               (let ((major-mode mode)) (call-interactively #'vellumory-dispatch))))
+               (let ((major-mode mode))
+                 (dolist (menu '(vellumory-dispatch vellumory-dispatch-settings vellumory-dispatch-book))
+                   (call-interactively menu)
+                   (transient-quit-all)))))
            (let (missing)
              (with-temp-buffer
                (insert-file-contents ,(expand-file-name "vellumory-dispatch.el" lisp))

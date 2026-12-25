@@ -52,6 +52,8 @@
 (require 'vellumory-navigation)
 ;; Bound to ? below; it must load when the generated autoloads are not.
 (autoload 'vellumory-dispatch "vellumory-dispatch" nil t)
+(autoload 'vellumory-dispatch-book "vellumory-dispatch" nil t)
+(autoload 'vellumory-dispatch-settings "vellumory-dispatch" nil t)
 (autoload 'vellumory-reflow "vellumory-reflow" nil t)
 (autoload 'vellumory-features "vellumory-features" nil t)
 (require 'vellumory-thumbnails)
@@ -125,6 +127,10 @@ document, one whose first page is not the cover say."
 (defcustom vellumory-book-spine 14
   "Pixels between the two pages of the book view, shaded as a book's fold is.
 0 puts the pages edge to edge."
+  :type 'natnum)
+(defcustom vellumory-book-margin 8
+  "Pixels of the surround kept on each side of the pages of the book view.
+0 lets them reach the window's edges."
   :type 'natnum)
 (defcustom vellumory-book-adapt t
   "Non-nil shows one page in the book view where two would be much smaller.
@@ -671,9 +677,10 @@ That is `vellumory--spread' but where the book view shows one page
 In the book view all of the spread is in the window, its height too, unless
 `vellumory--book-view' is `width'."
   (let* ((columns (vellumory--columns))
-         (width (/ (- (vellumory--body-width) 16 (* (1- columns) (vellumory--spread-gap))) (float columns))))
+         (air (if vellumory--book-view (* 2 vellumory-book-margin) 16))
+         (width (/ (- (vellumory--body-width) air (* (1- columns) (vellumory--spread-gap))) (float columns))))
     (when (and (eq vellumory--book-view 'page) vellumory--pages)
-      (setq width (min width (/ (- (vellumory--body-height) 16) (vellumory--typical-ratio)))))
+      (setq width (min width (/ (- (vellumory--body-height) air) (vellumory--typical-ratio)))))
     (max 64 (min 16384 (floor (* vellumory--zoom width))))))
 
 (defun vellumory--row-width ()
@@ -2210,7 +2217,13 @@ Both zero-based.  Changed back from there, the same pages are open again.")
   "Lay out single pages, book spreads (first page alone) or pairs, in turn.
 In the book view, choose whether the first page is alone, as a cover."
   (interactive)
-  (setq vellumory--spread (pcase vellumory--spread ('nil 'book) ('book 'pairs) (_ (and vellumory--book-view 'book))))
+  (vellumory-set-spread (pcase vellumory--spread ('nil 'book) ('book 'pairs) (_ (and vellumory--book-view 'book)))))
+
+(defun vellumory-set-spread (spread)
+  "Lay out this document's pages as SPREAD says.
+nil is single pages, `book' the first page alone and then 2–3, 4–5, `pairs'
+1–2, 3–4.  The book view has two pages in any case: nil is `pairs' there."
+  (setq vellumory--spread (if vellumory--book-view (or spread 'pairs) spread))
   (when vellumory--book-view (setq vellumory--view-chosen t))
   (let* ((first (lambda () (alist-get 'page (vellumory--reading-position))))
          (page (funcall first))
@@ -3008,6 +3021,7 @@ Mouse events inside an area arrive prefixed with its id.")
                        ("C-c C-o" . vellumory-features)
                        ;; Every command in one menu; describe-mode stays on C-h m.
                        ("?" . vellumory-dispatch) ("C-c C-v" . vellumory-dispatch)
+                       ("," . vellumory-dispatch-settings) ("C-c C-b" . vellumory-dispatch-book)
                        ("C-c C-r" . vellumory-reflow) ("C-c C-k" . vellumory-stop-running)
                        ;; Back and forth along jumps, as pdf-tools' B and N.
                        ("B" . vellumory-history-back) ("N" . vellumory-history-forward)
@@ -3063,6 +3077,8 @@ Mouse events inside an area arrive prefixed with its id.")
     ["Previous page" vellumory-previous-page] "--"
     ["Fit width" vellumory-fit-width] ["Fit page" vellumory-fit-page] ["Fit content width (no margins)" vellumory-fit-content-width] ["Two pages (single, book, pairs)" vellumory-cycle-spread]
     ["Book view" vellumory-toggle-book-view :style toggle :selected vellumory--book-view]
+    ["Book: turning, look, options…" vellumory-dispatch-book]
+    ["Settings…" vellumory-dispatch-settings]
     ["One page at a time" vellumory-toggle-single-page :style toggle :selected vellumory--single]
     ["Pages from right to left" vellumory-toggle-direction :style toggle :selected vellumory--rtl]
     ["Present full screen" vellumory-present]

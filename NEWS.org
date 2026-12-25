@@ -13,6 +13,17 @@ where the prebuilt archives are.
   the first page on the right in books read from right to left.  It is
   remembered for each document (~vellumory-open-as-book~ makes it the
   default), and documents that ask for two pages at a time open in it.
+- A menu of settings (~,~, with evil ~g ,~): the options that shape how
+  documents look and behave, each with its value, changed by a key while the
+  documents in view follow.  ~S~ saves the changes, ~Y~ copies them as Lisp
+  for an init file, ~X~ returns to the defaults.
+- A book menu (~C-c C-b~, with evil ~z B~): turning, the cover, the
+  direction, the fold, the margin (~vellumory-book-margin~) and how pages
+  turn.  Pages can slide or fade instead of the leaf going over
+  (~vellumory-book-turn-style~).
+- The right-click menu is in submenus that show what is in effect: the view
+  ticked, the settings as switches, in the book view how pages turn.  A
+  right click works beside the pages and at the window's edge too.
 - With one page at a time, a resting finger on the trackpad no longer turns
   the page.
 - Corrected: a click on the desk left of a page counted as one on the page,

@@ -441,10 +441,11 @@ opaque transitionFrame (old new out style : @& String) (progress : Float) (direc
     from the spread of the strips OLD to that of NEW (each "X Y PATH"), WIDTH by
     HEIGHT pixels on the colour DESK, written to OUT.  FOLD holds the colours of
     the fold, which starts at column SPINE and reaches down FOLD-ROWS where a
-    spread has two pages.  ARGB as `transitionFrame`'s 8. -/
+    spread has two pages.  FLAGS: 1 as `transitionFrame`'s 8; 2 slides the
+    spreads, 4 fades them, in place of the leaf. -/
 @[extern "vellumory_native_turn_frame"]
 opaque turnFrame (old new : @& Array String) (out : @& String) (width height spine : UInt32)
-  (fold : @& ByteArray) (oldFoldRows newFoldRows desk : UInt32) (progress : Float) (argb : UInt8 := 0) : IO Unit
+  (fold : @& ByteArray) (oldFoldRows newFoldRows desk : UInt32) (progress : Float) (flags : UInt8 := 0) : IO Unit
 
 /-- The box around PAGE's visible content (ink against the paper), in points from
     its top-left, as JSON [x0, y0, x1, y1], or null for a blank page. -/
