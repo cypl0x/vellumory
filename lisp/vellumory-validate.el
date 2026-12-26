@@ -405,7 +405,8 @@ the report), with LOGS what veraPDF's parser noted of the file (\\`l')."
             vellumory--validation-passed passed vellumory--validation-logs logs)
       (vellumory--validation-redraw))
     (display-buffer buffer)
-    ;; The checks beyond veraPDF take milliseconds; show them while it works.
+    ;; The checks beyond veraPDF take milliseconds (seconds for a large
+    ;; document that says it is linearized); show them while it works.
     (vellumory--cli-reading "preflight" (list file)
                             (lambda (findings)
                               (with-current-buffer buffer

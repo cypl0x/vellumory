@@ -220,7 +220,11 @@ PAGE, when non-nil, is the report on the current page."
                             (unless (and language (string-match-p "\\`[A-Za-z]\\{1,8\\}\\(?:-[A-Za-z0-9]\\{1,8\\}\\)*\\'" language))
                               'vellumory-details-warning)
                             (quote language) language))
-    (vellumory--info-line "Linearized" (if (alist-get 'linearized info) "yes (fast web view)" "no"))
+    ;; What the document says: one changed after it was linearized says so
+    ;; still.  qpdf's check of the tables takes seconds on a large document,
+    ;; so it is left to the checks of a validation.
+    (vellumory--info-line "Linearized" (if (alist-get 'linearized info)
+                                           "it says so (fast web view; V checks that it holds)" "no"))
     (when (alist-get 'repaired info)
       (vellumory--info-line "Repaired" "MuPDF had to repair the file structure" 'vellumory-details-warning))
     (vellumory--info-heading "Metadata")

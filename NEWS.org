@@ -64,7 +64,9 @@ where the prebuilt archives are.
   file system has it.  It got the time of attaching (qpdf's =--moddate=).
 - The checks beyond veraPDF report a document that says it is linearized
   and no longer is, as after a change that was appended, and one whose
-  linearization tables have errors (qpdf's =--check-linearization=).
+  linearization tables have errors (qpdf's =--check-linearization=).  The
+  details (~I~) say that a document says it is linearized, no longer that
+  it is.
 - The manual says what of qpdf is not offered, option by option, and why
   ("What of qpdf is not offered").
 - In a validation report ~l~ validates again and shows veraPDF's log too:
