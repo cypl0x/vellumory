@@ -256,12 +256,22 @@ collector, is left to it.  Resting is measured from the last move, not by
 an idle timer: moves made while Emacs is idle (animation frames, reloads,
 Lisp run by emacsclient) would have one fire within them."
   (setq vellumory--gc-activity (float-time))
-  (unless (or (null vellumory-gc-idle-delay) vellumory--gc-saved
-              (bound-and-true-p gcmh-mode) (fboundp 'igc-info)
-              (>= gc-cons-threshold vellumory-gc-threshold))
-    (setq vellumory--gc-saved gc-cons-threshold
-          gc-cons-threshold vellumory-gc-threshold)
-    (run-with-timer vellumory-gc-idle-delay nil #'vellumory--collect-deferred)))
+  (cond ((null vellumory-gc-idle-delay))
+        ;; Due after this move now: a timer that finds reading not at rest
+        ;; still costs a frame, and delays a step it falls beside.
+        (vellumory--gc-saved (vellumory--collect-later vellumory-gc-idle-delay))
+        ((not (or (bound-and-true-p gcmh-mode) (fboundp 'igc-info)
+                  (>= gc-cons-threshold vellumory-gc-threshold)))
+         (setq vellumory--gc-saved gc-cons-threshold
+               gc-cons-threshold vellumory-gc-threshold)
+         (vellumory--collect-later vellumory-gc-idle-delay))))
+
+(defvar vellumory--gc-timer nil "The timer that collects deferred garbage, or nil.")
+
+(defun vellumory--collect-later (seconds)
+  "Have `vellumory--collect-deferred' run in SECONDS, and not before."
+  (when (timerp vellumory--gc-timer) (cancel-timer vellumory--gc-timer))
+  (setq vellumory--gc-timer (run-with-timer seconds nil #'vellumory--collect-deferred)))
 
 (defun vellumory--animating-p ()
   "Whether some buffer is drawing a scroll or transition's frames."
@@ -276,8 +286,7 @@ Lisp run by emacsclient) would have one fire within them."
   (let ((rest (- (float-time) vellumory--gc-activity)))
     (cond ((null vellumory--gc-saved))
           ((or (< rest vellumory-gc-idle-delay) (vellumory--animating-p) (input-pending-p))
-           (run-with-timer (max 0.05 (- vellumory-gc-idle-delay rest)) nil
-                           #'vellumory--collect-deferred))
+           (vellumory--collect-later (max 0.05 (- vellumory-gc-idle-delay rest))))
           (t
            ;; Unless something else has set it since.
            (when (eql gc-cons-threshold vellumory-gc-threshold)
@@ -1622,7 +1631,9 @@ margin changed, keeping every window's place."
       (unless (equal position vellumory--last-position)
         (setq vellumory--last-position position)
         (vellumory--update-page)
-        (vellumory--arm-refine))
+        ;; Work left for when the motion ends waits on while it goes on.  The
+        ;; same rows as before bring none.
+        (when vellumory--refine-timer (vellumory--arm-refine)))
       (when (or force (not (equal signature vellumory--geometry)))
         (setq vellumory--geometry signature)
         (let* ((visible (vellumory--collect 0 0))
@@ -1658,7 +1669,7 @@ apart at every tenth of them."
 (defun vellumory--tick (buffer)
   "Refresh BUFFER, and again after every further second Emacs rests.
 Hooks report most changes of the view at once; this catches the rest, and
-so does a refresh 0.2 s after input stopped (`vellumory--idle-timer'),
+so does a refresh 0.5 s after input stopped (`vellumory--idle-timer'),
 which starts these."
   (when (buffer-live-p buffer)
     (with-current-buffer buffer
@@ -1824,13 +1835,18 @@ Run by the refresh, before anything reads where windows are (a refresh after
 
 (defun vellumory--arm-refine ()
   "Pump this buffer's work again once `vellumory-refine-delay' has passed.
-Arming it again restarts the wait."
+Arming it again restarts the wait.  `vellumory--refine-timer' is nil when none
+is due: a timer without work costs as much as one with, as Emacs draws the
+frame anew after it."
   (when (timerp vellumory--refine-timer) (cancel-timer vellumory--refine-timer))
   (let ((buffer (current-buffer)))
     (setq vellumory--refine-timer
           (run-with-timer (+ vellumory-refine-delay 0.01) nil
-                          (lambda () (when (buffer-live-p buffer)
-                                       (with-current-buffer buffer (vellumory--pump))))))))
+                          (lambda ()
+                            (when (buffer-live-p buffer)
+                              (with-current-buffer buffer
+                                (setq vellumory--refine-timer nil)
+                                (vellumory--pump))))))))
 
 (defun vellumory--update-page ()
   "Run `vellumory-page-change-functions' if the page in view changed."
@@ -3413,7 +3429,7 @@ old entry is dropped when it is next closed."
   (add-hook 'window-scroll-functions #'vellumory--window-scrolled nil t)
   (let ((buffer (current-buffer)))
     (vellumory--tick buffer)
-    (setq vellumory--idle-timer (run-with-idle-timer 0.2 t #'vellumory--rested buffer))))
+    (setq vellumory--idle-timer (run-with-idle-timer 0.5 t #'vellumory--rested buffer))))
 
 ;;;###autoload
 (defun vellumory-open (file &optional no-select)

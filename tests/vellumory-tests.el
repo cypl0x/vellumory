@@ -4592,26 +4592,30 @@ bytes back when leaving, and a recompiled DVI shown converted anew."
 (ert-deftest vellumory-collects-garbage-when-reading-rests ()
   "Moves of the view keep collection out of their redisplay until reading rests."
   (skip-unless (not (fboundp 'igc-info)))
-  (let ((gc-cons-threshold 800000) (vellumory--gc-saved nil) (vellumory--gc-activity 0.0) (gcmh-mode nil) (idle nil) (collected nil))
-    (cl-letf (((symbol-function 'run-with-timer) (lambda (_secs _repeat fn &rest _) (push fn idle)))
+  (let ((gc-cons-threshold 800000) (vellumory--gc-saved nil) (vellumory--gc-activity 0.0) (gcmh-mode nil) (idle nil) (collected nil)
+        (vellumory--gc-timer nil) (cancelled 0))
+    (cl-letf (((symbol-function 'run-with-timer) (lambda (_secs _repeat fn &rest _) (push fn idle) (timer-create)))
+              ((symbol-function 'cancel-timer) (lambda (_) (cl-incf cancelled)))
               ((symbol-function 'garbage-collect-maybe) (lambda (factor) (push factor collected))))
       (vellumory--defer-gc)
       (should (= gc-cons-threshold vellumory-gc-threshold))
       (should (equal idle '(vellumory--collect-deferred)))
-      ;; A next move before reading rests keeps the first one's record.
+      ;; A next move before reading rests keeps the first one's record, and
+      ;; puts the one timer off: none runs between the steps of reading.
       (vellumory--defer-gc)
       (should (= vellumory--gc-saved 800000))
-      (should (= (length idle) 1))
+      (should (= (length idle) 2))
+      (should (= cancelled 1))
       ;; Moments after a move the collection waits for reading to rest.
       (vellumory--collect-deferred)
-      (should (= (length idle) 2))
+      (should (= (length idle) 3))
       (should (= gc-cons-threshold vellumory-gc-threshold))
       (setq vellumory--gc-activity (- (float-time) 10))
       ;; While a scroll animates, the collection waits for its end.
       (with-temp-buffer
         (setq vellumory--animation (timer-create))
         (vellumory--collect-deferred))
-      (should (= (length idle) 3))
+      (should (= (length idle) 4))
       (should (= gc-cons-threshold vellumory-gc-threshold))
       (vellumory--collect-deferred)
       (should (= gc-cons-threshold 800000))

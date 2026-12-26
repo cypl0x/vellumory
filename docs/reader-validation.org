@@ -452,6 +452,21 @@ samples 52 % were redisplay itself, which decodes and draws the strips,
 21 % garbage collection, 12 % the decoding ahead of strips not yet in
 view, and 3 % the step commands.
 
+A trace of commands, redisplays and timers with the processor time of each
+(2026-12-26) showed what part of that redisplay could go: after every
+step four timers ran, one of them Emacs's own (=show-paren-mode=), and
+Emacs redisplays after each, some 0.5 ms, whether it changed anything
+or not.  Now the timer that asks for sharp tiles is set only when other rows
+came into view, the one that collects garbage is put off by each move
+in place of looking every time, and the refresh at rest comes after 0.5 s
+in place of 0.2.  Eight pairs of runs through ISO 32000-1, the order
+swapped each time, load 4 to 7, without and with this: 310–330 ms and
+250–290 (means 322 and 270), less in every pair.  The worst key and wheel
+steps were 6 to 12 ms in both, but for one of 36 ms without and one of 30 with
+it.  A first form, which looked for garbage every 0.5 s, was dropped: that
+timer came to fall beside a step now and then, and the worst steps were
+15 to 35 ms in most runs.  Evince's 110 to 120 ms are still far.
+
 ** Under Wayland again (2026-12-26)
 The run of 2026-12-24 above again after the timers went: sway headless,
 pinned Emacs 32.0.50 pgtk, tracemonkey, three runs, driven by Lisp as
