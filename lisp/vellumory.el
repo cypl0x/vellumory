@@ -321,7 +321,7 @@ Nil outside the book view.")
 (defvar-local vellumory--timer nil)
 (defvar-local vellumory--idle-timer nil "Refreshes the buffer once whenever Emacs came to rest.")
 (defvar-local vellumory--refine-timer nil)
-(defvar-local vellumory--state-timer nil)
+(defvar-local vellumory--state-saved nil "The state last written: position, colours and view.")
 (defvar-local vellumory--animation nil)
 (defvar-local vellumory--animation-target nil
   "Window and offset, a cons, that the latest animated scroll leads to.")
@@ -1612,7 +1612,7 @@ step's picture wait for the next frame (measured with an empty timer:
 runs of steps shown after 19 ms in place of 5)."
   (when (buffer-live-p buffer)
     (with-current-buffer buffer
-      (unwind-protect (vellumory--refresh)
+      (unwind-protect (progn (vellumory--refresh) (vellumory--save-position-rested))
         (when (buffer-live-p buffer)
           (setq vellumory--timer
                 (run-with-timer 1.0 nil #'vellumory--tick buffer)))))))
@@ -1702,6 +1702,18 @@ Without idle time, in batch, at once."
   "Buffer-local `window-buffer-change-functions' entry for WINDOW."
   (when (buffer-live-p (window-buffer window))
     (with-current-buffer (window-buffer window) (vellumory--note-windows))))
+
+(defun vellumory--cursor-rests (&rest _)
+  "Stop the cursor's blinking while the selected window shows a document.
+A page has no cursor.  Its blinking still is a timer twice a second for
+ten blinks after every command, each with a redisplay, which on a GTK
+display is a frame drawn anew; a key that comes just after one is shown
+a frame late.  Elsewhere the cursor blinks as before."
+  (when (bound-and-true-p blink-cursor-mode)
+    (if (with-current-buffer (window-buffer (selected-window))
+          (and (derived-mode-p 'vellumory-mode) (null cursor-type)))
+        (blink-cursor-suspend)
+      (blink-cursor-check))))
 
 (defun vellumory--windows-left (frame)
   "Default `window-buffer-change-functions' entry for FRAME.
@@ -2176,10 +2188,24 @@ Each state file is written whole and renamed into place."
                        (rename-file temporary (vellumory--state-file key) t))
               (when (file-exists-p temporary) (delete-file temporary)))))))))
 
+(defun vellumory--save-position-rested ()
+  "Save the reading position if Emacs has rested two seconds and it changed.
+Called by the refresh that runs every second: no timer of its own, which
+at a round idle time meets the cursor's blinking and whatever else waits
+for that moment, and a key that comes then is shown a frame late."
+  (when-let* ((idle (current-idle-time))
+              ((>= (float-time idle) 2))
+              (vellumory--file) (vellumory--pages)
+              (state (list (or (vellumory--reading-position) vellumory--last-position)
+                           (vellumory--theme-state) (vellumory--view-state)))
+              ((not (equal state vellumory--state-saved))))
+    (vellumory--save-position)
+    (setq vellumory--state-saved state)))
+
 (defun vellumory--save-positions ()
   "Save the reading position of every open document.
-Quitting Emacs runs no `kill-buffer-hook', and the idle timer may not have
-run since the last movement."
+Quitting Emacs runs no `kill-buffer-hook', and the position may not have
+been saved since the last movement."
   (dolist (buffer (buffer-list))
     (with-current-buffer buffer
       (when (derived-mode-p 'vellumory-mode)
@@ -2839,7 +2865,7 @@ That is its timers, file watch, sidebar buffers and place in the worker."
   (condition-case err (vellumory--save-position)
     (error (message "Vellumory position: %s" (error-message-string err))))
   (vellumory--stop-animation)
-  (dolist (timer (list vellumory--timer vellumory--idle-timer vellumory--refine-timer vellumory--state-timer vellumory--reload-timer
+  (dolist (timer (list vellumory--timer vellumory--idle-timer vellumory--refine-timer vellumory--reload-timer
                       vellumory--search-input-timer))
     (when (timerp timer) (cancel-timer timer)))
   (when vellumory--watch (file-notify-rm-watch vellumory--watch) (setq vellumory--watch nil))
@@ -3295,6 +3321,11 @@ old entry is dropped when it is next closed."
   ;; Frame-wide: a sidebar closes once its document leaves the frame.
   (add-hook 'window-buffer-change-functions #'vellumory--sidebar-follow)
   (add-hook 'window-buffer-change-functions #'vellumory--windows-left)
+  (add-hook 'window-selection-change-functions #'vellumory--cursor-rests)
+  (add-hook 'window-buffer-change-functions #'vellumory--cursor-rests)
+  ;; Emacs starts the blinking again when a frame gets the focus: after that.
+  (add-function :after after-focus-change-function #'vellumory--cursor-rests)
+  (vellumory--cursor-rests)
   ;; Pages coloured after the theme follow it when it changes.
   (add-hook 'enable-theme-functions #'vellumory--theme-changed)
   (set-buffer-modified-p nil)
@@ -3305,10 +3336,7 @@ old entry is dropped when it is next closed."
   (add-hook 'window-scroll-functions #'vellumory--window-scrolled nil t)
   (let ((buffer (current-buffer)))
     (vellumory--tick buffer)
-    (setq vellumory--idle-timer (run-with-idle-timer 0.2 t #'vellumory--rested buffer))
-    (setq vellumory--state-timer
-          (run-with-idle-timer 2 t (lambda () (when (buffer-live-p buffer)
-                                               (with-current-buffer buffer (vellumory--save-position))))))))
+    (setq vellumory--idle-timer (run-with-idle-timer 0.2 t #'vellumory--rested buffer))))
 
 ;;;###autoload
 (defun vellumory-open (file &optional no-select)

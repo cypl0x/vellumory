@@ -55,6 +55,12 @@ where the prebuilt archives are.
   combination: assembly, forms, annotations, other.  qpdf's levels, which
   were all it offered, each include those below (qpdf's =--assemble=,
   =--form=, =--annotate=, =--modify-other=).
+- The cursor does not blink while the selected window shows a document,
+  which has none, and the reading position is saved by the refresh that
+  runs every second, once Emacs rested two seconds and only when it
+  changed.  Both were timers of their own: on a GTK display a key that
+  comes just after a timer is shown a frame late, and the position was
+  written after every pause, changed or not.
 - A jump to a page you scrolled past quickly before no longer shows its
   coarse preview first when the sharp page comes within
   ~vellumory-immediate-budget~: scaling the preview up kept Emacs busy

@@ -1692,6 +1692,51 @@ password is still veraPDF's error, and nothing of the copy stays."
             (should-not (directory-files temporary nil directory-files-no-dot-files-regexp))))
       (delete-directory directory t))))
 
+(ert-deftest vellumory-position-saved-at-rest-and-once ()
+  "The position is saved once Emacs rested two seconds, and only when it changed."
+  (with-temp-buffer
+    (setq-local vellumory--file "/doc.pdf" vellumory--pages [t])
+    (let ((idle 3) (position '((page . 1) (y . 0))) (saved 0))
+      (cl-letf (((symbol-function 'current-idle-time) (lambda () (and idle (seconds-to-time idle))))
+                ((symbol-function 'vellumory--reading-position) (lambda (&rest _) position))
+                ((symbol-function 'vellumory--theme-state) (lambda () nil))
+                ((symbol-function 'vellumory--view-state) (lambda () nil))
+                ((symbol-function 'vellumory--save-position) (lambda () (cl-incf saved))))
+        (vellumory--save-position-rested)
+        (vellumory--save-position-rested)
+        (should (= saved 1))
+        (setq position '((page . 2) (y . 40)) idle 1)
+        (vellumory--save-position-rested)
+        (should (= saved 1))
+        (setq idle nil)
+        (vellumory--save-position-rested)
+        (should (= saved 1))
+        (setq idle 2)
+        (vellumory--save-position-rested)
+        (should (= saved 2))))))
+
+(ert-deftest vellumory-cursor-does-not-blink-over-a-page ()
+  "Blinking rests while the selected window shows a document, and only then."
+  (let ((blink-cursor-mode t) calls)
+    (cl-letf (((symbol-function 'blink-cursor-suspend) (lambda () (push 'suspend calls)))
+              ((symbol-function 'blink-cursor-check) (lambda () (push 'check calls))))
+      (save-window-excursion
+        (with-temp-buffer
+          (set-window-buffer (selected-window) (current-buffer))
+          (vellumory--cursor-rests)
+          (should (equal calls '(check)))
+          (setq major-mode 'vellumory-mode)
+          (setq-local cursor-type nil)
+          (vellumory--cursor-rests)
+          (should (equal calls '(suspend check)))
+          ;; A cursor that is shown, as while text is selected by keys, blinks.
+          (setq-local cursor-type 'bar)
+          (vellumory--cursor-rests)
+          (should (equal calls '(check suspend check)))
+          (let ((blink-cursor-mode nil))
+            (vellumory--cursor-rests)
+            (should (= (length calls) 3))))))))
+
 (ert-deftest vellumory-preview-only-where-it-pays ()
   "At rest a page that renders quickly is shown sharp, not as a preview first."
   (let ((vellumory-immediate-budget 14) (moving nil) (cost 5.0))
