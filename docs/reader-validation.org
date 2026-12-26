@@ -479,6 +479,17 @@ to 37 ms; Alberti's pdf-tools shows the settled page after 18 to 25 ms,
 sooner than Vellumory here.  What Vellumory's first frame of a jump is
 under Wayland was not looked at.
 
+Since then a jump waits for its sharp tiles under Wayland
+(~vellumory-jump-wait~, 30 ms at most).  Four runs each in turn, the wait
+on and off, Alberti's pdf-tools beside them, load 4 to 5: on, the jump
+had settled after 23.1, 25.1, 25.0 and 33.5 ms, its first change coming
+17 to 19 ms after the key in the first three and with the settled page
+in the fourth; off, after 28.5, 30.1, 24.5 and 29.4 ms, with a first
+change after 8 to 12 ms; Alberti's after 23.4, 22.8, 38.1 and 23.0 ms.
+As a trial before that (the same waiting, put around the command), four
+runs each: 22 to 25 ms against 28 to 36.  Under X the wait does not
+apply; three runs there after the change, 22 to 31 ms as before.
+
 ** Opening came out slower than in October (explained, 2026-12-24)
 In the table of 2026-12-24 in the README, beside Alberti's pdf-tools, Vellumory's
 own opening came out slower than in October (143–209 ms against 64–72 ms on

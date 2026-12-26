@@ -150,6 +150,13 @@ With the garbage collections so far: a pause in a step may be one."
     (dolist (mark (reverse screen-bench--marks))
       (insert (format "%s\t%.6f\n" (car mark) (cdr mark))))))
 
+(defun screen-bench--experiment ()
+  "Evaluate the form in VELLUMORY_SCREEN_BENCH_EVAL, if there is one.
+An experiment's own set-up, for finding where time goes: evaluated once the
+document is open, before the jumps and steps."
+  (when-let* ((form (getenv "VELLUMORY_SCREEN_BENCH_EVAL")))
+    (message "screen-bench eval: %S" (eval (car (read-from-string form)) t))))
+
 (defun screen-bench-run (viewer file log)
   "Read FILE in VIEWER as the script says; write the actions' times to LOG."
   (screen-bench--start)
@@ -157,6 +164,7 @@ With the garbage collections so far: a pause in a step may be one."
     (cl-flet ((act (label fn) (screen-bench--mark label) (funcall fn)))
       (act "open" (lambda () (funcall (plist-get ops :open) file)))
       (screen-bench--pause 4)
+      (screen-bench--experiment)
       (dolist (page '(5 12 3))
         (act (format "jump %d" page) (lambda () (funcall (plist-get ops :jump) page)))
         (screen-bench--pause 2))
@@ -178,9 +186,8 @@ compared with: the viewer's page prompt on M-g g, Down and the wheel."
   (screen-bench--mark "open")
   (funcall (plist-get (screen-bench--ops viewer) :open) file)
   (screen-bench--write log)
-  ;; An experiment's own set-up, for finding where time goes.
-  (when-let* ((form (getenv "VELLUMORY_SCREEN_BENCH_EVAL")))
-    (run-with-timer 3 nil (lambda () (message "screen-bench eval: %S" (eval (car (read-from-string form)) t)))))
+  ;; Three seconds on: the keys that follow as X input begin later than that.
+  (run-with-timer 3 nil #'screen-bench--experiment)
   t)
 
 (provide 'screen-bench)

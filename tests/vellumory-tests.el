@@ -1692,6 +1692,43 @@ password is still veraPDF's error, and nothing of the copy stays."
             (should-not (directory-files temporary nil directory-files-no-dot-files-regexp))))
       (delete-directory directory t))))
 
+(ert-deftest vellumory-jump-waits-for-its-page-under-wayland-only ()
+  "A jump waits for sharp tiles on a Wayland display, within its budget, not elsewhere."
+  (with-temp-buffer
+    (let ((vellumory-jump-wait 0.05) (wayland t) (due 3) (cost 5) (waits 0))
+      (setq-local vellumory--process (start-process "vellumory-test-sleep" nil "sleep" "30")
+                  vellumory--visible '(tile))
+      (set-process-query-on-exit-flag vellumory--process nil)
+      (unwind-protect
+          (cl-letf (((symbol-function 'vellumory--wayland-p) (lambda () wayland))
+                    ((symbol-function 'vellumory--needs-sharp) (lambda (_) (> due 0)))
+                    ((symbol-function 'vellumory--expected-ms) (lambda (_) cost))
+                    ((symbol-function 'input-pending-p) #'ignore)
+                    ((symbol-function 'accept-process-output)
+                     (lambda (&rest _) (cl-incf waits) (cl-decf due))))
+            ;; Until the tiles are sharp.
+            (vellumory--await-sharp)
+            (should (= waits 3))
+            ;; Not under X.
+            (setq wayland nil due 3 waits 0)
+            (vellumory--await-sharp)
+            (should (= waits 0))
+            ;; Not for a page that takes longer than the wait.
+            (setq wayland t cost 80)
+            (vellumory--await-sharp)
+            (should (= waits 0))
+            ;; Not when switched off.
+            (setq cost 5)
+            (let ((vellumory-jump-wait nil)) (vellumory--await-sharp))
+            (should (= waits 0))
+            ;; No longer than the wait, whatever comes.
+            (cl-letf (((symbol-function 'accept-process-output)
+                       (lambda (&rest _) (cl-incf waits) (sleep-for 0.02))))
+              (setq due 1000)
+              (vellumory--await-sharp)
+              (should (<= 1 waits 4))))
+        (delete-process vellumory--process)))))
+
 (ert-deftest vellumory-refresh-only-while-emacs-rests ()
   "The repeated refresh is an idle timer a second past the rest so far, or none."
   (with-temp-buffer

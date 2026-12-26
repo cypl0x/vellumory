@@ -149,6 +149,16 @@ right for a /Direction of right to left, and the contents sidebar for
   "Render sharp tiles immediately, even while moving, below this many milliseconds.
 The estimate comes from the worker's measured cost for this document."
   :type 'number)
+(defcustom vellumory-jump-wait 0.03
+  "Seconds a jump waits for its sharp page before Emacs draws, under Wayland.
+There a page drawn empty first puts the sharp one two frames later: on a
+headless sway the page was on the screen after 23 to 25 ms with the wait
+in three runs of four (33 in one) and 25 to 30 ms without, and no empty
+page was shown first.  Under X it is the other way round (30 to 35 ms
+against 22 to 27), so a jump waits only on a Wayland display.  It does not
+wait for a page whose rendering is expected to take longer than this, nor
+while more input is pending.  nil never waits."
+  :type '(choice (const :tag "Never" nil) number))
 (defcustom vellumory-preview-scale 0.25
   "Resolution of whole-page previews relative to sharp tiles." :type 'number)
 (defcustom vellumory-prefetch-screens '(1.0 . 0.5)
@@ -2273,7 +2283,26 @@ been saved since the last movement."
   ;; A jump is not continuous motion: render the destination sharp at once.
   (setq vellumory--last-motion 0.0)
   (vellumory--restore-position `((page . ,(1- page)) (y . 0)))
-  (vellumory--refresh t))
+  (vellumory--refresh t)
+  (vellumory--await-sharp))
+
+(defun vellumory--wayland-p ()
+  "Whether the selected frame is on a Wayland display."
+  (and (eq (framep (selected-frame)) 'pgtk)
+       (fboundp 'pgtk-backend-display-class)
+       (equal (pgtk-backend-display-class) "GdkWaylandDisplay")))
+
+(defun vellumory--await-sharp ()
+  "Wait for the sharp tiles of the page just shown, as `vellumory-jump-wait' says."
+  (when (and vellumory-jump-wait (vellumory--wayland-p) (process-live-p vellumory--process))
+    (let ((deadline (+ (float-time) vellumory-jump-wait))
+          (budget (* 1000 vellumory-jump-wait)))
+      (while (and (< (float-time) deadline)
+                  (not (input-pending-p))
+                  (when-let* ((due (seq-filter #'vellumory--needs-sharp vellumory--visible)))
+                    (cl-every (lambda (tile) (<= (vellumory--expected-ms tile) budget)) due)))
+        (accept-process-output vellumory--process 0.002)))))
+
 (defun vellumory-first-page () "Go to the first page." (interactive) (vellumory-goto-page 1))
 (defun vellumory-last-page () "Go to the last page." (interactive)
   (vellumory-goto-page (length vellumory--pages)))

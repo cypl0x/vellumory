@@ -6048,6 +6048,13 @@ Seconds without motion before
   previews are replaced by sharp tiles.  Default: @code{0.09}.
 @end defopt
 
+@defopt vellumory-jump-wait
+Seconds a jump to a page waits for
+  its sharp picture before Emacs draws@comma{} on a Wayland display (0.03; nil
+  never waits).  There a page drawn empty first puts the sharp one two
+  frames later.  Under X a jump does not wait: there it was slower.
+@end defopt
+
 @defopt vellumory-immediate-budget
 Render sharp tiles at once@comma{} even
   while moving@comma{} if the worker's measured cost for this document says they

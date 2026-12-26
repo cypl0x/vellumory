@@ -67,6 +67,12 @@ where the prebuilt archives are.
   frame late (15 to 27 ms; 6 to 7 now, as in Evince).  The refresh that
   ran every second runs only while Emacs rests, for the same reason: it
   fell in with steps 0.3 s apart at every tenth of them.
+- Under Wayland a jump to a page waits up to 30 ms for its sharp picture
+  before Emacs draws (~vellumory-jump-wait~), and shows no empty page
+  first.  Drawn empty first, the page was on the screen two frames
+  later: after 25 to 30 ms, 23 to 25 with the wait in three runs of four
+  and 33 in one (sway, headless; not measured on a real display).  Under
+  X the same wait was slower, and a jump does not wait there.
 - A file attached under another name than its own is shown and saved
   under that name by viewers.  They showed the name of the file attached:
   =x123.csv= for what was attached as =data.csv=.
