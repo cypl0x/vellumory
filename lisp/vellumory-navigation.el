@@ -44,6 +44,7 @@
 (declare-function vellumory--rpc "vellumory" (method params callback))
 (declare-function vellumory--restore-position "vellumory" (position))
 (declare-function vellumory--refresh "vellumory" (&optional force))
+(declare-function vellumory--await-sharp "vellumory" ())
 (declare-function vellumory-goto-page "vellumory" (page))
 (declare-function vellumory--defer-gc "vellumory" ())
 (declare-function vellumory--choose "vellumory-install" (prompt collection))
@@ -128,7 +129,8 @@ the one-based entry number."
         (setq vellumory--last-motion 0.0)
         (vellumory--remember-position)
         (vellumory--restore-position `((page . ,page) (y . ,(max 0 (alist-get 'y entry)))))
-        (vellumory--refresh t))
+        (vellumory--refresh t)
+        (vellumory--await-sharp))
        ((and (stringp uri) (string-match-p "\\`\\(?:https?://\\|mailto:\\)" uri))
         ;; Asked about as a link on a page is.
         (vellumory--open-uri uri))

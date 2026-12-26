@@ -37,6 +37,7 @@
 (defvar vellumory--last-motion)
 (declare-function vellumory--rpc "vellumory" (method params callback &optional id))
 (declare-function vellumory--refresh "vellumory" (&optional force))
+(declare-function vellumory--await-sharp "vellumory" ())
 (declare-function vellumory--restore-position "vellumory" (position &optional window))
 (declare-function vellumory--points-per-pixel "vellumory" (page))
 (declare-function vellumory--note-motion "vellumory" (pixels))
@@ -244,7 +245,8 @@ opened with `browse-url', after asking when
         (push-mark nil t)
         (vellumory--remember-position)
         (vellumory--restore-position `((page . ,page) (y . ,(max 0 (- (alist-get 'y link) 12)))))
-        (vellumory--refresh t))
+        (vellumory--refresh t)
+        (vellumory--await-sharp))
     (vellumory--open-uri (alist-get 'uri link))))
 
 ;;;; History of jumps
@@ -298,7 +300,8 @@ Return the symbol `none' if there is none."
     (let* ((window (vellumory--place-window (car places)))
            (vellumory-follow--anchor window))
       (vellumory--restore-position (car places) window)
-      (vellumory--refresh t))
+      (vellumory--refresh t)
+      (vellumory--await-sharp))
     (cdr places)))
 
 (defun vellumory-history-back ()

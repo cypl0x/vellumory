@@ -157,7 +157,9 @@ in three runs of four (33 in one) and 25 to 30 ms without, and no empty
 page was shown first.  Under X it is the other way round (30 to 35 ms
 against 22 to 27), so a jump waits only on a Wayland display.  It does not
 wait for a page whose rendering is expected to take longer than this, nor
-while more input is pending.  nil never waits."
+while more input is pending.  nil never waits.  Jumps are those to a page
+by its number, page turns, links, entries of the contents and the way
+back; not the matches of a search, which arrive from the worker."
   :type '(choice (const :tag "Never" nil) number))
 (defcustom vellumory-preview-scale 0.25
   "Resolution of whole-page previews relative to sharp tiles." :type 'number)
