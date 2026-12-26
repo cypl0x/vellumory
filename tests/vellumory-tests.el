@@ -1692,6 +1692,27 @@ password is still veraPDF's error, and nothing of the copy stays."
             (should-not (directory-files temporary nil directory-files-no-dot-files-regexp))))
       (delete-directory directory t))))
 
+(ert-deftest vellumory-released-images-freed-at-rest ()
+  "Released images are freed once reading rested, and waited for no longer than that."
+  (let ((vellumory--flush-timer nil) (freed 0) (vellumory--gc-activity (float-time)))
+    (cl-letf (((symbol-function 'vellumory--free-released) (lambda () (cl-incf freed)))
+              ((symbol-function 'vellumory--animating-p) #'ignore)
+              ((symbol-function 'input-pending-p) #'ignore))
+      (unwind-protect
+          (progn
+            ;; A view that moved a moment ago: look again when its rest ends.
+            (vellumory--flush-released)
+            (should (= freed 0))
+            (should (timerp vellumory--flush-timer))
+            (should-not (timer--idle-delay vellumory--flush-timer))
+            (should (<= (- (float-time (timer--time vellumory--flush-timer)) (float-time)) 0.5))
+            (cancel-timer vellumory--flush-timer)
+            (setq vellumory--gc-activity (- (float-time) 1))
+            (vellumory--flush-released)
+            (should (= freed 1))
+            (should-not vellumory--flush-timer))
+        (when (timerp vellumory--flush-timer) (cancel-timer vellumory--flush-timer))))))
+
 (ert-deftest vellumory-position-saved-at-rest-and-once ()
   "The position is saved once Emacs rested two seconds, and only when it changed."
   (with-temp-buffer

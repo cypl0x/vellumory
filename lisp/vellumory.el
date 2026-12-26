@@ -1005,11 +1005,17 @@ with a gap row between spreads."
   "Free the decoded pixels of released strips once reading rests.
 Emacs would keep them for `image-cache-eviction-delay' (300 seconds): the
 screen benchmark saw Emacs grow by 45-78 MB in one run.  Freeing an image
-redraws its frame, so this waits until the view has rested half a second."
-  (if (or (< (- (float-time) vellumory--gc-activity) 0.5) (vellumory--animating-p) (input-pending-p))
-      (setq vellumory--flush-timer (run-with-timer 0.5 nil #'vellumory--flush-released))
-    (setq vellumory--flush-timer nil)
-    (vellumory--free-released)))
+redraws its frame, so this waits until the view has rested half a second.
+It waits by an idle timer: one that looked every half second ran between
+the steps of reading, and on a GTK display a step that comes just after a
+timer is shown a frame late.  Only a view that moves while Emacs is idle,
+as an animation does, is waited for by the clock."
+  (let ((rest (- (float-time) vellumory--gc-activity)))
+    (if (or (< rest 0.5) (vellumory--animating-p) (input-pending-p))
+        (setq vellumory--flush-timer
+              (run-with-timer (max 0.1 (- 0.5 rest)) nil #'vellumory--flush-released))
+      (setq vellumory--flush-timer nil)
+      (vellumory--free-released))))
 
 (defun vellumory--free-released ()
   "Free the decoded pixels of the strips released since the last time.
@@ -1091,7 +1097,7 @@ See `vellumory-deep-rest-delay'."
     (when-let* ((file (plist-get (cdr image) :file)))
       (push file vellumory--released-files)
       (unless (timerp vellumory--flush-timer)
-        (setq vellumory--flush-timer (run-with-timer 1 nil #'vellumory--flush-released)))))
+        (setq vellumory--flush-timer (run-with-idle-timer 0.5 nil #'vellumory--flush-released)))))
   (setf (vellumory--tile-image tile) nil (vellumory--tile-quality tile) 0
         (vellumory--tile-signature tile) nil)
   (vellumory--put-display tile (vellumory--placeholder (vellumory--tile-width tile)

@@ -61,6 +61,10 @@ where the prebuilt archives are.
   changed.  Both were timers of their own: on a GTK display a key that
   comes just after a timer is shown a frame late, and the position was
   written after every pause, changed or not.
+- The pixels of pages scrolled out of view are freed by an idle timer.
+  The timer that looked every half second whether reading had rested ran
+  between its steps too, and a wheel notch just after it was shown a
+  frame late (15 to 27 ms; 6 to 7 now, as in Evince).
 - A jump to a page you scrolled past quickly before no longer shows its
   coarse preview first when the sharp page comes within
   ~vellumory-immediate-budget~: scaling the preview up kept Emacs busy
