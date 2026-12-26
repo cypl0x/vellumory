@@ -366,6 +366,40 @@ document:
 - DocView was left out: with it the run had not ended in time before.  That it
   was the cause was not tested.
 
+** Late steps came from timers, and what a jump shows first (2026-12-26)
+ISO 32000-1, Emacs 32.0.50 pgtk on Xvfb, =screenbench --keys --steps=, runs
+of Vellumory and Evince in turn, load 2 to 3.
+
+Steps shown a frame late (13 to 27 ms in place of 4 to 7) each had a timer
+of Vellumory's or of Emacs's run just before the input: after a timer Emacs
+redisplays, and on a GTK display every redisplay draws the frame anew
+(=pgtk_frame_up_to_date=), so the step's picture waits for the next frame.
+Found by a log of commands, timers and redisplays taken inside the
+benchmark's run, and by varying the pause before the slow step; three
+causes guessed before that (the pointer hidden while typing, mouse
+highlighting, help text) changed nothing when switched off.
+- The first key 2 s after a jump: the position saved at 2 s idle, in every
+  open document, and the cursor's blink (20 ms; 3 to 6 without them).
+- The first wheel notch 0.3 s after a key: the half-second look whether
+  released images can be freed (15 to 27 ms in three runs of four; 2 to 5
+  with 0.3 s or 1 s more pause; 6 to 7 since it is an idle timer).
+- Every tenth key and every fifth notch in one run of five: the refresh
+  once a second, in step with input 0.3 s and 0.6 s apart.
+Since then the view runs no timer between the steps of reading. Worst step,
+five and then eight runs: keys 6.7 to 10.4 ms, wheel 6.0 to 12.1 ms (the
+first run after a start apart: one step of 51 ms); Evince beside the first
+five 6.5 to 8.1 and 6.5 to 7.1 ms.
+
+A jump's first change came after 21 to 25 ms in Vellumory and 6 to 9 ms in
+Evince. The recorded frames themselves (the same recording, kept as
+pictures for one run each) show what that is: Evince's first changed frame
+is an empty grey page, and the page's text follows 30 ms later (frames
+1601 and 1607, 2121 and 2127, 2641 and 2647 of 200 a second). Vellumory's
+first changed frame is the sharp page in two jumps of three, and an empty
+page followed 10 ms later by the sharp one in the third. So the page can be
+read after about 25 ms in Vellumory and about 37 ms in Evince; only the
+empty page comes sooner there.
+
 ** Opening came out slower than in October (explained, 2026-12-24)
 In the table of 2026-12-24 in the README, beside Alberti's pdf-tools, Vellumory's
 own opening came out slower than in October (143–209 ms against 64–72 ms on
