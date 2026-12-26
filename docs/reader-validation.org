@@ -430,8 +430,12 @@ Papers' were not looked at.
 The CPU of the steps is not the timers that follow each of them: three
 runs each in turn, 310–320 ms as it is, 260–290 without the timer that
 asks for sharp tiles 0.1 s after a move, 290 without the collection at
-rest, 290–320 without Emacs's =show-paren-mode=.  What the rest is spent
-on, between Emacs and the worker, was not measured.
+rest, 290–320 without Emacs's =show-paren-mode=.  It is Emacs's, not the
+worker's: over the same 60 steps in one probe (=/proc= times, with
+=profiler-start= on) Emacs took 350 ms and the worker 40 ms.  Of Emacs's
+samples 52 % were redisplay itself, which decodes and draws the strips,
+21 % garbage collection, 12 % the decoding ahead of strips not yet in
+view, and 3 % the step commands.
 
 ** Opening came out slower than in October (explained, 2026-12-24)
 In the table of 2026-12-24 in the README, beside Alberti's pdf-tools, Vellumory's
