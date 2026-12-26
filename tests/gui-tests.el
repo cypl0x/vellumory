@@ -1274,6 +1274,9 @@ without contents keeps its previews and says why."
               (should (eq (selected-window) reader))
               (should (vellumory--shown vellumory--outline-buffer))
               (should-not (vellumory--shown vellumory--thumbnail-buffer))
+              ;; Neither is offered beside the document when switching buffers.
+              (dolist (s (list vellumory--thumbnail-buffer vellumory--outline-buffer))
+                (should (string-prefix-p " " (buffer-name s))))
               (let ((sidebar (vellumory--shown vellumory--outline-buffer)))
                 (should (eq (window-parameter sidebar 'window-side) 'left))
                 (should (string-match-p "Pages.*Contents"
@@ -2074,7 +2077,7 @@ it current and the reader shows it; \\`v' views a state, \\`d' compares it."
                          (lambda () (and (get-buffer diff)
                                          (string-search "rotation" (with-current-buffer diff (buffer-string)))))
                          60))
-                (should (string-search "1 pages changed" (with-current-buffer diff (buffer-string))))
+                (should (string-search "1 page changed" (with-current-buffer diff (buffer-string))))
                 (kill-buffer diff)))))
       (when (buffer-live-p history) (kill-buffer history))
       (when (buffer-live-p reader)

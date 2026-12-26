@@ -62,8 +62,10 @@ Its page buttons show the page in READER."
                                 (abbreviate-file-name (alist-get 'path (alist-get 'new result))))
                         'face 'bold)
             "\n"
-            (format "%d pages changed, %d added, %d removed · %s words added, %s removed\n"
-                    (alist-get 'changed_pages summary) (alist-get 'added_pages summary)
+            (format "%d %s changed, %d added, %d removed · %s words added, %s removed\n"
+                    (alist-get 'changed_pages summary)
+                    (if (eql 1 (alist-get 'changed_pages summary)) "page" "pages")
+                    (alist-get 'added_pages summary)
                     (alist-get 'removed_pages summary) (alist-get 'added_words summary)
                     (alist-get 'removed_words summary)))
     (when (> (length (alist-get 'structure result)) 0)
@@ -153,8 +155,9 @@ Added text is highlighted in the reader until this buffer is killed.
   (add-hook 'kill-buffer-hook #'vellumory--diff-cleanup nil t))
 
 ;;;###autoload
-(defun vellumory-diff (old)
-  "Show what changed from OLD, an earlier version, to this document."
+(defun vellumory-diff (old &optional window)
+  "Show what changed from OLD, an earlier version, to this document.
+In WINDOW, if that still lives, else in another one."
   (interactive (list (read-file-name "Compare with earlier version: " nil nil t)))
   (let* ((reader (current-buffer))
          (new (or vellumory--source-file (user-error "Comparison needs a local file")))
@@ -163,7 +166,9 @@ Added text is highlighted in the reader until this buffer is killed.
       (vellumory-diff-mode)
       (setq vellumory--diff-reader reader)
       (let ((inhibit-read-only t)) (erase-buffer) (insert "Comparing…\n")))
-    (display-buffer buffer)
+    (if (window-live-p window)
+        (with-selected-window window (display-buffer buffer '(display-buffer-same-window)))
+      (display-buffer buffer))
     ;; The password opens the earlier version too, if that needs one.
     (vellumory--cli-reading "diff" (list (expand-file-name old) new)
                             (lambda (result)

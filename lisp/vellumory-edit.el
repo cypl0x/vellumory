@@ -44,7 +44,7 @@
 (declare-function vellumory--document-file "vellumory" ())
 (declare-function vellumory--choose "vellumory-install" (prompt collection))
 (declare-function vellumory-open "vellumory" (file &optional no-select))
-(declare-function vellumory-diff "vellumory-diff" (old))
+(declare-function vellumory-diff "vellumory-diff" (old &optional window))
 
 (defgroup vellumory-edit nil "Reversible document edits." :group 'vellumory)
 
@@ -1022,13 +1022,15 @@ a history may be longer than Lisp may recurse."
                           (setq-local vellumory--source-file nil)))))))
 
 (defun vellumory-history-diff ()
-  "Compare the state at point with the current file."
+  "Compare the state at point with the current file.
+The comparison takes this window, and leaves it with `quit-window': in
+another one it would hide the document, which shows what was added."
   (interactive)
-  (let ((file vellumory--history-file) (state (vellumory--history-state)))
+  (let ((file vellumory--history-file) (state (vellumory--history-state)) (window (get-buffer-window)))
     (vellumory--cli (list "snapshot" file (number-to-string state))
                     (lambda (result)
                       (let ((reader (or (find-buffer-visiting file) (vellumory-open file t))))
-                        (with-current-buffer reader (vellumory-diff (alist-get 'path result))))))))
+                        (with-current-buffer reader (vellumory-diff (alist-get 'path result) window)))))))
 
 (defun vellumory-history-next () "Next state." (interactive)
   (forward-line 1) (while (and (not (eobp)) (not (get-text-property (point) 'vellumory-state))) (forward-line 1)))

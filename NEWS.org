@@ -54,6 +54,11 @@ where the prebuilt archives are.
 - Reading takes less processor time: 270 ms in place of 322 for 60 steps
   (means of eight runs each).  Timers that found nothing to do still had
   Emacs draw a frame after them, three for each step.
+- The sidebars are no longer offered when switching buffers.  Typing a
+  document's name could choose its contents, which then filled the frame.
+- A comparison started from the history tree (~d~) opens in the tree's
+  window, not over the document, where what was added is highlighted.  ~q~
+  leads back to the tree.
 - ~e E~ (~vellumory-encrypt~) can allow single kinds of change, in any
   combination: assembly, forms, annotations, other.  qpdf's levels, which
   were all it offered, each include those below (qpdf's =--assemble=,

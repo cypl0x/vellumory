@@ -2117,7 +2117,7 @@ without veraPDF the list says what is missing."
             ;; The single changed word is highlighted on the first page.
             (should (= (length (alist-get 0 vellumory--diff-added)) 1)))
           (with-current-buffer report
-            (should (string-match-p "1 pages changed, 0 added, 1 removed" (buffer-string)))
+            (should (string-match-p "1 page changed, 0 added, 1 removed" (buffer-string)))
             (should (string-match-p "− text" (buffer-string)))
             (should (string-match-p "+ data" (buffer-string)))
             (should (string-match-p "pages +3 → 2" (buffer-string))))
@@ -4586,6 +4586,31 @@ bytes back when leaving, and a recompiled DVI shown converted anew."
                                                    (buffer-string)))))
               (kill-buffer buffer))))
       (delete-directory directory t))))
+
+(ert-deftest vellumory-history-comparison-leaves-the-document-in-view ()
+  "A comparison from the history tree takes the tree's window, and gives it back."
+  (let ((reader (generate-new-buffer "compared.pdf")) (tree (generate-new-buffer "*History: compared.pdf*")))
+    (unwind-protect
+        (save-window-excursion
+          (delete-other-windows)
+          (switch-to-buffer reader)
+          (setq-local vellumory--source-file "/nowhere/compared.pdf")
+          (let ((document (selected-window)) (below (split-window)))
+            (select-window below)
+            (switch-to-buffer tree)
+            (vellumory-history-mode)
+            (setq vellumory--history-file "/nowhere/compared.pdf")
+            (cl-letf (((symbol-function 'vellumory--history-state) (lambda () 1))
+                      ((symbol-function 'vellumory--cli) (lambda (_ callback) (funcall callback '((path . "/nowhere/old.pdf")))))
+                      ((symbol-function 'vellumory--cli-reading) #'ignore)
+                      ((symbol-function 'find-buffer-visiting) (lambda (&rest _) reader)))
+              (vellumory-history-diff))
+            (should (eq (window-buffer document) reader))
+            (should (equal (buffer-name (window-buffer below)) "*Diff: compared.pdf*"))
+            (quit-window nil below)
+            (should (eq (window-buffer below) tree))))
+      (dolist (buffer (list reader tree (get-buffer "*Diff: compared.pdf*")))
+        (when (buffer-live-p buffer) (kill-buffer buffer))))))
 
 (defvar gcmh-mode)
 

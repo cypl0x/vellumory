@@ -263,7 +263,9 @@ previews in its place."
 (defun vellumory--show-outline ()
   "Show the contents sidebar and return its window; the reader keeps focus."
   (unless (buffer-live-p vellumory--outline-buffer)
-    (setq vellumory--outline-buffer (generate-new-buffer (format "*Contents: %s*" (buffer-name))))
+    ;; The space keeps it out of buffer switchers, where it could come before
+    ;; the document; alone in a window it is of no use.
+    (setq vellumory--outline-buffer (generate-new-buffer (format " *Contents: %s*" (buffer-name))))
     (with-current-buffer vellumory--outline-buffer (vellumory-outline-mode))
     ;; Built once: each change of the contents rebuilds it while it lives
     ;; (`vellumory--load-navigation'), so showing it again keeps its folds

@@ -467,6 +467,14 @@ it.  A first form, which looked for garbage every 0.5 s, was dropped: that
 timer came to fall beside a step now and then, and the worst steps were
 15 to 35 ms in most runs.  Evince's 110 to 120 ms are still far.
 
+One traced run each of Vellumory and emacs-reader, over the same 60 steps in
+the same Emacs, shows what is left (280 and 210 ms in all).  Redrawing
+after the step commands took 82 ms in Vellumory and 83 in emacs-reader, and
+redrawing after timers 75 and 81, many of them Emacs's own.  Vellumory's rest
+is mostly decoding strips ahead (37 ms) and collecting garbage at rest (32
+ms).  emacs-reader decodes nothing there: it keeps whole pages, and held 330
+MiB against 176.
+
 ** Under Wayland again (2026-12-26)
 The run of 2026-12-24 above again after the timers went: sway headless,
 pinned Emacs 32.0.50 pgtk, tracemonkey, three runs, driven by Lisp as

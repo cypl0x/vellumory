@@ -381,6 +381,13 @@ ISO 32000 copy is found to use 40-bit RC4)
 checkout, external-change capture, locking, atomic writes keeping permissions,
 hash verification on restore, deterministic edits; history theorems audited
 ** DONE Tree UI (=vellumory-history=)
+** DONE Used again by keys and mouse in Doom on the author's display
+(2026-12-26, Emacs 32.0.50 pgtk, with screenshots): three rotations, the first
+two undone, gave a tree of three branches; undo gave back the file's bytes (same
+SHA-256), and so did the tree's =c=, there and on a branch; the tree was there
+after a restart; validation, details, syntax, wheel and right-click menu.
+Found and fixed: a sidebar offered in place of the document when switching
+buffers, and a comparison that covered the document
 ** DONE The store gives space back (=vellumory-store=; =store=, =forget=,
 =restore=, =prune= in the CLI): sizes by document with shared snapshots
 counted once, forgetting a history is taken back until the next prune, pruning

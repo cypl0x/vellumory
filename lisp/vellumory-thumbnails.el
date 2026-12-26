@@ -428,7 +428,7 @@ s shows the contents in its place."
   "Show page previews in the left sidebar and return its window."
   (unless vellumory--pages (user-error "PDF is still opening"))
   (unless (buffer-live-p vellumory--thumbnail-buffer)
-    (setq vellumory--thumbnail-buffer (generate-new-buffer (format "*Pages: %s*" (buffer-name))))
+    (setq vellumory--thumbnail-buffer (generate-new-buffer (format " *Pages: %s*" (buffer-name)))) ; as the contents'
     (with-current-buffer vellumory--thumbnail-buffer (vellumory-thumbnails-mode))
     (vellumory--thumbnail-layout))
   (prog1 (vellumory--show-sidebar vellumory--thumbnail-buffer
