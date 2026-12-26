@@ -28,8 +28,13 @@
 ;;; Code:
 (declare-function vellumory--existing-directory "vellumory-install" ())
 (require 'cl-lib)
+(require 'subr-x)
 
+;; Not in an Emacs built without zlib.
+(declare-function zlib-decompress-region "decompress.c" (start end &optional allow-partial))
 (defvar vellumory-program)
+(defvar vellumory--file)
+(defvar vellumory-validation-profiles)
 (defvar vellumory--source-file)
 (defvar vellumory--pages)
 (defvar vellumory--current-page)

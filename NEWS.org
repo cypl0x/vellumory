@@ -74,6 +74,11 @@ where the prebuilt archives are.
   later: after 25 to 30 ms, 23 to 25 with the wait in three runs of four
   and 33 in one (sway, headless; not measured on a real display).  Under
   X the same wait was slower, and a jump does not wait there.
+- No window of warnings while reading in an Emacs that compiles packages
+  natively.  Four files used functions and variables of others without
+  declaring them (~vellumory-open~ and ~dired-get-marked-files~ in the
+  search, among them); compiled one by one, as native compilation does,
+  each warned.
 - A file attached under another name than its own is shown and saved
   under that name by viewers.  They showed the name of the file attached:
   =x123.csv= for what was attached as =data.csv=.

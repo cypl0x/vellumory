@@ -300,6 +300,10 @@ Lisp run by emacsclient) would have one fire within them."
 (defvar-local vellumory--rows [])
 (defvar-local vellumory--page-rows [] "Index of each page's first row.")
 (defvar-local vellumory--spread nil "Spread layout here: nil, `book' or `pairs'.")
+(defvar-local vellumory--content-fit nil
+  "The content's horizontal extent (X0 . X1) in points, once fitted.
+`vellumory-fit-content-width' sets it; the content is kept at the window's
+left edge as the layout changes.")
 (defvar-local vellumory--spread-of [] "Each page's spread: the pages shown with it, in order.")
 (defvar-local vellumory--single nil "Non-nil shows one page, or spread, at a time.")
 (defvar-local vellumory--gap nil "Pixels between spreads in this layout; nil is `vellumory-page-gap'.")
@@ -1012,6 +1016,7 @@ with a gap row between spreads."
 
 (defvar vellumory--released-files nil "Files of strips released since the last flush.")
 (defvar vellumory--flush-timer nil)
+(defvar vellumory--deep-rest-timer nil)
 
 (defun vellumory--flush-released ()
   "Free the decoded pixels of released strips once reading rests.
@@ -1089,8 +1094,6 @@ whatever buffer is current."
      (concat (json-serialize `((id . ,(cl-incf vellumory--worker-serial)) (method . ,method)
                                (params . ,(or params #s(hash-table)))))
              "\n"))))
-
-(defvar vellumory--deep-rest-timer nil)
 
 (defun vellumory--deep-rest ()
   "Have the worker drop its caches once nothing was read for a while.
@@ -2494,11 +2497,6 @@ Either way the point at the middle of the window stays in place."
 (defcustom vellumory-content-padding 12
   "Pixels of paper kept on each side when fitting the content to the window."
   :type 'natnum :group 'vellumory)
-
-(defvar-local vellumory--content-fit nil
-  "The content's horizontal extent (X0 . X1) in points, once fitted.
-`vellumory-fit-content-width' sets it; the content is kept at the window's
-left edge as the layout changes.")
 
 (defun vellumory--content-hscroll ()
   "Scroll each window so the fitted content starts near its left edge.

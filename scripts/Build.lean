@@ -117,6 +117,20 @@ def lintAll : IO Bool := do
   ok := (← emacs "byte-compile (warnings are errors)" (#["--eval",
     "(setq load-prefer-newer t byte-compile-error-on-warn t byte-compile-dest-file-function (lambda (f) (expand-file-name (concat (file-name-base f) \".elc\") \"target/elc/\")))",
     "-f", "batch-byte-compile"] ++ lisp)) && ok
+  -- And each file in an Emacs of its own, as native compilation does it in a
+  -- user's Emacs: there what an earlier file defined is not known, and the
+  -- warnings come up in a window while reading.
+  IO.FS.createDirAll "target/elc-alone"
+  let mut alone := true
+  for file in lisp do
+    let out ← IO.Process.output { cmd := "emacs", args := #["--batch", "-Q", "-L", "lisp", "-L", evil, "--eval",
+      "(setq load-prefer-newer t byte-compile-error-on-warn t byte-compile-dest-file-function (lambda (f) (expand-file-name (concat (file-name-base f) \".elc\") \"target/elc-alone/\")))",
+      "-f", "batch-byte-compile", file] }
+    unless out.exitCode == 0 do
+      alone := false
+      IO.eprintln out.stderr.trimAscii
+  IO.println s!"{if alone then "✓" else "✗"} byte-compile, each file alone"
+  ok := alone && ok
   ok := (← emacs "checkdoc" #["--eval",
     s!"(progn (require 'checkdoc) (dolist (file (list {quoted lisp})) (checkdoc-file file)))"]) && ok
   ok := (← emacs "package-lint" #["-L", packageLint, "--eval",

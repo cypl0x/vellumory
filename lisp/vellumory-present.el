@@ -36,6 +36,7 @@
 (declare-function image-size "image.c" (spec &optional pixels frame))
 (declare-function image-flush "image.c" (spec &optional frame))
 (require 'cl-lib)
+(require 'image)
 (require 'subr-x)
 (require 'face-remap)
 

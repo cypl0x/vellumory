@@ -38,6 +38,9 @@
 (defvar vellumory--process)
 (defvar vellumory--last-motion)
 (declare-function vellumory--rpc "vellumory" (method params callback &optional id))
+(declare-function vellumory-open "vellumory" (file &optional no-select))
+(declare-function dired-get-marked-files "dired"
+                  (&optional localp arg filter distinguish-one-marked error))
 (declare-function vellumory--pump "vellumory" ())
 (declare-function vellumory--refresh "vellumory" (&optional force))
 (declare-function vellumory--reading-position "vellumory" (&optional window))
