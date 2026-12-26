@@ -444,8 +444,10 @@ def Operation.qpdfArgs (op : Operation) (input output : String) (pdfa : Option N
   | .transform kind => #[input, output] ++ ((transformOf kind).map (·.2)).getD #[] ++ deterministic
   -- The update (written by Metadata.dissociate) comes first: qpdf applies it on reading.
   -- PDF/UA-2 requires a description of every embedded file (ISO 14289-2 8.14.1).
+  -- The name asked for is the file name viewers show too: qpdf would keep that of
+  -- the file attached, and a file attached as data.csv from x123.csv be listed as x123.csv.
   | .attach file key description _ => #[input, s!"--update-from-json={output}.update.json", output,
-      "--add-attachment", pathArg file, s!"--key={key}",
+      "--add-attachment", pathArg file, s!"--key={key}", s!"--filename={(FilePath.mk key).fileName.getD key}",
       s!"--description={if description.isEmpty then (FilePath.mk file).fileName.getD file else description}",
       s!"--mimetype={mimeType file}", s!"@{output}.dates", "--replace", "--"] ++ deterministic
   | .detach key => #[input, s!"--update-from-json={output}.update.json", output, s!"--remove-attachment={key}",

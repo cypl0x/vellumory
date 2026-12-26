@@ -731,6 +731,13 @@ def testAssociatedFiles : IO Unit := do
     let expected := Metadata.pdfDateOfEpoch (← source.metadata).modified.sec
     ensure ((listed.stdout.splitOn s!"modification date: {expected}").length > 1)
       s!"attachment's date {expected}: {listed.stdout}"
+    -- Attached under another name than the file's: that name is the one viewers show.
+    let _ ← Edit.apply store doc (.attach source.toString "renamed.org" "" "")
+    let renamed ← IO.Process.output { cmd := Tools.qpdf, args := #["--list-attachments", "--verbose", doc.toString] }
+    ensure ((renamed.stdout.splitOn "preferred name: renamed.org").length > 1 &&
+        (renamed.stdout.splitOn "/UF -> renamed.org").length > 1)
+      s!"attachment's file name: {renamed.stdout}"
+    let _ ← Edit.apply store doc (.detach "renamed.org")
     -- Replaced (as an export does again): the first version leaves the file.
     IO.FS.writeFile source "* Second version\n"
     let _ ← Edit.apply store doc (.attach source.toString "doc.org" "Org source" "Source")
@@ -747,7 +754,7 @@ def testAssociatedFiles : IO Unit := do
     ensure ((← embedded ()) == before && (← attachment "doc.org").isNone) "removed associated files stay inside the PDF"
     for flavour in ["4f", "ua2"] do
       ensure (← compliant flavour) s!"{flavour} after removing associated files"
-    for _ in [0:5] do let _ ← Edit.undo store doc
+    for _ in [0:7] do let _ ← Edit.undo store doc
     ensure ((← IO.FS.readBinFile doc) == original) "undo restores the original bytes"
     let rejected := fun (op : Edit.Operation) => match op.validate 3 with | .error _ => true | .ok _ => false
     ensure (rejected (.attach source.toString "doc.org" "" "Origin")) "unknown relationship accepted"

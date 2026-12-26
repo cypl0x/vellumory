@@ -2679,7 +2679,8 @@ nothing and fails other rules cannot be helped this way: validate it
   associated files in this one too, and PDF/A's rules for attachments are
   kept.
 - Key: e A (vellumory-attach-file) :: Embed a file in the document, under a
-  name and with a description.  With a prefix argument, also say how it
+  name and with a description.  The name is also the file name that
+  viewers show and save it under, whatever the file attached is called.  With a prefix argument, also say how it
   relates to the document (Source, Data, Alternative, Supplement,
   EncryptedPayload, FormData, Schema or Unspecified), which makes it an
   associated file in the sense of PDF 2.0 and PDF/A-3.
@@ -2820,8 +2821,8 @@ them, run qpdf on a copy.
   =--normalize-content= made them a seventh to a third larger.
 - Left at what qpdf chooses :: =--ii-min-bytes=, =--keep-inline-images=,
   =--min-version= (the version is set outright), =--preserve-unreferenced=,
-  =--preserve-unreferenced-resources=, =--creationdate= and =--filename= of
-  an attachment (the time of attaching, the file's name), =--password-mode=,
+  =--preserve-unreferenced-resources=, =--creationdate= of an attachment
+  (the time of attaching), =--password-mode=,
   =--keep-files-open=, and the limits of its parser
   (=--parser-max-nesting= and the like, =--max-stream-filters=,
   =--no-default-limits=).

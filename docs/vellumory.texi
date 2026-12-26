@@ -4091,7 +4091,8 @@ Copy all files attached to
 @kindex e A
 @findex vellumory-attach-file
 Embed a file in the document@comma{} under a
-  name and with a description.  With a prefix argument@comma{} also say how it
+  name and with a description.  The name is also the file name that
+  viewers show and save it under@comma{} whatever the file attached is called.  With a prefix argument@comma{} also say how it
   relates to the document (Source@comma{} Data@comma{} Alternative@comma{} Supplement@comma{}
   EncryptedPayload@comma{} FormData@comma{} Schema or Unspecified)@comma{} which makes it an
   associated file in the sense of PDF 2.0 and PDF/A-3.
@@ -4285,8 +4286,8 @@ documents it was tried on as they were@comma{} whole and split into pages;
 @item Left at what qpdf chooses
 @samp{--ii-min-bytes}@comma{} @samp{--keep-inline-images}@comma{}
 @samp{--min-version} (the version is set outright)@comma{} @samp{--preserve-unreferenced}@comma{}
-@samp{--preserve-unreferenced-resources}@comma{} @samp{--creationdate} and @samp{--filename} of
-an attachment (the time of attaching@comma{} the file's name)@comma{} @samp{--password-mode}@comma{}
+@samp{--preserve-unreferenced-resources}@comma{} @samp{--creationdate} of an attachment
+(the time of attaching)@comma{} @samp{--password-mode}@comma{}
 @samp{--keep-files-open}@comma{} and the limits of its parser
 (@samp{--parser-max-nesting} and the like@comma{} @samp{--max-stream-filters}@comma{}
 @samp{--no-default-limits}).
