@@ -69,8 +69,8 @@ where the prebuilt archives are.
   fell in with steps 0.3 s apart at every tenth of them.
 - Under Wayland a jump (to a page by number, a page turn, a link, an entry
   of the contents, the way back) waits up to 30 ms for its sharp picture
-  before Emacs draws (~vellumory-jump-wait~), and shows no empty page
-  first.  Drawn empty first, the page was on the screen two frames
+  before Emacs draws (~vellumory-jump-wait~).  A page that takes longer
+  is still drawn empty first.  Drawn so, the page was on the screen two frames
   later: after 25 to 30 ms, 23 to 25 with the wait in three runs of four
   and 33 in one (sway, headless; not measured on a real display).  Under
   X the same wait was slower, and a jump does not wait there.

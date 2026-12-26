@@ -490,6 +490,14 @@ As a trial before that (the same waiting, put around the command), four
 runs each: 22 to 25 ms against 28 to 36.  Under X the wait does not
 apply; three runs there after the change, 22 to 31 ms as before.
 
+These figures are doubtful: during Vellumory's runs a window of compiler
+warnings came up and changed the layout (fixed since), and they have not
+been repeated on a quiet machine.  A repetition without that window was
+discarded, as the load rose from 6 to 24 during it.  The frames of one
+recorded run after the fix show what the wait does and does not do: one
+jump of three went straight to the sharp page, the two others drew the
+page empty first and sharp 22 and 7 ms later.
+
 ** Opening came out slower than in October (explained, 2026-12-24)
 In the table of 2026-12-24 in the README, beside Alberti's pdf-tools, Vellumory's
 own opening came out slower than in October (143–209 ms against 64–72 ms on
