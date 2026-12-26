@@ -521,7 +521,20 @@ to 7 (median, and the least and the greatest of ten):
 Vellumory opens sooner.  Of a jump it shows something sooner and the sharp
 page later: its jump had settled first in three pairs of ten, and 2.4 ms
 later in the mean.  Its worst steps were 80 and 63 ms in two runs, longer
-than any of the other's; what delayed them was not looked at.
+than any of the other's.
+
+Steps that long did not come again in twelve runs with a trace inside
+Emacs, but a wait did: the refresh at rest took 21 ms with under 2 ms of
+processor time, 81 times.  It saved the reading position.  ext4 writes to
+the disk at once what replaces a file, by truncating it or by a rename over
+it, and the caller waits: 12 ms in the median and up to 61 in a trace of
+the system calls.  The save at rest removes the old file first now: 0.5 ms
+against 11.7 in the median of forty each, the worst 9 against 20.  In
+twelve runs after it 13 refreshes took over 5 ms, 9 of them waiting, and
+the worst step was 23.7 ms (32.3 before).  The waits left fall on any
+operation, making a directory too, while others keep the disk busy.  The
+benchmark meets these saves more often than a reader does: driven by Lisp,
+Emacs counts as resting all the while.
 
 ** Opening came out slower than in October (explained, 2026-12-24)
 In the table of 2026-12-24 in the README, beside Alberti's pdf-tools, Vellumory's

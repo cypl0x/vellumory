@@ -1780,7 +1780,9 @@ password is still veraPDF's error, and nothing of the copy stays."
                 ((symbol-function 'vellumory--reading-position) (lambda (&rest _) position))
                 ((symbol-function 'vellumory--theme-state) (lambda () nil))
                 ((symbol-function 'vellumory--view-state) (lambda () nil))
-                ((symbol-function 'vellumory--save-position) (lambda () (cl-incf saved))))
+                ((symbol-function 'vellumory--save-position)
+                 ;; Without waiting for the disk: a key may come meanwhile.
+                 (lambda (&optional quick) (should quick) (cl-incf saved))))
         (vellumory--save-position-rested)
         (vellumory--save-position-rested)
         (should (= saved 1))
@@ -1793,6 +1795,33 @@ password is still veraPDF's error, and nothing of the copy stays."
         (setq idle 2)
         (vellumory--save-position-rested)
         (should (= saved 2))))))
+
+(ert-deftest vellumory-position-saved-quickly-leaves-the-content-s ()
+  "A quick save replaces the file's own state only, and never renames over it."
+  (let ((vellumory-state-directory (make-temp-file "vellumory-state-" t))
+        (position '((page . 1) (y . 0) (zoom . 1.0))) (rename (symbol-function 'rename-file)) over)
+    (unwind-protect
+        (with-temp-buffer
+          (setq-local vellumory--file "/doc.pdf" vellumory--pages [t] vellumory--hash "abc")
+          (cl-letf (((symbol-function 'vellumory--reading-position) (lambda (&rest _) position))
+                    ((symbol-function 'vellumory--theme-state) #'ignore)
+                    ((symbol-function 'vellumory--view-state) #'ignore)
+                    ((symbol-function 'rename-file)
+                     (lambda (from to &optional ok) (push (file-exists-p to) over) (funcall rename from to ok))))
+            (vellumory--save-position)
+            (setq position '((page . 7) (y . 40) (zoom . 1.0)) over nil)
+            (vellumory--save-position t)
+            (should (equal over '(nil)))
+            (should (= (file-modes (vellumory--state-file)) #o600))
+            (should (= (length (directory-files vellumory-state-directory nil "[^.]")) 2))
+            (should (= (alist-get 'page (vellumory--load-position)) 7))
+            ;; The file's own state lost: the content's, as last saved in full.
+            (write-region "" nil (vellumory--state-file) nil 'quiet)
+            (should (= (alist-get 'page (vellumory--load-position)) 1))
+            (vellumory--save-position)
+            (delete-file (vellumory--state-file))
+            (should (= (alist-get 'page (vellumory--load-position)) 7))))
+      (delete-directory vellumory-state-directory t))))
 
 (ert-deftest vellumory-cursor-does-not-blink-over-a-page ()
   "Blinking rests while the selected window shows a document, and only then."

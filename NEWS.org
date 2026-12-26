@@ -72,6 +72,11 @@ where the prebuilt archives are.
   Emacs draws: ~vellumory-jump-wait~, in seconds.  Off by default: with
   30 ms the sharp page came no sooner on average (ten pairs of runs, sway,
   headless; not measured on a real display).
+- Saving the reading position at rest no longer waits for the disk.  On
+  ext4 a file that replaces another is written out at once, and Emacs
+  waited 12 ms, 60 at times; a key pressed just then was shown late.  Now
+  it takes under 1 ms as a rule.  Closing the document and quitting save
+  as before.
 - No window of warnings while reading in an Emacs that compiles packages
   natively.  Four files used functions and variables of others without
   declaring them (~vellumory-open~ and ~dired-get-marked-files~ in the

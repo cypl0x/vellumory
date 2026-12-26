@@ -2205,36 +2205,48 @@ Return POSITION, without its zoom when that was one of the other view."
   (if (eq (equal (alist-get 'zoom_of position) "book") (and vellumory--book-view t)) position
     (assq-delete-all 'zoom (copy-alist position))))
 
-(defun vellumory--save-position ()
+(defun vellumory--save-position (&optional quick)
   "Save the reading position for this file and for its content hash.
 With it the page colours and the view, when they were chosen for this
 document alone.
-Each state file is written whole and renamed into place."
+Each state file is written whole and renamed into place.
+A file system such as ext4 writes to the disk at once what replaces a
+file, and the caller waits: 12 ms, 60 at times.  With QUICK the file's
+own state is removed first, which takes under 1 ms.  Should Emacs or the
+machine stop just then, the state kept for the content is still there, as
+it was last saved: QUICK leaves that alone."
   (when (and vellumory--file vellumory--pages)
     (when-let* ((position (or (vellumory--reading-position) vellumory--last-position)))
       (make-directory vellumory-state-directory t)
       (set-file-modes vellumory-state-directory #o700)
       (let ((json (json-serialize (append position (vellumory--theme-state) (vellumory--view-state)
                                           `((hash . ,(or (cadr (vellumory--state-keys)) "")))))))
-        (dolist (key (vellumory--state-keys))
-          (let ((temporary (make-temp-file (expand-file-name ".position-" vellumory-state-directory))))
+        (dolist (key (if quick (list nil) (vellumory--state-keys)))
+          (let ((temporary (make-temp-file (expand-file-name ".position-" vellumory-state-directory)))
+                (file (vellumory--state-file key)))
             (unwind-protect
-                (progn (with-temp-file temporary (insert json))
-                       (rename-file temporary (vellumory--state-file key) t))
+                (progn
+                  ;; Appended to the empty file: truncating it counts as replacing.
+                  (let ((coding-system-for-write 'no-conversion)) (write-region json nil temporary t 'quiet))
+                  (when quick (delete-file file))
+                  (rename-file temporary file t))
               (when (file-exists-p temporary) (delete-file temporary)))))))))
 
 (defun vellumory--save-position-rested ()
   "Save the reading position if Emacs has rested two seconds and it changed.
 Called by the refresh that runs every second of rest: no timer of its own, which
 at a round idle time meets the cursor's blinking and whatever else waits
-for that moment, and a key that comes then is shown a frame late."
+for that moment, and a key that comes then is shown a frame late.
+Nor does it wait for the disk, which would hold up such a key: the save
+is a quick one, see `vellumory--save-position'."
   (when-let* ((idle (current-idle-time))
               ((>= (float-time idle) 2))
               (vellumory--file) (vellumory--pages)
               (state (list (or (vellumory--reading-position) vellumory--last-position)
                            (vellumory--theme-state) (vellumory--view-state)))
               ((not (equal state vellumory--state-saved))))
-    (vellumory--save-position)
+    ;; Emacs 29 waits for the disk by itself, unless told not to.
+    (let ((write-region-inhibit-fsync t)) (vellumory--save-position t))
     (setq vellumory--state-saved state)))
 
 (defun vellumory--save-positions ()
