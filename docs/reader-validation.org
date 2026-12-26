@@ -475,6 +475,22 @@ is mostly decoding strips ahead (37 ms) and collecting garbage at rest (32
 ms).  emacs-reader decodes nothing there: it keeps whole pages, and held 330
 MiB against 176.
 
+Fewer decoded strips are kept since: those within one screen of the window,
+not two.  Five pairs of runs, the order swapped each time: 170 MiB in every
+run with one, 174 with two (180 in one run, see below), steps and CPU alike.  Evince
+held 170 in the runs above, DocView 147.  Scrolling back 60 steps
+took the same time with both (median 1.2 to 1.3 ms with the redisplay, every strip
+sharp), and so did paging back a screen at a time, 0.15 s apart or
+slower.  With a key held (a screen each 33 or 70 ms) 3 screens of 21 were sharp at
+once with one screen kept, 6 with two and none with none; the others were
+sharp after 8 to 12 ms in the median, 23 at worst.
+
+The run of 180 MiB, the first of them, also had a wheel step of 523 ms and
+2.15 s of CPU.  That was the benchmark's fault: it had made the =.elc= files anew,
+Emacs passes over native code older than those, and so it compiled the
+Lisp again beside the run.  The benchmark compiles such files first now.
+Earlier first runs after a change of the Lisp may have suffered from it.
+
 ** Under Wayland again (2026-12-26)
 The run of 2026-12-24 above again after the timers went: sway headless,
 pinned Emacs 32.0.50 pgtk, tracemonkey, three runs, driven by Lisp as

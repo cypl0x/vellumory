@@ -59,6 +59,9 @@ where the prebuilt archives are.
 - A comparison started from the history tree (~d~) opens in the tree's
   window, not over the document, where what was added is highlighted.  ~q~
   leads back to the tree.
+- One screen of decoded pages is kept above and below the window in place
+  of two (~vellumory-retain-screens~): 170 MiB in place of 174 after 60 steps
+  through ISO 32000-1 in a window of 1280 by 1000 pixels.
 - ~e E~ (~vellumory-encrypt~) can allow single kinds of change, in any
   combination: assembly, forms, annotations, other.  qpdf's levels, which
   were all it offered, each include those below (qpdf's =--assemble=,

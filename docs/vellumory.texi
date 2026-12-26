@@ -6075,7 +6075,7 @@ Screens rendered ahead of and
 @defopt vellumory-retain-screens
 Decoded images within this many
   screens of a window are kept; those further away are released.  Default:
-  @code{2.0}.
+  @code{1.0}.
 @end defopt
 
 @defopt vellumory-gc-threshold

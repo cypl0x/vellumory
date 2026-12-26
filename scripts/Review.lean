@@ -1282,8 +1282,10 @@ def screenBench (p : Parsed) : IO UInt32 := do
   -- this Emacs compiles natively, native code.  Byte code alone would have
   -- Emacs compile lisp/ in the background while the reading is timed, from
   -- the first redisplay on (50 ms for loading `compile', then the compilers
-  -- beside the measurement).  Only what changed is compiled again.
-  let compile := "(progn (setq byte-compile-warnings nil warning-minimum-level :error) (dolist (f (directory-files \"lisp\" t \"^vellumory.*[.]el$\")) (unless (string-match-p \"autoloads\" f) (when (file-newer-than-file-p f (concat f \"c\")) (byte-compile-file f)) (when (and (featurep 'native-compile) (native-comp-available-p) (not (comp-lookup-eln f))) (native-compile f)))))"
+  -- beside the measurement).  Only what changed is compiled again, and what
+  -- has a newer .elc: Emacs passes over native code older than that, and
+  -- compiled a run's Lisp beside it once (a step of 523 ms, 2 s of CPU).
+  let compile := "(progn (setq byte-compile-warnings nil warning-minimum-level :error) (dolist (f (directory-files \"lisp\" t \"^vellumory.*[.]el$\")) (unless (string-match-p \"autoloads\" f) (when (file-newer-than-file-p f (concat f \"c\")) (byte-compile-file f)) (when (and (featurep 'native-compile) (native-comp-available-p) (let ((eln (comp-lookup-eln f))) (or (not eln) (file-newer-than-file-p (concat f \"c\") eln)))) (native-compile f)))))"
   let compiled ← IO.Process.output { cmd := emacs, args := #["-Q", "--batch", "-L", (root / "lisp").toString, "--eval", compile] }
   unless compiled.exitCode == 0 && (← (root / "lisp/vellumory.elc").pathExists) do
     IO.println s!"note: lisp/ could not be compiled: Vellumory's figures will be too slow\n{compiled.stderr.trimAscii}"

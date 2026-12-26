@@ -166,8 +166,11 @@ back; not the matches of a search, which arrive from the worker."
 (defcustom vellumory-prefetch-screens '(1.0 . 0.5)
   "Screens rendered ahead of and behind the direction of motion when idle."
   :type '(cons number number))
-(defcustom vellumory-retain-screens 2.0
-  "Decoded images within this many screens of a window are kept." :type 'number)
+(defcustom vellumory-retain-screens 1.0
+  "Decoded images within this many screens of a window are kept.
+More of them take memory, and spare a moment's wait when a key is held to
+page back over what was just read."
+  :type 'number)
 (defcustom vellumory-theme nil
   "Page colours: nil, the original; `tint', the theme's foreground and background;
 `invert', inverted luminance (dark pages, hues kept); `auto', inverted while

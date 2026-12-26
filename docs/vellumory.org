@@ -4027,7 +4027,7 @@ reason.
   behind the direction of motion when Emacs is idle.  Default: ~(1.0 . 0.5)~.
 - User Option: vellumory-retain-screens :: Decoded images within this many
   screens of a window are kept; those further away are released.  Default:
-  ~2.0~.
+  ~1.0~.
 - User Option: vellumory-gc-threshold :: The garbage collection threshold
   while reading moves and while pages are laid out; garbage is collected
   once reading rests.  Default: ~67108864~ (64 MiB).
