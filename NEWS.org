@@ -68,12 +68,10 @@ where the prebuilt archives are.
   ran every second runs only while Emacs rests, for the same reason: it
   fell in with steps 0.3 s apart at every tenth of them.
 - Under Wayland a jump (to a page by number, a page turn, a link, an entry
-  of the contents, the way back) waits up to 30 ms for its sharp picture
-  before Emacs draws (~vellumory-jump-wait~).  A page that takes longer
-  is still drawn empty first.  Drawn so, the page was on the screen two frames
-  later: after 25 to 30 ms, 23 to 25 with the wait in three runs of four
-  and 33 in one (sway, headless; not measured on a real display).  Under
-  X the same wait was slower, and a jump does not wait there.
+  of the contents, the way back) can wait for its sharp picture before
+  Emacs draws: ~vellumory-jump-wait~, in seconds.  Off by default: with
+  30 ms the sharp page came no sooner on average (ten pairs of runs, sway,
+  headless; not measured on a real display).
 - No window of warnings while reading in an Emacs that compiles packages
   natively.  Four files used functions and variables of others without
   declaring them (~vellumory-open~ and ~dired-get-marked-files~ in the

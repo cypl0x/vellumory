@@ -149,16 +149,15 @@ right for a /Direction of right to left, and the contents sidebar for
   "Render sharp tiles immediately, even while moving, below this many milliseconds.
 The estimate comes from the worker's measured cost for this document."
   :type 'number)
-(defcustom vellumory-jump-wait 0.03
+(defcustom vellumory-jump-wait nil
   "Seconds a jump waits for its sharp page before Emacs draws, under Wayland.
-There a page drawn empty first puts the sharp one two frames later: on a
-headless sway the page was on the screen after 23 to 25 ms with the wait
-in three runs of four (33 in one) and 25 to 30 ms without.  A page whose
-tiles take longer than the wait is still drawn empty first.  Under X it
-is the other way round (30 to 35 ms against 22 to 27), so a jump waits
-only on a Wayland display.  It does not
+nil, the default, never waits.  With 0.03 a page whose tiles arrive in time
+is not drawn empty first; the first change on the screen comes later, and
+the sharp page came no sooner on average in ten pairs of runs on a headless
+sway.  A page that takes longer is still drawn empty first.  Under X the
+sharp page came later with the wait, so a jump never waits there.  It does not
 wait for a page whose rendering is expected to take longer than this, nor
-while more input is pending.  nil never waits.  Jumps are those to a page
+while more input is pending.  Jumps are those to a page
 by its number, page turns, links, entries of the contents and the way
 back; not the matches of a search, which arrive from the worker."
   :type '(choice (const :tag "Never" nil) number))

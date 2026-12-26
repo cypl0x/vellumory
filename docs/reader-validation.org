@@ -498,6 +498,14 @@ recorded run after the fix show what the wait does and does not do: one
 jump of three went straight to the sharp page, the two others drew the
 page empty first and sharp 22 and 7 ms later.
 
+The machine did not become quiet in three hours, so the wait was measured
+in ten pairs of runs, on and off in turn and the order swapped each time,
+under a load of 6 to 17 on 12 processors.  The jump had settled sooner with
+the wait in six pairs of ten; the mean difference was 0.9 ms (medians 37.6
+ms on, 40.0 off; the pairs differed by up to 33 ms either way).  The first
+change came later with it, 22 ms against 16 in the median.  That is no
+clear gain, and the wait is off by default since.
+
 ** Opening came out slower than in October (explained, 2026-12-24)
 In the table of 2026-12-24 in the README, beside Alberti's pdf-tools, Vellumory's
 own opening came out slower than in October (143–209 ms against 64–72 ms on

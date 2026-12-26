@@ -4014,9 +4014,10 @@ reason.
 - User Option: vellumory-refine-delay :: Seconds without motion before
   previews are replaced by sharp tiles.  Default: ~0.09~.
 - User Option: vellumory-jump-wait :: Seconds a jump to a page waits for
-  its sharp picture before Emacs draws, on a Wayland display (0.03; nil
-  never waits).  There a page drawn empty first puts the sharp one two
-  frames later.  Under X a jump does not wait: there it was slower.
+  its sharp picture before Emacs draws, on a Wayland display.  Default:
+  ~nil~, which never waits.  With ~0.03~ a page whose tiles arrive in time is
+  not drawn empty first, but the sharp one came no sooner on average.  Under X a jump never waits:
+  there it was slower.
 - User Option: vellumory-immediate-budget :: Render sharp tiles at once, even
   while moving, if the worker's measured cost for this document says they
   take less than this many milliseconds.  Default: ~14~.
