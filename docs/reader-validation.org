@@ -371,9 +371,17 @@ ISO 32000-1, Emacs 32.0.50 pgtk on Xvfb, =screenbench --keys --steps=, runs
 of Vellumory and Evince in turn, load 2 to 3.
 
 Steps shown a frame late (13 to 27 ms in place of 4 to 7) each had a timer
-of Vellumory's or of Emacs's run just before the input: after a timer Emacs
-redisplays, and on a GTK display every redisplay draws the frame anew
-(=pgtk_frame_up_to_date=), so the step's picture waits for the next frame.
+of Vellumory's or of Emacs's run just before the input, and what it drew
+took the frame: the step's picture waits for the next one.  It is the
+drawing, not the timer.  With a timer that does nothing, five or twenty
+times a second, no step was late: Vellumory in five runs, emacs-reader
+and DocView in four each.  With one twenty times a second that updates
+the mode lines, 9 and 0 of the 30 keys and 26 and 18 of the 30 wheel
+notches were late; with one that refreshes the view, 5 to 25 of the
+notches in three runs of four.  (Until this was measured the notes here said that every redisplay
+draws the frame anew, after =pgtk_frame_up_to_date= in Emacs's source:
+the empty timer shows that a redisplay with nothing to draw costs no
+frame.)
 Found by a log of commands, timers and redisplays taken inside the
 benchmark's run, and by varying the pause before the slow step; three
 causes guessed before that (the pointer hidden while typing, mouse

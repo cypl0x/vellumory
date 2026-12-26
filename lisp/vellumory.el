@@ -1007,8 +1007,9 @@ Emacs would keep them for `image-cache-eviction-delay' (300 seconds): the
 screen benchmark saw Emacs grow by 45-78 MB in one run.  Freeing an image
 redraws its frame, so this waits until the view has rested half a second.
 It waits by an idle timer: one that looked every half second ran between
-the steps of reading, and on a GTK display a step that comes just after a
-timer is shown a frame late.  Only a view that moves while Emacs is idle,
+the steps of reading, and on a GTK display a step that comes within a
+frame after something else was drawn is shown a frame late.  Only a view
+that moves while Emacs is idle,
 as an animation does, is waited for by the clock."
   (let ((rest (- (float-time) vellumory--gc-activity)))
     (if (or (< rest 0.5) (vellumory--animating-p) (input-pending-p))
@@ -1611,11 +1612,13 @@ margin changed, keeping every window's place."
 (defun vellumory--tick-again (buffer)
   "Schedule the next refresh of BUFFER, after another second of rest.
 By an idle timer, which input puts off: while a document is read nothing
-runs between its steps.  On a GTK display any timer that runs within a
-frame before a key or a wheel notch makes the step's picture wait for the
-next frame (measured with an empty timer: runs of steps shown after 19 ms
-in place of 5; and the refresh that ran every second by the clock fell
-in with steps 0.3 s apart at every tenth of them)."
+runs between its steps.  On a GTK display a timer whose work is drawn
+within a frame before a key or a wheel notch makes the step's picture
+wait for the next frame.  Measured with timers twenty times a second: one
+that does nothing delays no step, one that updates the mode lines or
+refreshes the view delays up to 26 of 30 (13 to 19 ms in place of 5); and
+the refresh that ran every second by the clock fell in with steps 0.3 s
+apart at every tenth of them."
   (when (timerp vellumory--timer) (cancel-timer vellumory--timer))
   (setq vellumory--timer
         (and-let* ((idle (current-idle-time)))
@@ -1722,9 +1725,10 @@ Without idle time, in batch, at once."
 (defun vellumory--cursor-rests (&rest _)
   "Stop the cursor's blinking while the selected window shows a document.
 A page has no cursor.  Its blinking still is a timer twice a second for
-ten blinks after every command, each with a redisplay, which on a GTK
-display is a frame drawn anew; a key that comes just after one is shown
-a frame late.  Elsewhere the cursor blinks as before."
+ten blinks after every command.  With the saving of the position, which
+ran at the same moment, it made the first key after two seconds of rest
+a frame late; how much of that was the blinking alone was not measured.
+Elsewhere the cursor blinks as before."
   (when (bound-and-true-p blink-cursor-mode)
     (if (with-current-buffer (window-buffer (selected-window))
           (and (derived-mode-p 'vellumory-mode) (null cursor-type)))

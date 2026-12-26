@@ -48,7 +48,7 @@ where the prebuilt archives are.
   when it stopped (veraPDF's =--defaultflavour= and =--maxfailures=).
 - While a document is read its view is no longer refreshed five times a
   second, but once when input has stopped for 0.2 s and once a second.
-  On a GTK display a timer that runs just before a key or a wheel notch
+  On a GTK display what a timer draws just before a key or a wheel notch
   makes the step's picture wait for the next frame (about 19 ms in place
   of 5); runs of such steps came from that refresh.
 - ~e E~ (~vellumory-encrypt~) can allow single kinds of change, in any
@@ -58,9 +58,9 @@ where the prebuilt archives are.
 - The cursor does not blink while the selected window shows a document,
   which has none, and the reading position is saved by the refresh that
   runs every second, once Emacs rested two seconds and only when it
-  changed.  Both were timers of their own: on a GTK display a key that
-  comes just after a timer is shown a frame late, and the position was
-  written after every pause, changed or not.
+  changed.  Both were timers of their own, and ran together two seconds
+  after the last key: a key that came then was shown a frame late, and
+  the position was written after every pause, changed or not.
 - The pixels of pages scrolled out of view are freed by an idle timer.
   The timer that looked every half second whether reading had rested ran
   between its steps too, and a wheel notch just after it was shown a
