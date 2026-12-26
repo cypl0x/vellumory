@@ -2091,7 +2091,7 @@ it (`scroll-other-window' follows the remap since Emacs 28), and by
     (with-selected-window reader
       (vellumory-first-page)
       (vellumory-gui--settle))
-    (with-current-buffer buffer (cancel-timer vellumory--timer))
+    (with-current-buffer buffer (when (timerp vellumory--timer) (cancel-timer vellumory--timer)))
     (let ((other (with-selected-window reader (split-window-right))))
       (unwind-protect
           (with-selected-window other

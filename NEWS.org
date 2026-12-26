@@ -64,7 +64,9 @@ where the prebuilt archives are.
 - The pixels of pages scrolled out of view are freed by an idle timer.
   The timer that looked every half second whether reading had rested ran
   between its steps too, and a wheel notch just after it was shown a
-  frame late (15 to 27 ms; 6 to 7 now, as in Evince).
+  frame late (15 to 27 ms; 6 to 7 now, as in Evince).  The refresh that
+  ran every second runs only while Emacs rests, for the same reason: it
+  fell in with steps 0.3 s apart at every tenth of them.
 - A jump to a page you scrolled past quickly before no longer shows its
   coarse preview first when the sharp page comes within
   ~vellumory-immediate-budget~: scaling the preview up kept Emacs busy

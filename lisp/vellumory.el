@@ -1608,25 +1608,35 @@ margin changed, keeping every window's place."
         (vellumory--pump))))
   (vellumory--update-thumbnails))
 
+(defun vellumory--tick-again (buffer)
+  "Schedule the next refresh of BUFFER, after another second of rest.
+By an idle timer, which input puts off: while a document is read nothing
+runs between its steps.  On a GTK display any timer that runs within a
+frame before a key or a wheel notch makes the step's picture wait for the
+next frame (measured with an empty timer: runs of steps shown after 19 ms
+in place of 5; and the refresh that ran every second by the clock fell
+in with steps 0.3 s apart at every tenth of them)."
+  (when (timerp vellumory--timer) (cancel-timer vellumory--timer))
+  (setq vellumory--timer
+        (and-let* ((idle (current-idle-time)))
+          (run-with-idle-timer (time-add idle 1.0) nil #'vellumory--tick buffer))))
+
 (defun vellumory--tick (buffer)
-  "Refresh BUFFER, and schedule the next refresh of it, a second later.
+  "Refresh BUFFER, and again after every further second Emacs rests.
 Hooks report most changes of the view at once; this catches the rest, and
-so does a refresh 0.2 s after input stopped (`vellumory--idle-timer').
-It is no faster than that while a document is read: on a GTK display any
-timer that runs within a frame before a key or a wheel notch makes the
-step's picture wait for the next frame (measured with an empty timer:
-runs of steps shown after 19 ms in place of 5)."
+so does a refresh 0.2 s after input stopped (`vellumory--idle-timer'),
+which starts these."
   (when (buffer-live-p buffer)
     (with-current-buffer buffer
       (unwind-protect (progn (vellumory--refresh) (vellumory--save-position-rested))
-        (when (buffer-live-p buffer)
-          (setq vellumory--timer
-                (run-with-timer 1.0 nil #'vellumory--tick buffer)))))))
+        (when (buffer-live-p buffer) (vellumory--tick-again buffer))))))
 
 (defun vellumory--rested (buffer)
   "Refresh BUFFER, as input has stopped for a moment."
   (when (buffer-live-p buffer)
-    (with-current-buffer buffer (vellumory--refresh))))
+    (with-current-buffer buffer
+      (unwind-protect (vellumory--refresh)
+        (when (buffer-live-p buffer) (vellumory--tick-again buffer))))))
 
 (defvar-local vellumory--scroll-refresh nil "A refresh is due after a window scrolled.")
 
@@ -2196,7 +2206,7 @@ Each state file is written whole and renamed into place."
 
 (defun vellumory--save-position-rested ()
   "Save the reading position if Emacs has rested two seconds and it changed.
-Called by the refresh that runs every second: no timer of its own, which
+Called by the refresh that runs every second of rest: no timer of its own, which
 at a round idle time meets the cursor's blinking and whatever else waits
 for that moment, and a key that comes then is shown a frame late."
   (when-let* ((idle (current-idle-time))

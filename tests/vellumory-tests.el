@@ -1692,6 +1692,27 @@ password is still veraPDF's error, and nothing of the copy stays."
             (should-not (directory-files temporary nil directory-files-no-dot-files-regexp))))
       (delete-directory directory t))))
 
+(ert-deftest vellumory-refresh-only-while-emacs-rests ()
+  "The repeated refresh is an idle timer a second past the rest so far, or none."
+  (with-temp-buffer
+    (let ((idle 0.2))
+      (cl-letf (((symbol-function 'current-idle-time) (lambda () (and idle (seconds-to-time idle)))))
+        (unwind-protect
+            (progn
+              (vellumory--tick-again (current-buffer))
+              (should (timer--idle-delay vellumory--timer))
+              (should (< (abs (- (float-time (timer--time vellumory--timer)) 1.2)) 0.01))
+              (let ((first vellumory--timer))
+                (setq idle 1.2)
+                (vellumory--tick-again (current-buffer))
+                (should-not (memq first timer-idle-list))
+                (should (< (abs (- (float-time (timer--time vellumory--timer)) 2.2)) 0.01)))
+              ;; Not at rest, as when a command opens a document: nothing by the clock.
+              (setq idle nil)
+              (vellumory--tick-again (current-buffer))
+              (should-not vellumory--timer))
+          (when (timerp vellumory--timer) (cancel-timer vellumory--timer)))))))
+
 (ert-deftest vellumory-released-images-freed-at-rest ()
   "Released images are freed once reading rested, and waited for no longer than that."
   (let ((vellumory--flush-timer nil) (freed 0) (vellumory--gc-activity (float-time)))
