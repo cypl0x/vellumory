@@ -1,4 +1,6 @@
 import Vellumory.Native
+import Vellumory.Shell
+import Vellumory.Tools
 
 /-! # Preflight: checks beyond veraPDF
 
@@ -85,6 +87,31 @@ def fromInfo (info : Json) (signed : Nat) : Array Finding := Id.run do
     out := out.push (finding "note" "not-linearized"
       ("Larger than 10 MB and not linearized: on the web it shows only once fully downloaded (e L)."))
   return out
+
+/-- What qpdf SAID of the linearization of a document that says it is
+    linearized, as a finding; none if qpdf found it in order, or said
+    nothing of linearization (no PDF for it, a password it lacks). -/
+def linearizationFinding (said : String) : Option Finding :=
+  if (said.splitOn "no linearization errors").length > 1 then none
+  else if (said.splitOn "is not linearized").length > 1 then
+    some (finding "warning" "linearization-lost"
+      "Says it is linearized, but its linearization no longer holds (changed after it was linearized?): on the web it shows only once fully downloaded (e L linearizes it again).")
+  else if (said.splitOn "linearization").length > 1 then
+    some (finding "warning" "linearization-damaged"
+      s!"Its linearization has errors: {((said.splitOn "\n").filter (!·.isEmpty)).head?.getD said}")
+  else none
+
+/-- The linearization of FILE, checked by qpdf, where INFO says the document
+    is linearized: a document changed after it was linearized still says so.
+    Nothing for an encrypted document (qpdf would need its password) and
+    where qpdf cannot be run. -/
+def linearization (file : String) (info : Json) : IO (Array Finding) := do
+  -- MuPDF's word for a document without encryption is "None".
+  unless bool info "linearized" && ["", "None"].contains (str info "encryption") do return #[]
+  try
+    let out ← IO.Process.output { cmd := (← Shell.locate Tools.qpdf), args := #["--check-linearization", file] }
+    return (linearizationFinding (out.stdout ++ out.stderr)).toArray
+  catch _ => return #[]
 
 /-- All findings for an open document. -/
 def check (doc : Native.Document) : IO (Array Finding) := do

@@ -219,7 +219,9 @@ def renderCmd : Cmd := `[Cli|
 
 def runPreflight (p : Parsed) : IO UInt32 := do
   let doc ← openFile p
-  IO.println (toJson (← Preflight.check doc)).compress
+  let info ← IO.ofExcept (Json.parse (← Native.info doc))
+  let findings := (← Preflight.check doc) ++ (← Preflight.linearization (fileArg p).toString info)
+  IO.println (toJson findings).compress
   return 0
 def preflightCmd : Cmd := `[Cli|
   preflight VIA runPreflight; "Check beyond veraPDF: broken links and contents, earlier versions inside, weak encryption, scripts, unembedded fonts, page boxes."

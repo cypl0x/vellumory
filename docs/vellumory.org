@@ -2466,7 +2466,10 @@ Warnings:
 - JavaScript;
 - an XFA form;
 - fonts that are not embedded;
-- crop, trim, bleed or art boxes larger than the page.
+- crop, trim, bleed or art boxes larger than the page;
+- a document that says it is linearized and no longer is (changed after it
+  was linearized), or whose linearization tables have errors: qpdf checks
+  them.
 
 Notes:
 - composite fonts without a Unicode map, whose text cannot be copied or
@@ -2800,9 +2803,9 @@ them, run qpdf on a copy.
   =--keep-files-open=, and the limits of its parser
   (=--parser-max-nesting= and the like, =--max-stream-filters=,
   =--no-default-limits=).
-- Linearization tables :: =--check-linearization= and
-  =--show-linearization=.  Vellumory linearizes (~e L~) and says whether a
-  document is linearized; it does not check or print the hint tables.
+- Linearization tables :: =--show-linearization=.  Vellumory linearizes
+  (~e L~), and its checks have qpdf check the tables of a document that
+  says it is linearized (=--check-linearization=); it does not print them.
 - Recovery by hand :: =--password-is-hex-key=, =--show-encryption-key=,
   =--suppress-password-recovery=, =--suppress-recovery= and
   =--ignore-xref-streams=.  Rewriting a damaged document (~e c~) uses

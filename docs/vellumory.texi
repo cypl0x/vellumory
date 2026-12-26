@@ -3777,7 +3777,11 @@ an XFA form;
 @item
 fonts that are not embedded;
 @item
-crop@comma{} trim@comma{} bleed or art boxes larger than the page.
+crop@comma{} trim@comma{} bleed or art boxes larger than the page;
+@item
+a document that says it is linearized and no longer is (changed after it
+was linearized)@comma{} or whose linearization tables have errors: qpdf checks
+them.
 @end itemize
 
 Notes:
@@ -4255,9 +4259,9 @@ an attachment (the time of attaching@comma{} the file's name)@comma{} @samp{--pa
 (@samp{--parser-max-nesting} and the like@comma{} @samp{--max-stream-filters}@comma{}
 @samp{--no-default-limits}).
 @item Linearization tables
-@samp{--check-linearization} and
-@samp{--show-linearization}.  Vellumory linearizes (@code{e L}) and says whether a
-document is linearized; it does not check or print the hint tables.
+@samp{--show-linearization}.  Vellumory linearizes
+(@code{e L})@comma{} and its checks have qpdf check the tables of a document that
+says it is linearized (@samp{--check-linearization}); it does not print them.
 @item Recovery by hand
 @samp{--password-is-hex-key}@comma{} @samp{--show-encryption-key}@comma{}
 @samp{--suppress-password-recovery}@comma{} @samp{--suppress-recovery} and

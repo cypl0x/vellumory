@@ -2108,6 +2108,11 @@ def testPreflight : IO Unit := do
     "<< /Type /Outlines /First 7 0 R /Last 7 0 R /Count 1 >>",
     "<< /Title (Gone) /Parent 6 0 R /Dest [99 0 R /Fit] >>",
     "<< /S /JavaScript /JS (app.alert\\(1\\)) >>"]).toUTF8 ""
+  -- A document that says it is linearized: qpdf's word on whether it is.
+  let said := fun (text : String) => (Preflight.linearizationFinding text).map (·.code)
+  ensure (said "a.pdf: no linearization errors\n" == none && said "a.pdf is not linearized\n" == some "linearization-lost" &&
+      said "WARNING: a.pdf: linearization hint table: bad offset\n" == some "linearization-damaged" &&
+      said "a.pdf: not a PDF file\n" == none) "qpdf's word on linearization"
   let findings ← Preflight.check broken
   let found := findings.map (·.code)
   for code in ["broken-links", "broken-contents", "javascript", "box-outside-page"] do
