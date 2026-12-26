@@ -33,6 +33,9 @@ nothing to show more readily, the review frame itself."
       (redisplay t)
       (vellumory--refresh)
       (vellumory--update-thumbnails)))
+  ;; What the last refresh laid out is on the screen: positions asked of the
+  ;; window next (`posn-at-x-y') are those of the display, not of the buffer.
+  (redisplay t)
   (should (zerop (hash-table-count vellumory--inflight)))
   (should-not vellumory--search-job))
 
