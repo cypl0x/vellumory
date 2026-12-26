@@ -13,6 +13,10 @@ machine validation cannot establish the human-judged parts of PDF/UA. -/
 
 namespace Vellumory.Validate
 
+/-- veraPDF's option that makes it read a file whatever its name ends in.
+    Without it a PDF not called `.pdf` is no file to it ("no files"). -/
+def anyName : String := "--nonpdfext"
+
 /-- veraPDF built-in flavours (`--flavour`); "0" detects from metadata. -/
 def flavours : List String :=
   ["0", "1a", "1b", "2a", "2b", "2u", "3a", "3b", "3u", "4", "4e", "4f", "ua1", "ua2", "wt1r", "wt1a"]
@@ -203,7 +207,7 @@ def policyChecks (xml : String) : Array (String × Array Json) := Id.run do
 def runPolicy (files : Array String) (target : Array String) (policy : String) :
     IO (Array (String × Array Json)) := do
   unless ← System.FilePath.pathExists policy do throw <| IO.userError s!"no such policy file: {policy}"
-  let args := #["--format", "xml"] ++ target ++ #["--policyfile", policy] ++ files
+  let args := #["--format", "xml", anyName] ++ target ++ #["--policyfile", policy] ++ files
   let result ← Shell.run <| Shell.capture { program := ← Shell.locate Tools.verapdf, args }
   -- A policy that cannot be read ends veraPDF with 1, as an invalid document does.
   if result.stdout.trimAscii.isEmpty then
@@ -319,7 +323,7 @@ def runOpened (file : String) (flavour : String) (maxChecks : Nat) (profile poli
     (passed : Bool) (extent : Array String) (access : Array String) : IO (Except String Json) := do
   let target := (← target flavour profile) ++ extent ++ access
   -- --passed: the rules the document keeps are in the report too.
-  let args := #["--format", "json"] ++ target ++ (if passed then #["--passed"] else #[]) ++
+  let args := #["--format", "json", anyName] ++ target ++ (if passed then #["--passed"] else #[]) ++
     #["--maxfailuresdisplayed", toString maxChecks, file]
   let (report, checks) ← withPolicy #[file] target policy do
     let result ← Shell.run <| Shell.capture { program := ← Shell.locate Tools.verapdf, args }
@@ -365,7 +369,7 @@ def runMany (files : Array String) (flavour : String) (maxChecks : Nat := 20)
     (defaultFlavour : Option String := none) : IO (Array Json) := do
   let target := (← target flavour profile) ++ (← extent maxFailures defaultFlavour)
   if files.isEmpty then return #[]
-  let args := #["--format", "json"] ++ target ++ #["--maxfailuresdisplayed", toString maxChecks] ++ files
+  let args := #["--format", "json", anyName] ++ target ++ #["--maxfailuresdisplayed", toString maxChecks] ++ files
   let ((report, exitCode), checks) ← withPolicy files target policy do
     let result ← Shell.run <| Shell.capture { program := ← Shell.locate Tools.verapdf, args }
     checkProfile profile result.stdout result.stderr

@@ -2443,6 +2443,28 @@ validate against, or give yours names in the option below.
   report says that veraPDF stopped, and its counts are of what was checked
   until then.  Default: ~nil~, everything is checked.
 
+** What of veraPDF is not offered
+#+cindex: veraPDF, options not offered
+
+Of the 29 options that veraPDF 1.30 lists (=verapdf --help=), these are
+not offered, and for these reasons.
+
+- Done by Vellumory itself :: =--recurse= and =--processes=: Dired hands
+  the files over, and one veraPDF checks them all.  =--list=: ~V~ offers
+  the built-in profiles.  =--progress= and =--debug= print to a terminal
+  what the mode line shows.
+- For veraPDF's other reports :: =--verbose= belongs to its text report
+  and =--profilesWiki= to the links of its HTML report; Vellumory reads
+  the JSON report, which has every failed check.
+- Would take away :: =--disableerrormessages= leaves the explanation out
+  of each failed check, which the report shows.
+- =--config= :: reads settings from veraPDF's configuration files in place
+  of options.  Vellumory gives every setting as an option, so that a
+  validation does not depend on files outside the document.
+
+Used and not named above: =--nonpdfext= always, so that a PDF is validated
+whatever its name ends in.
+
 ** Checks beyond veraPDF
 #+cindex: preflight
 

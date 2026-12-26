@@ -184,6 +184,7 @@ Inspecting documents
 * Fonts@comma{} images and other objects: Fonts images and other objects. 
 * Signatures::
 * Validating PDF/A@comma{} PDF/UA and WTPDF: Validating PDF/A PDF/UA and WTPDF. 
+* What of veraPDF is not offered::
 * Checks beyond veraPDF::
 * The PDF syntax view::
 
@@ -3408,6 +3409,7 @@ without@comma{} signed@comma{} encrypted@comma{} archival.  Vellumory shows you 
 * Fonts@comma{} images and other objects: Fonts images and other objects. 
 * Signatures::
 * Validating PDF/A@comma{} PDF/UA and WTPDF: Validating PDF/A PDF/UA and WTPDF. 
+* What of veraPDF is not offered::
 * Checks beyond veraPDF::
 * The PDF syntax view::
 @end menu
@@ -3738,6 +3740,36 @@ After how many failed
   report says that veraPDF stopped@comma{} and its counts are of what was checked
   until then.  Default: @code{nil}@comma{} everything is checked.
 @end defopt
+
+@node What of veraPDF is not offered
+@section What of veraPDF is not offered
+
+@cindex veraPDF, options not offered
+
+Of the 29 options that veraPDF 1.30 lists (@samp{verapdf --help})@comma{} these are
+not offered@comma{} and for these reasons.
+
+@table @asis
+@item Done by Vellumory itself
+@samp{--recurse} and @samp{--processes}: Dired hands
+the files over@comma{} and one veraPDF checks them all.  @samp{--list}: @code{V} offers
+the built-in profiles.  @samp{--progress} and @samp{--debug} print to a terminal
+what the mode line shows.
+@item For veraPDF's other reports
+@samp{--verbose} belongs to its text report
+and @samp{--profilesWiki} to the links of its HTML report; Vellumory reads
+the JSON report@comma{} which has every failed check.
+@item Would take away
+@samp{--disableerrormessages} leaves the explanation out
+of each failed check@comma{} which the report shows.
+@item @samp{--config}
+reads settings from veraPDF's configuration files in place
+of options.  Vellumory gives every setting as an option@comma{} so that a
+validation does not depend on files outside the document.
+@end table
+
+Used and not named above: @samp{--nonpdfext} always@comma{} so that a PDF is validated
+whatever its name ends in.
 
 @node Checks beyond veraPDF
 @section Checks beyond veraPDF

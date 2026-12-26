@@ -364,6 +364,15 @@ def testValidateAndOcr : IO Unit := do
       s!"--passed lists every rule kept: {(statuses every).size} rules"
     ensure (((statuses every).filter (· != "passed")).size == (statuses report).size && !(statuses report).contains "passed")
       "the failed rules are the same with and without --passed"
+    -- A PDF by any name: veraPDF alone reads only files called .pdf.
+    let unnamed := dir / "document"
+    IO.FS.writeBinFile unnamed (← IO.FS.readBinFile file)
+    let other ← Validate.run unnamed.toString "2b"
+    ensure ((other.getObjValAs? Nat "failed_checks").toOption == (report.getObjValAs? Nat "failed_checks").toOption)
+      s!"a PDF not called .pdf is validated: {other.compress.take 200}"
+    let many ← Validate.runMany #[unnamed.toString, file.toString] "2b"
+    ensure (many.size == 2 && many.all fun row => (row.getObjValD "error").isNull)
+      s!"and in a batch: {(toJson many).compress.take 300}"
     -- veraPDF's log is there when asked for, a list, and not otherwise.
     let logged ← Validate.run file.toString "2b" (logs := true)
     ensure ((logged.getObjValAs? (Array Json) "logs").toOption.isSome && (report.getObjValD "logs").isNull)

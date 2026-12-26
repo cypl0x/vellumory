@@ -109,7 +109,7 @@ def run (file : String) (only : List String := []) (password : String := "") : I
         throw <| IO.userError s!"unknown kind of object {kind}; one of {", ".intercalate kinds}"
     let wanted := if only.isEmpty then kinds else only
     let extract := fun (file : String) (access : Array String) => do
-      let args := #["--off", "--format", "xml", "--extract", ",".intercalate wanted] ++ access ++ #[file]
+      let args := #["--off", "--format", "xml", "--nonpdfext", "--extract", ",".intercalate wanted] ++ access ++ #[file]
       Shell.run <| Shell.capture { program := ← Shell.locate Tools.verapdf, args }
     let first ← Validate.withPassword password (extract file)
     -- veraPDF cannot read some encrypted documents: see `Validate.withDecrypted`.
