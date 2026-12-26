@@ -427,6 +427,12 @@ frame of a jump comes sooner in Evince (6–9 ms), Okular (6–9) and Papers
 (13–18): for Evince that frame is the empty page shown above; Okular's and
 Papers' were not looked at.
 
+The CPU of the steps is not the timers that follow each of them: three
+runs each in turn, 310–320 ms as it is, 260–290 without the timer that
+asks for sharp tiles 0.1 s after a move, 290 without the collection at
+rest, 290–320 without Emacs's =show-paren-mode=.  What the rest is spent
+on, between Emacs and the worker, was not measured.
+
 ** Opening came out slower than in October (explained, 2026-12-24)
 In the table of 2026-12-24 in the README, beside Alberti's pdf-tools, Vellumory's
 own opening came out slower than in October (143–209 ms against 64–72 ms on
