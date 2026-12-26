@@ -549,6 +549,31 @@ One run of the fourteen with it had a step of 170 ms, which was not traced.
 The rest of the time is the display's: after a redisplay pgtk was busy for
 5 to 6 ms, with a plain text buffer too.
 
+Beside Alberti's pdf-tools once more with this change, ten pairs as
+before.  The load was less even, 4 to 25, and the slow runs of both fall
+where it was high (median, and the least and the greatest of ten):
+
+| Measure          | Vellumory             | pdf-tools, Alberti's  |
+|------------------+-----------------------+-----------------------|
+| Open: settled    | 131 ms (85–999)       | 716 ms (569–1285)     |
+| Jump: first      | 14.9 ms (7.6–27.2)    | 24.5 ms (17.7–62.5)   |
+| Jump: settled    | 28.3 ms (18.6–57.8)   | 24.5 ms (17.7–62.5)   |
+| Step: median     | 12.2 ms (8.5–16.3)    | 15.8 ms (9.2–16.6)    |
+| Step: worst      | 22.4 ms (13.3–89.0)   | 33.8 ms (23.4–56.7)   |
+
+Vellumory's jump had settled first in four pairs of ten, and 2.9 ms later
+in the mean: still behind.  Its two longest steps, 89 and 60 ms, came in
+runs during which the load doubled.  Twelve traced runs after these, at a
+lower load, had none over 22.1 ms, so the step of 170 ms remains
+unexplained.
+
+One opening of the ten settled only after 999 ms, at a load of 5 to 6.
+The refresh that Vellumory makes after a second of rest falls there, and
+could have shown a tile that was missed before.  That was not seen again:
+of 150 openings, each with a new worker, every one had its tiles in view
+sharp after 46 to 191 ms (median 60, measured inside Emacs), and the
+refresh found nothing to change.  The cause is not known.
+
 ** Opening came out slower than in October (explained, 2026-12-24)
 In the table of 2026-12-24 in the README, beside Alberti's pdf-tools, Vellumory's
 own opening came out slower than in October (143–209 ms against 64–72 ms on
