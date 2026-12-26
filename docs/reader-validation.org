@@ -400,6 +400,33 @@ page followed 10 ms later by the sharp one in the third. So the page can be
 read after about 25 ms in Vellumory and about 37 ms in Evince; only the
 empty page comes sooner there.
 
+Every viewer again after these changes (=screenbench --keys --runs 3=, the
+viewers in turn, load 2; ranges over the three runs; a jump counts when its
+picture has settled, a step by its worst first change; ms and MiB):
+
+| Viewer              | Open: settled | Jump: settled | Key: median, worst  | Wheel: median, worst | CPU, 60 steps | RSS       |
+|---------------------+---------------+---------------+---------------------+----------------------+---------------+-----------|
+| Vellumory           | 98–132        | 22–28         | 4.2–4.5, 6.4–8.0    | 4.1–5.1, 6.8–7.0     | 290–310       | 174       |
+| pdf-tools           | 523–622       | 21–23         | 4.1–5.2, 32–62      | 5.4–6.9, 68–96       | 2600–2690     | 2220–2242 |
+| pdf-tools, roll     | 527–582       | 34–39         | 4.2–5.4, 34–66      | 5.4–5.7, 46–95       | 1440–1530     | 773–1186  |
+| pdf-tools (alberti) | 839–1005      | 34–39         | 5.2–5.6, 53–69      | 5.7–6.3, 81–121      | 1480–1640     | 709–745   |
+| pdf-tools (vimura)  | 732–889       | 332–350       | 3.7–4.9, 48–114     | 4.1–5.8, 255–262     | 8580–8880     | 1316–1350 |
+| DocView             | 181–1168      | 132–145       | 4.3–4.5, 195–268    | 3.4–4.3, 112–126     | 450–500       | 147       |
+| emacs-reader        | 217–277       | 51–63         | 3.7–4.6, 6.4–6.8    | 4.3–4.6, 25–32       | 170–190       | 304–318   |
+| doc-tools           | 4499–4804     | 167–181       | 3.9–4.8, 8.1–10.6   | 3.6–4.6, 6.4–7.1     | 400–440       | 928       |
+| EAF                 | 833–874       | no key input  | no key input        | 8.0–17.2, 47–59      | 330–350       | 316–324   |
+| Papers              | 505–725       | 44–53         | 31–39, 38–47        | 16.5–19.5, 23–25     | 4800–5030     | 198       |
+| Evince              | 553–577       | 27–29         | 3.6–4.7, 6.3–7.7    | 3.2–4.2, 6.1–6.2     | 110–120       | 170       |
+| Okular              | 424–715       | 33–39         | 20.8–21.0, 23–24    | 20.1–20.9, 23–24     | 750–770       | 241–257   |
+
+Where another viewer does better here: pdf-tools' jump settles as soon
+(21–23 ms; its steps then take up to 62 and 96 ms); Evince and
+emacs-reader use less CPU over the steps (110–120 and 170–190 ms against
+290–310); DocView holds 27 MiB and Evince 4 MiB less. The first changed
+frame of a jump comes sooner in Evince (6–9 ms), Okular (6–9) and Papers
+(13–18): for Evince that frame is the empty page shown above; Okular's and
+Papers' were not looked at.
+
 ** Opening came out slower than in October (explained, 2026-12-24)
 In the table of 2026-12-24 in the README, beside Alberti's pdf-tools, Vellumory's
 own opening came out slower than in October (143–209 ms against 64–72 ms on
