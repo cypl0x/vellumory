@@ -890,7 +890,11 @@ The method and the reasons, from each reader's source, are in
   floor there.  Vellumory's worst step was the shortest (22.5–22.8 ms;
   doc-tools 26–32 ms, the others 79–526 ms).  Opening, emacs-reader was
   ahead of it in one run of three.  The server was busy with other work
-  (load 5 to 11); docs/reader-validation.org has the table.
+  (load 5 to 11); docs/reader-validation.org has the table.  Jumping, a
+  fork of pdf-tools (Alberti's) has the sharp page on the screen sooner
+  there: 26 ms against Vellumory's 32 in the median of ten pairs of runs on
+  2026-12-26, though Vellumory shows something first (13 ms).  In two of
+  those ten runs Vellumory's worst step was 63 and 80 ms.
 - Other documents, with heavier pages, behave differently.  Very long ones
   pay for their length when the layout is made again, on opening, zooming
   or a change of the window's width: on a 5,019-page book (54 MB), byte
