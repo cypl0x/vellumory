@@ -452,6 +452,33 @@ samples 52 % were redisplay itself, which decodes and draws the strips,
 21 % garbage collection, 12 % the decoding ahead of strips not yet in
 view, and 3 % the step commands.
 
+** Under Wayland again (2026-12-26)
+The run of 2026-12-24 above again after the timers went: sway headless,
+pinned Emacs 32.0.50 pgtk, tracemonkey, three runs, driven by Lisp as
+there (keys and wheel as X input are measured under X only).  The load
+was 4 to 5 from other work on the machine, higher than for the runs
+under X, so small differences here mean little.
+
+| Viewer               | Open: settled | Jump: first, settled | Step: median | Step: worst |
+|----------------------+---------------+----------------------+--------------+-------------|
+| Vellumory            | 88–151 ms     | 8–12, 25–37 ms       | 8.6–11.7 ms  | 9.3–21.8 ms |
+| pdf-tools            | 449–486 ms    | 74–77 ms             | 9.2–12.4 ms  | 83–89 ms    |
+| pdf-tools, roll      | 423–467 ms    | 64–73 ms             | 9.1–12.4 ms  | 93–114 ms   |
+| pdf-tools, Alberti's | 554–595 ms    | 18–25 ms             | 8.9–9.3 ms   | 24–37 ms    |
+| pdf-tools, vimura    | 710–781 ms    | 244–281 ms           | 8.5–11.4 ms  | 299–351 ms  |
+| DocView              | 243–516 ms    | 179–190 ms           | 8.6–8.9 ms   | 250–275 ms  |
+| emacs-reader         | 186–190 ms    | 43–49 ms             | 8.3–8.9 ms   | 59–64 ms    |
+| doc-tools            | 1119–1231 ms  | 380–397 ms           | 8.5–9.0 ms   | 18–21 ms    |
+
+The median step is 8 to 12 ms for every viewer, about half of what it was
+on 2026-12-24 for all of them: the floor of this display path moved, not
+a viewer.  Vellumory opens first.  Its worst step was 9.3 ms in one run
+and 21 to 22 ms in two, as doc-tools' 18 to 21 ms; the other viewers'
+are 24 ms and more.  Its jump shows something after 8 to 12 ms and has settled after 25
+to 37 ms; Alberti's pdf-tools shows the settled page after 18 to 25 ms,
+sooner than Vellumory here.  What Vellumory's first frame of a jump is
+under Wayland was not looked at.
+
 ** Opening came out slower than in October (explained, 2026-12-24)
 In the table of 2026-12-24 in the README, beside Alberti's pdf-tools, Vellumory's
 own opening came out slower than in October (143–209 ms against 64–72 ms on
