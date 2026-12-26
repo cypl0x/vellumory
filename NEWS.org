@@ -72,6 +72,12 @@ where the prebuilt archives are.
   Emacs draws: ~vellumory-jump-wait~, in seconds.  Off by default: with
   30 ms the sharp page came no sooner on average (ten pairs of runs, sway,
   headless; not measured on a real display).
+- After a jump the page in view is rendered before anything near it is
+  asked for.  The worker prepares one page of a document at a time, and
+  the page jumped to could wait behind its neighbours: sharp in Emacs
+  after 9 ms now, 14 before (medians of 42 jumps; under Wayland, headless).
+- A page that cannot be rendered is no longer asked for again without end;
+  it is tried anew once it was out of view, or after a new layout.
 - Saving the reading position at rest no longer waits for the disk.  On
   ext4 a file that replaces another is written out at once, and Emacs
   waited 12 ms, 60 at times; a key pressed just then was shown late.  Now

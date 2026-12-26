@@ -290,7 +290,8 @@ Lisp run by emacsclient) would have one fire within them."
 (cl-defstruct (vellumory--row (:constructor vellumory--row-create))
   page top bottom position offset gap tiles)
 (cl-defstruct (vellumory--tile (:constructor vellumory--tile-create))
-  row page left right position (quality 0) image signature job)
+  row page left right position (quality 0) image signature job
+  failed) ; the signature a render failed for: not asked for again
 
 (defvar-local vellumory--file nil "Local file the worker reads.")
 (defvar-local vellumory--process nil)
@@ -1115,7 +1116,7 @@ See `vellumory-deep-rest-delay'."
       (unless (timerp vellumory--flush-timer)
         (setq vellumory--flush-timer (run-with-idle-timer 0.5 nil #'vellumory--flush-released)))))
   (setf (vellumory--tile-image tile) nil (vellumory--tile-quality tile) 0
-        (vellumory--tile-signature tile) nil)
+        (vellumory--tile-signature tile) nil (vellumory--tile-failed tile) nil)
   (vellumory--put-display tile (vellumory--placeholder (vellumory--tile-width tile)
                                                       (vellumory--tile-height tile)
                                                       (vellumory--tile-left tile))))
@@ -1423,9 +1424,13 @@ the tiles the line is on, not every tile of the page."
   (list (vellumory--theme-params) (vellumory--tile-overlay tile)))
 
 (defun vellumory--needs-sharp (tile)
-  "Return non-nil if TILE lacks a sharp raster for its signature."
-  (or (< (vellumory--tile-quality tile) 2)
-      (not (equal (vellumory--tile-signature tile) (vellumory--signature tile)))))
+  "Return non-nil if TILE lacks a sharp raster for its signature.
+Not if rendering it failed: it would only fail again, without end.  Out of
+view and back, or after a new layout, it is tried anew."
+  (let ((signature (vellumory--signature tile)))
+    (and (or (< (vellumory--tile-quality tile) 2)
+             (not (equal (vellumory--tile-signature tile) signature)))
+         (not (equal (vellumory--tile-failed tile) (list signature))))))
 
 (defun vellumory--request-sharp (tile rank)
   "Ask the worker for a sharp raster of TILE with priority RANK."
@@ -1460,7 +1465,9 @@ and TILE is visible or near; record the costs it reports."
   (let ((result (alist-get 'result reply)))
     (cond
      ((alist-get 'cancelled reply))
-     ((alist-get 'error reply) (setq vellumory--status (alist-get 'error reply)))
+     ((alist-get 'error reply)
+      (setf (vellumory--tile-failed tile) (list signature))
+      (setq vellumory--status (alist-get 'error reply)))
      ((/= generation vellumory--generation))
      (t
       (vellumory--learn-cost (vellumory--tile-page tile) result)
@@ -1523,6 +1530,12 @@ it arrives, the visible and near tiles of PAGE show it."
             (push (cons 'sharp tile) prefetch)))
         (append work (nreverse prefetch))))))
 
+(defun vellumory--awaited-p ()
+  "Whether a tile in view is still to come sharp, and no motion goes on.
+The worker prepares one page of a document at a time: a page fetched ahead
+in the same moment can come first, and the one in view waits for it."
+  (and (not (vellumory--moving-p)) (seq-some #'vellumory--needs-sharp vellumory--visible)))
+
 (defun vellumory--pump ()
   "Cancel unwanted renders and keep the worker's threads busy with the best work."
   (vellumory--pump-1))
@@ -1531,7 +1544,8 @@ it arrives, the visible and near tiles of PAGE show it."
   "Do the work of `vellumory--pump'.
 Cancel jobs no longer wanted, request the best work while fewer than one
 more than the worker's threads are in flight, update the status, then let
-search and thumbnails request theirs."
+search and thumbnails request theirs.  Nothing is fetched ahead before what
+is in view has come."
   (unless vellumory--inflight (setq vellumory--inflight (make-hash-table :test #'eql)))
   (unless vellumory--previews (setq vellumory--previews (make-hash-table :test #'eql)))
   (when (and (process-live-p vellumory--process) vellumory--pages)
@@ -1554,12 +1568,14 @@ search and thumbnails request theirs."
         (remhash id vellumory--inflight))
       (vellumory--cancel cancel)
       (let ((slots (- (1+ vellumory--threads) (hash-table-count vellumory--inflight)))
+            (awaited (vellumory--awaited-p))
             (rank 0))
         (dolist (item work)
           (when (> slots 0)
             (pcase-exhaustive item
               (`(sharp . ,tile)
-               (unless (vellumory--tile-job tile)
+               (unless (or (vellumory--tile-job tile)
+                           (and awaited (not (memq tile vellumory--visible))))
                  (vellumory--request-sharp tile rank) (cl-decf slots)))
               (`(preview . ,page)
                (unless (cl-loop for job being the hash-values of vellumory--inflight

@@ -621,6 +621,36 @@ at once in batch; it is asked for once only."
         (vellumory-test--reply 5 '((result (path . "/run/old.ppm") (pixels . 115200) (ms . 1.0))))
         (should (= (vellumory--tile-quality (nth 4 tiles)) 0))))))
 
+(ert-deftest vellumory-nothing-ahead-of-what-is-in-view ()
+  "Tiles near are asked for once those in view have come, or have failed."
+  (with-temp-buffer
+    (let ((tiles (vellumory-test--tiles 4)) sent cancelled)
+      (vellumory-test--with-worker sent cancelled
+        (cl-letf (((symbol-function 'vellumory--collect) (lambda (&rest _) tiles)))
+          (cl-flet ((asked () (cl-loop for (id method params) in sent
+                                       when (equal method "render")
+                                       collect (cons (alist-get 'page params) id))))
+            (setq vellumory--visible (seq-take tiles 1) vellumory--visible-and-near tiles
+                  vellumory--last-motion 0.0)
+            (vellumory--pump)
+            (should (equal (mapcar #'car (asked)) '(0)))
+            ;; It cannot be rendered: not asked for again, and the others are.
+            (vellumory-test--reply (cdar (asked)) '((error . "no space")))
+            (dotimes (_ 5) (vellumory--pump))
+            (should (equal (mapcar #'car (asked)) '(3 2 1 0)))
+            ;; Out of view and back, it is tried anew, and first again.
+            (vellumory--release-tile (car tiles))
+            (dolist (request (seq-take (asked) 3))
+              (vellumory-test--reply (cdr request) '((error . "no space"))))
+            (mapc #'vellumory--release-tile (cdr tiles))
+            (setq sent nil)
+            (clrhash vellumory--inflight)
+            (dolist (tile tiles) (setf (vellumory--tile-job tile) nil))
+            (vellumory--pump)
+            (should (equal (mapcar #'car (asked)) '(0)))
+            (vellumory-test--reply (cdar (asked)) '((result (path . "/run/x.ppm") (pixels . 1) (ms . 1.0))))
+            (should (equal (mapcar #'car (asked)) '(3 2 1 0)))))))))
+
 (ert-deftest vellumory-adaptive-refocus-previews-then-sharp ()
   (with-temp-buffer
     (let ((tiles (vellumory-test--tiles 4)) sent cancelled)
