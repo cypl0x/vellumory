@@ -411,9 +411,9 @@ empty page comes sooner there.
 A jump that waits for its sharp tiles before Emacs redisplays is slower,
 measured again without the timers: the tiles were there after 11 to 14 ms,
 and the page was on the screen after 30 to 35 ms in place of 22 to 27
-(four runs each in turn).  Shown one by one as they arrive, each is
-decoded in a redisplay of its own while the others are still rendered;
-all at once, Emacs decodes them one after another before it draws.
+(four runs each in turn).  Why was not measured.  It would fit that
+Emacs decodes each tile in the redisplay that first shows it: one by one
+while the others are still rendered, or all in a row before it draws.
 
 Every viewer again after these changes (=screenbench --keys --runs 3=, the
 viewers in turn, load 2; ranges over the three runs; a jump counts when its
