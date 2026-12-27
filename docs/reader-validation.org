@@ -557,6 +557,30 @@ beside the parsing (pieces of 256 KiB: 37 to 40 ms).  A small document opens as
 before.  The peak of the whole viewer on ISO 32000-1 is 174–175 MiB in four
 runs, 9 less: rendering makes it now.
 
+How much processor time can be saved at all?  The same 60 steps on ISO 32000-1
+with Down and the wheel bound to a command that only moves the picture by 80
+pixels and back, so that no code of Vellumory runs for the step: 140, 150 and
+150 ms in three runs, against 230, 250 and 250 with Vellumory's own commands in
+turn with them, load 5 to 6.  Evince took 110 to 140 ms when it was measured,
+on another day.  So about 100 ms, 1.6 a step, are Vellumory's, for new strips,
+the page number and the position; the rest is Emacs reading a key and drawing
+the window.  Without any work of its own a reader in this Emacs would come to
+about the upper end of Evince's.
+
+No single part of the 100 ms stands out.  Four runs each, in changing order,
+with one part switched off by its settings, load 3 to 7 (the clock counts in
+steps of 10 ms):
+
+| Switched off                | Processor time of 60 steps |
+|-----------------------------+----------------------------|
+| nothing                     | 210, 220, 230, 240 ms      |
+| garbage collection          | 220, 220, 230, 250 ms      |
+| rendering ahead             | 220, 220, 230, 250 ms      |
+| the mode line, header line  | 220, 230, 230, 240 ms      |
+
+Without rendering ahead the peak was 153–154 MiB in place of 172–174, and the
+steps came as soon on this document, whose pages render in a few milliseconds.
+
 The run of 180 MiB, the first of them, also had a wheel step of 523 ms and
 2.15 s of CPU.  That was the benchmark's fault: it had made the =.elc= files anew,
 Emacs passes over native code older than those, and so it compiled the
