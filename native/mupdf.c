@@ -64,6 +64,7 @@ extern lean_obj_res vellumory_mk_render_result(lean_obj_arg bytes, uint64_t size
 
 static lean_external_class *document_class;
 static lean_external_class *cookie_class;
+static lean_external_class *spool_class;
 
 static void lock_fn(void *user, int n) { pthread_mutex_lock(&((pthread_mutex_t *)user)[n]); }
 static void unlock_fn(void *user, int n) { pthread_mutex_unlock(&((pthread_mutex_t *)user)[n]); }
@@ -123,12 +124,27 @@ static void finalize(void *data) {
     free(d);
 }
 static void finalize_cookie(void *data) { free(data); }
+
+/* A large document's bytes in a mapped file of our own, until a document takes
+   the mapping over. */
+typedef struct {
+    void *map;                       /* NULL: not spooled, or taken */
+    size_t length;
+    char hash[65];
+} v_spool;
+
+static void finalize_spool(void *data) {
+    v_spool *s = data;
+    if (s->map) munmap(s->map, s->length);
+    free(s);
+}
 static void foreach(void *data, b_lean_obj_arg f) { (void)data; (void)f; }
 
 static void register_classes(void) {
     /* Called from Lean's initialization path before any worker thread exists. */
     if (!document_class) document_class = lean_register_external_class(finalize, foreach);
     if (!cookie_class) cookie_class = lean_register_external_class(finalize_cookie, foreach);
+    if (!spool_class) spool_class = lean_register_external_class(finalize_spool, foreach);
 }
 
 lean_obj_res vellumory_native_cookie_new(lean_obj_arg world) {
@@ -189,24 +205,63 @@ static int write_all(int fd, const void *data, size_t length);
 /* A smaller document stays in memory: a file of its own would save little. */
 #define SPOOL_LEAST (4u * 1024 * 1024)
 
-/* A copy of LENGTH bytes of DATA in a file in the directory SPOOL, mapped to be
-   read, or NULL (a small document, no directory, a full disk). The document is
-   read from its copy and not from its own file, which LaTeX for one writes anew
-   in place while it is open: a mapping of that would end the process. The copy
-   has no name from the start, so nothing else can change or keep it, and the
-   system can take its memory back, as it cannot from a private buffer. */
-static void *spool_copy(const char *spool, const void *data, size_t length) {
+/* Copy all of FROM to the file TO, a piece at a time, into S its length and the
+   SHA-256 of what was copied. 0 on failure. */
+static int copy_hashed(int from, int to, v_spool *s) {
+    enum { PIECE = 1 << 16 };
+    unsigned char digest[EVP_MAX_MD_SIZE], *piece = malloc(PIECE);
+    unsigned int size = 0;
+    EVP_MD_CTX *md = EVP_MD_CTX_new();
+    int ok = piece && md && EVP_DigestInit_ex(md, EVP_sha256(), NULL);
+    while (ok) {
+        ssize_t n = read(from, piece, PIECE);
+        if (n < 0 && errno == EINTR) continue;
+        if (n == 0) break;
+        ok = n > 0 && EVP_DigestUpdate(md, piece, (size_t)n) && write_all(to, piece, (size_t)n);
+        if (ok) s->length += (size_t)n;
+    }
+    ok = ok && EVP_DigestFinal_ex(md, digest, &size) && size == 32;
+    for (int i = 0; ok && i < 32; ++i) snprintf(s->hash + 2*i, 3, "%02x", digest[i]);
+    EVP_MD_CTX_free(md);
+    free(piece);
+    return ok;
+}
+
+/* The document PATH copied to a file in the directory DIRECTORY, mapped to be
+   read; of length 0 where that is not done (a small document, no directory, a
+   full disk). It is never in memory whole. The document is read from its copy
+   and not from its own file, which LaTeX for one writes anew in place while it
+   is open: a mapping of that would end the process. The copy has no name from
+   the start, so nothing else can change or keep it, and the system can take its
+   memory back, as it cannot from a private buffer. */
+lean_obj_res vellumory_native_spool(b_lean_obj_arg path, b_lean_obj_arg directory, lean_obj_arg world) {
+    (void)world;
+    register_classes();
+    v_spool *s = calloc(1, sizeof(*s));
+    if (!s) return failure("Cannot allocate a document's copy");
     char name[4096];
-    if (!*spool || length < SPOOL_LEAST) return NULL;
-    int n = snprintf(name, sizeof(name), "%s/open-XXXXXX", spool);
-    if (n < 0 || (size_t)n >= sizeof(name)) return NULL;
-    int fd = mkstemp(name);
-    if (fd < 0) return NULL;
-    void *map = MAP_FAILED;
-    if (unlink(name) == 0 && write_all(fd, data, length))
-        map = mmap(NULL, length, PROT_READ, MAP_PRIVATE, fd, 0);
-    close(fd);
-    return map == MAP_FAILED ? NULL : map;
+    struct stat info;
+    int from = open(lean_string_cstr(path), O_RDONLY | O_CLOEXEC), to = -1;
+    int n = snprintf(name, sizeof(name), "%s/open-XXXXXX", lean_string_cstr(directory));
+    if (from >= 0 && *lean_string_cstr(directory) && n > 0 && (size_t)n < sizeof(name)
+        && fstat(from, &info) == 0 && S_ISREG(info.st_mode) && info.st_size >= SPOOL_LEAST)
+        to = mkstemp(name);
+    if (to >= 0 && unlink(name) == 0 && copy_hashed(from, to, s) && s->length > 0) {
+        s->map = mmap(NULL, s->length, PROT_READ, MAP_PRIVATE, to, 0);
+        if (s->map == MAP_FAILED) s->map = NULL;
+    }
+    if (!s->map) s->length = 0;
+    if (from >= 0) close(from);
+    if (to >= 0) close(to);
+    return lean_io_result_mk_ok(lean_alloc_external(spool_class, s));
+}
+
+lean_obj_res vellumory_native_spool_length(b_lean_obj_arg spool) {
+    return lean_usize_to_nat(((v_spool *)lean_get_external_data(spool))->length);
+}
+
+lean_obj_res vellumory_native_spool_hash(b_lean_obj_arg spool) {
+    return lean_mk_string(((v_spool *)lean_get_external_data(spool))->hash);
 }
 
 /* Give the memory of what was read of a spooled copy back: it is read again
@@ -217,11 +272,11 @@ static void let_go(v_document *d) {
 
 /* Open a document; a reflowable one (EPUB, FB2, XHTML) is laid out on pages of
    WIDTH × HEIGHT points with EM-point text and the user stylesheet CSS (empty:
-   none), as DocView's EPUB font size and stylesheet. SPOOL is a directory for the
-   copy of a large one (`spool_copy'), or empty: nothing is written. */
+   none), as DocView's EPUB font size and stylesheet. SPOOL, unless NULL or empty,
+   has the bytes in place of BYTES, and its mapping becomes the document's. */
 static lean_obj_res open_document(b_lean_obj_arg bytes, b_lean_obj_arg magic, b_lean_obj_arg password,
                                   double width, double height, double em, const char *css, int defer,
-                                  const char *spool) {
+                                  v_spool *spool) {
     if (!(width >= 72 && width <= 14400 && height >= 72 && height <= 14400 && em >= 4 && em <= 144))
         return failure("A reflowed page is 72–14400 points a side with 4–144 point text");
     register_classes();
@@ -243,8 +298,11 @@ static lean_obj_res open_document(b_lean_obj_arg bytes, b_lean_obj_arg magic, b_
     fz_var(stream);
     fz_try(ctx) {
         fz_register_document_handlers(ctx);
-        d->mapped_length = lean_sarray_size(bytes);
-        d->mapped = spool_copy(spool, lean_sarray_cptr(bytes), d->mapped_length);
+        if (spool && spool->map) {
+            d->mapped = spool->map;
+            d->mapped_length = spool->length;
+            spool->map = NULL;
+        }
         d->source = d->mapped ? fz_new_buffer_from_shared_data(ctx, d->mapped, d->mapped_length)
                               : fz_new_buffer_from_copied_data(ctx, lean_sarray_cptr(bytes), lean_sarray_size(bytes));
         stream = fz_open_buffer(ctx, d->source);
@@ -278,13 +336,13 @@ static lean_obj_res open_document(b_lean_obj_arg bytes, b_lean_obj_arg magic, b_
 lean_obj_res vellumory_native_open(b_lean_obj_arg bytes, b_lean_obj_arg magic,
         b_lean_obj_arg password, lean_obj_arg world) {
     (void)world;
-    return open_document(bytes, magic, password, 450, 600, 11, "", 0, "");
+    return open_document(bytes, magic, password, 450, 600, 11, "", 0, NULL);
 }
 
 lean_obj_res vellumory_native_open_reflowed(b_lean_obj_arg bytes, b_lean_obj_arg magic, b_lean_obj_arg password,
         double width, double height, double em, b_lean_obj_arg css, lean_obj_arg world) {
     (void)world;
-    return open_document(bytes, magic, password, width, height, em, lean_string_cstr(css), 0, "");
+    return open_document(bytes, magic, password, width, height, em, lean_string_cstr(css), 0, NULL);
 }
 
 /* Like `vellumory_native_open_reflowed', with the pages not measured yet:
@@ -292,7 +350,8 @@ lean_obj_res vellumory_native_open_reflowed(b_lean_obj_arg bytes, b_lean_obj_arg
 lean_obj_res vellumory_native_open_deferred(b_lean_obj_arg bytes, b_lean_obj_arg magic, b_lean_obj_arg password,
         double width, double height, double em, b_lean_obj_arg css, b_lean_obj_arg spool, lean_obj_arg world) {
     (void)world;
-    return open_document(bytes, magic, password, width, height, em, lean_string_cstr(css), 1, lean_string_cstr(spool));
+    return open_document(bytes, magic, password, width, height, em, lean_string_cstr(css), 1,
+                         lean_get_external_data(spool));
 }
 
 /* Read all LENGTH bytes of FD into DATA; 0 on failure or a short file. */

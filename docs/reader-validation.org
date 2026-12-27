@@ -548,6 +548,15 @@ processes of the viewer together, three runs each:
 So Vellumory's peak is that of DocView's first opening of the long document,
 and 27 to 41 MiB above DocView's otherwise.
 
+The worker reached its own peak while it opened the document: it had read the
+file whole and made its mapped copy beside that.  Now it copies the file in
+pieces of 64 KiB and takes their checksum on the way.  Asked directly, twelve
+times each in three rounds, its peak on ISO 32000-1 is 29 MiB in place of 54,
+and opening takes 36 to 37 ms in place of 34, as the checksum no longer runs
+beside the parsing (pieces of 256 KiB: 37 to 40 ms).  A small document opens as
+before.  The peak of the whole viewer on ISO 32000-1 is 174–175 MiB in four
+runs, 9 less: rendering makes it now.
+
 The run of 180 MiB, the first of them, also had a wheel step of 523 ms and
 2.15 s of CPU.  That was the benchmark's fault: it had made the =.elc= files anew,
 Emacs passes over native code older than those, and so it compiled the

@@ -162,13 +162,30 @@ opaque openDocumentAs (bytes : @& ByteArray) (magic : @& String) (password : @& 
 opaque openDocumentReflowed (bytes : @& ByteArray) (magic password : @& String) (width height em : Float)
   (css : @& String) : IO Document
 
+private opaque SpoolType : NonemptyType
+/-- A large document's bytes in a mapped file without a name. -/
+def Spool := SpoolType.type
+instance : Nonempty Spool := SpoolType.property
+
+/-- Copy the document `path` into a nameless file in `directory`, which the system
+    can take out of memory, without ever holding it whole.  Of length 0 where that
+    is not done: a document under 4 MiB, no directory (""), a full disk. -/
+@[extern "vellumory_native_spool"]
+opaque spool (path directory : @& String) : IO Spool
+
+@[extern "vellumory_native_spool_length"]
+opaque Spool.length (spool : @& Spool) : Nat
+
+/-- The SHA-256 of the bytes copied. -/
+@[extern "vellumory_native_spool_hash"]
+opaque Spool.hash (spool : @& Spool) : String
+
 /-- Like `openDocumentReflowed`, with the pages not measured yet: `finishBounds`
-    must follow before any other use of the document.  A large document is read from
-    a nameless copy in the directory `spool`, which the system can take out of
-    memory; "" keeps every document in memory and writes nothing. -/
+    must follow before any other use of the document.  A `spool` that is not empty
+    has the bytes in place of `bytes`, and serves one document only. -/
 @[extern "vellumory_native_open_deferred"]
 opaque openDocumentDeferred (bytes : @& ByteArray) (magic password : @& String) (width height em : Float)
-  (css spool : @& String) : IO Document
+  (css : @& String) (spool : @& Spool) : IO Document
 
 /-- Measure the pages of a document opened deferred, or read their rectangles from
     the cache file `path` ("": none) when it holds a usable one for every page.

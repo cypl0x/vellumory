@@ -360,10 +360,14 @@ def openFile (params : Json) (sizes : Option FilePath := none) (runtime : FilePa
   let info ← (FilePath.mk path).metadata
   if info.byteSize > 2147483648 then throw <| IO.userError "Document exceeds the 2 GiB input limit"
   let started ← IO.monoNanosNow
-  let bytes ← IO.FS.readBinFile path
+  -- A large document goes into its copy a piece at a time, hashed on the way.
+  let spool ← Native.spool path (((sizes.bind (·.parent)).map (·.toString)).getD "")
+  let spooled := spool.length > 0
+  let bytes ← if spooled then pure ByteArray.empty else IO.FS.readBinFile path
+  let length := if spooled then spool.length else bytes.size
   let read ← IO.monoNanosNow
   -- Hash on another thread while MuPDF parses the same immutable bytes.
-  let hashing ← IO.asTask (Native.sha256 bytes) .dedicated
+  let hashing ← if spooled then pure (.pure (.ok spool.hash)) else IO.asTask (Native.sha256 bytes) .dedicated
   let magic := (params.getObjValAs? String "magic").toOption.getD path
   -- Reflowable documents (EPUB, FB2) laid out as asked: page size, text size, stylesheet.
   let reflow := (params.getObjVal? "reflow").toOption
@@ -372,7 +376,7 @@ def openFile (params : Json) (sizes : Option FilePath := none) (runtime : FilePa
   let css := ((reflow.getD .null).getObjValAs? String "css").toOption.getD ""
   -- The pages are measured, or their measurements read, once the hash is known.
   let doc ← Native.openDocumentDeferred bytes magic password (number "width" 450) (number "height" 600)
-    (number "em" 11) css (((sizes.bind (·.parent)).map (·.toString)).getD "")
+    (number "em" 11) css spool
   let parsed ← IO.monoNanosNow
   let hash ← IO.ofExcept (← IO.wait hashing)
   -- A reflowed document's pages are its layout: rasters and positions belong to
@@ -404,7 +408,7 @@ def openFile (params : Json) (sizes : Option FilePath := none) (runtime : FilePa
     -- and whether it is read from right to left (R2L).
     ("page_layout", toJson (display[0]?.getD "")), ("page_mode", toJson (display[1]?.getD "")),
     ("reading_direction", toJson (display[2]?.getD "")),
-    ("bytes", toJson bytes.size), ("ms", toJson (ms started finished)),
+    ("bytes", toJson length), ("ms", toJson (ms started finished)),
     ("read_ms", toJson (ms started read)), ("parse_ms", toJson (ms read parsed)),
     ("hash_wait_ms", toJson (ms parsed hashed)), ("bounds_ms", toJson (ms hashed finished)),
     ("bounds_cached", toJson (!measured))])

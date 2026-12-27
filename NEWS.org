@@ -4,6 +4,12 @@ What each release brought, newest first.  From 0.1.3 on the same text is
 on the [[https://github.com/cypl0x/vellumory/releases][releases page]],
 where the prebuilt archives are.
 
+* Not yet released (on main)
+
+- Opening a document of 4 MiB or more takes less memory at its peak: the
+  worker copies it a piece at a time and never holds it whole (30 MiB in
+  place of 54 for a standard of 756 pages).
+
 * 0.1.8 (2026-12-27)
 
 The most important, in short:

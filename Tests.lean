@@ -307,7 +307,9 @@ def testSpooled : IO Unit := do
     for confidential in [true, false] do
       IO.FS.writeFile file large
       let params := Json.mkObj [("path", toJson file.toString), ("confidential", toJson confidential)]
-      let (opened, _) ← Worker.openFile params (sizes := some (kept / "sizes")) (runtime := directory)
+      let (opened, answer) ← Worker.openFile params (sizes := some (kept / "sizes")) (runtime := directory)
+      ensure (opened.hash == (← Native.sha256 large.toUTF8) &&
+        (answer.getObjValAs? Nat "bytes").toOption == some large.utf8ByteSize) "hash and length of the copy"
       if ← maps.pathExists then
         ensure ((← mapped) == !confidential) s!"a copy is mapped unless confidential ({confidential})"
       let left := (← kept.readDir).filter (·.fileName.startsWith "open-")
