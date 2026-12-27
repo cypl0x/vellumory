@@ -151,15 +151,15 @@ The estimate comes from the worker's measured cost for this document."
   :type 'number)
 (defcustom vellumory-jump-wait nil
   "Seconds a jump waits for its sharp page before Emacs draws, under Wayland.
-nil, the default, never waits.  With 0.03 a page whose tiles arrive in time
-is not drawn empty first; the first change on the screen comes later, and
-the sharp page came no sooner on average in ten pairs of runs on a headless
-sway.  A page that takes longer is still drawn empty first.  Under X the
-sharp page came later with the wait, so a jump never waits there.  It does not
-wait for a page whose rendering is expected to take longer than this, nor
-while more input is pending.  Jumps are those to a page
-by its number, page turns, links, entries of the contents and the way
-back; not the matches of a search, which arrive from the worker."
+nil, the default, never waits.  With 0.02 a page whose tiles arrive in time
+is not drawn empty first: in thirty pairs of runs on a headless sway the
+sharp page came 2.3 ms sooner on average, and the first change on the
+screen 1.7 ms later.  A page that takes longer is still drawn empty
+first.  Under X the sharp page came later with the wait, so a jump never
+waits there.  It does not wait for a page whose rendering is expected to
+take longer than this, nor while more input is pending.  Jumps are those
+to a page by its number, page turns, links, entries of the contents and
+the way back; not the matches of a search, which arrive from the worker."
   :type '(choice (const :tag "Never" nil) number))
 (defcustom vellumory-preview-scale 0.25
   "Resolution of whole-page previews relative to sharp tiles." :type 'number)

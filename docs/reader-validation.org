@@ -645,6 +645,21 @@ of 150 openings, each with a new worker, every one had its tiles in view
 sharp after 46 to 191 ms (median 60, measured inside Emacs), and the
 refresh found nothing to change.  The cause is not known.
 
+The wait for the sharp tiles was measured again on 2026-12-27, as they come
+sooner since those in view are asked for first: 20 ms at most, on and off
+in turn, the order swapped each time, ten pairs of runs and then twenty,
+load 2 to 7.  Medians of the thirty, and the least and the greatest:
+
+| Measure       | Without the wait      | With it               |
+|---------------+-----------------------+-----------------------|
+| Jump: first   | 8.9 ms (7.1–13.7)     | 10.5 ms (8.3–17.5)    |
+| Jump: settled | 26.3 ms (21.8–33.6)   | 25.4 ms (19.0–34.9)   |
+
+With it the jump had settled sooner in 20 pairs of 30, by 2.3 ms in the mean
+(standard error 0.8), and the first change came later in 20, by 1.7 ms
+(0.6).  The one is paid with the other, and both are small: the wait stays
+off by default.  Alberti's pdf-tools was not measured beside it this time.
+
 ** Opening came out slower than in October (explained, 2026-12-24)
 In the table of 2026-12-24 in the README, beside Alberti's pdf-tools, Vellumory's
 own opening came out slower than in October (143–209 ms against 64–72 ms on
