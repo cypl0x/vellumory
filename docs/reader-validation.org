@@ -497,6 +497,12 @@ slower.  With a key held (a screen each 33 or 70 ms) 3 screens of 21 were sharp 
 once with one screen kept, 6 with two and none with none; the others were
 sharp after 8 to 12 ms in the median, 23 at worst.
 
+The run of 180 MiB, the first of them, also had a wheel step of 523 ms and
+2.15 s of CPU.  That was the benchmark's fault: it had made the =.elc= files anew,
+Emacs passes over native code older than those, and so it compiled the
+Lisp again beside the run.  The benchmark compiles such files first now.
+Earlier first runs after a change of the Lisp may have suffered from it.
+
 The worker held the document itself as well, 21.4 MiB for ISO 32000-1: a
 private copy, since LaTeX writes a PDF anew in place, and a mapping of the file
 itself would then end the process.  The copy of a document of 4 MiB or more is now a
@@ -599,18 +605,25 @@ settled page after 113 to 125, the glide of the scrolling included.
 
 Closing a document had the same fault: its decoded strips stayed in the image
 cache for five minutes.  ISO 32000-1 closed and opened again 75 times, every
-0.4 seconds, one run before and two after; Emacs alone, each figure after
-eight seconds of rest:
+0.4 seconds, one run each of 0.1.8 and of this version, both compiled; Emacs
+alone, each figure after eight seconds of rest:
 
-| Opened again | Before  | Now          |
-|--------------+---------+--------------|
-| 25 times     | 250 MiB | 121, 121 MiB |
-| 50 times     | 331 MiB | 150, 129 MiB |
-| 75 times     | 341 MiB | 181, 136 MiB |
+| Opened again | 0.1.8   | Now     |
+|--------------+---------+---------|
+| 25 times     | 231 MiB | 146 MiB |
+| 50 times     | 309 MiB | 147 MiB |
+| 75 times     | 309 MiB | 151 MiB |
 
-Of the 341 MiB 144 were pictures, 2.8 now.  What still grows is not known;
-closing the last document and trimming left 124 to 125 MiB each time, against
-92 of an empty Emacs.  Quick jumps, zooming and paging at double size, 60 to 80
+With the garbage collected and the free memory returned, Emacs is at 119, 122
+and 125 MiB.  The Lisp data in use stay the same (7.20 MiB) and no closed
+buffer is held; what grows by 3 MiB for 25 openings are blocks of Emacs' own
+Lisp memory, each held by the little still used in it.  A record of the
+allocations never freed showed that.  The figures first given here came from
+Lisp run from its source, which makes far more garbage as it runs and grew by 8
+to 10 MiB for 25 openings.
+
+The following were measured from the source too, so compiled they should be
+lower rather than higher.  Quick jumps, zooming and paging at double size, 60 to 80
 steps each, showed no such growth: peaks of 260 to 326 MiB, 219 to 260 at rest.
 Nor did the page previews in the sidebar, scrolled by 120 screens (229 MiB, 208
 at rest), and twelve more documents of this size open at once (387 MiB, about
@@ -618,14 +631,10 @@ at rest), and twelve more documents of this size open at once (387 MiB, about
 
 Searching did: a strip in view that is drawn anew with its matches marked left
 its old picture in the cache.  Twelve words searched by keys, 20 matches gone
-through for each, one run before and one after: a peak of 362 MiB and 236 now,
-327 MiB and 187 after eight seconds of rest.
-
-The run of 180 MiB, the first of them, also had a wheel step of 523 ms and
-2.15 s of CPU.  That was the benchmark's fault: it had made the =.elc= files anew,
-Emacs passes over native code older than those, and so it compiled the
-Lisp again beside the run.  The benchmark compiles such files first now.
-Earlier first runs after a change of the Lisp may have suffered from it.
+through for each, 0.1.8 and this version in turn, both compiled, two runs each,
+all processes together: a peak of 357 and 352 MiB, 226 and 226 now; after eight
+seconds of rest 257 and 262, 168 and 169 now.  In the same runs 150 whole screens
+0.15 s apart took 363 and 363 MiB, 243 and 243 now.
 
 ** Under Wayland again (2026-12-26)
 The run of 2026-12-24 above again after the timers went: sway headless,
