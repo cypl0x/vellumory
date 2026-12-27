@@ -9,6 +9,9 @@ where the prebuilt archives are.
 - Opening a document of 4 MiB or more takes less memory at its peak: the
   worker copies it a piece at a time and never holds it whole (30 MiB in
   place of 54 for a standard of 756 pages).
+- Corrected: paging on quickly by whole screens let memory grow for as long
+  as you did not rest, to about 425 MiB after 60 screens.  Pages out of view
+  are freed on the way now: about 240 MiB.
 
 * 0.1.8 (2026-12-27)
 

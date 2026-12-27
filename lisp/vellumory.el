@@ -1029,6 +1029,11 @@ with a gap row between spreads."
 ;;;; Images
 
 (defvar vellumory--released-files nil "Files of strips released since the last flush.")
+(defvar vellumory--released-bytes 0 "Decoded size of `vellumory--released-files', about.")
+(defvar vellumory--released-most (* 64 1024 1024)
+  "Decoded bytes of released strips that wait for reading to rest.
+Beyond it they are freed while it goes on: paging on by whole screens every
+0.3 seconds never rests, and Emacs had grown to 400 MB after 60 of them.")
 (defvar vellumory--flush-timer nil)
 (defvar vellumory--deep-rest-timer nil)
 
@@ -1049,13 +1054,17 @@ as an animation does, is waited for by the clock."
       (setq vellumory--flush-timer nil)
       (vellumory--free-released))))
 
+(defun vellumory--clear-released ()
+  "Take the released strips out of Emacs' image cache."
+  (dolist (file (delete-dups vellumory--released-files)) (clear-image-cache file))
+  (setq vellumory--released-files nil vellumory--released-bytes 0))
+
 (defun vellumory--free-released ()
   "Free the decoded pixels of the strips released since the last time.
 The C library keeps freed memory for reuse instead of giving it back: after
 40 pages of a 756-page document Emacs held 528 MB, 158 MB once trimmed.  So
 Emacs and the worker give it back here, as reading rests."
-  (dolist (file (delete-dups vellumory--released-files)) (clear-image-cache file))
-  (setq vellumory--released-files nil)
+  (vellumory--clear-released)
   (when (fboundp 'malloc-trim) (malloc-trim))
   (let ((shown (vellumory--shown-strips)))
     (vellumory--tell-worker "rest" (and shown `((keep . ,(vconcat shown))))))
@@ -1126,6 +1135,10 @@ See `vellumory-deep-rest-delay'."
     (cl-decf vellumory--live-images)
     (when-let* ((file (plist-get (cdr image) :file)))
       (push file vellumory--released-files)
+      ;; Emacs keeps four bytes a pixel.
+      (cl-incf vellumory--released-bytes
+               (* 4 (vellumory--tile-width tile) (vellumory--tile-height tile)
+                  vellumory--scale vellumory--scale))
       (unless (timerp vellumory--flush-timer)
         (setq vellumory--flush-timer (run-with-idle-timer 0.5 nil #'vellumory--flush-released)))))
   (setf (vellumory--tile-image tile) nil (vellumory--tile-quality tile) 0
@@ -1646,6 +1659,9 @@ margin changed, keeping every window's place."
           (dolist (tile near) (puthash tile t keep))
           (dolist (tile vellumory--visible-and-near)
             (unless (gethash tile keep) (vellumory--release-tile tile)))
+          ;; Now, as this step draws the window anyway.
+          (when (> vellumory--released-bytes vellumory--released-most)
+            (vellumory--clear-released))
           (setq vellumory--visible visible vellumory--visible-and-near near)
           (vellumory--trim-previews near)
           (dolist (tile visible)

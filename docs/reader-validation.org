@@ -576,10 +576,26 @@ steps of 10 ms):
 | nothing                     | 210, 220, 230, 240 ms      |
 | garbage collection          | 220, 220, 230, 250 ms      |
 | rendering ahead             | 220, 220, 230, 250 ms      |
-| the mode line, header line  | 220, 230, 230, 240 ms      |
+| the mode line, header line  | 200, 210, 210, 220 ms      |
 
 Without rendering ahead the peak was 153–154 MiB in place of 172–174, and the
 steps came as soon on this document, whose pages render in a few milliseconds.
+The row of the mode line was measured later, beside 210, 220 and 250 ms with
+nothing switched off: the runs first given here had not switched it off, as
+the benchmark evaluates an experiment's settings once the document is open,
+and these waited for the opening.  A fourth run beside them is left out, in
+which Emacs compiled the Lisp meanwhile (6.2 s).
+
+** Paging by whole screens (2026-12-27)
+The steps of the benchmark are short.  With Down and the wheel going on by a
+whole screen, 30 steps 0.3 s apart and 30 at 0.6 s, memory on ISO 32000-1 grew
+to 422–432 MiB, 373–380 of them Emacs', and fell to 186–192 only after a rest:
+the pictures of pages out of view were freed once reading had rested for half a
+second, which it never did.  Beyond 64 MiB of them they are freed in the next
+step now, which draws the window anyway.  The version before and this one in
+turn, all processes together, two runs each: 422 and 429 MiB before, 242 and
+245 now.  The steps came as before: the first change after 4 to 5 ms, the
+settled page after 113 to 125, the glide of the scrolling included.
 
 The run of 180 MiB, the first of them, also had a wheel step of 523 ms and
 2.15 s of CPU.  That was the benchmark's fault: it had made the =.elc= files anew,
