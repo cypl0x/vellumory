@@ -517,6 +517,37 @@ and a paper of 1 MiB as before.  DocView is still below.  Part of this is a matt
 of counting: the pages of the copy stay in the system's file cache, which gives
 them up when memory is short, as it could not do with the private copy.
 
+Measured again the same day, five runs each in turn, load 2 to 3 (median,
+and the least and the greatest):
+
+| Document        | Viewer    | Memory after 60 steps | Peak    |
+|-----------------+-----------+-----------------------+---------|
+| ISO 32000-1     | Vellumory | 151 MiB (150–159)     | 198 MiB |
+| ISO 32000-1     | DocView   | 146 MiB (146–147)     | 146 MiB |
+| paper, 14 pages | Vellumory | 147 MiB (146–147)     | 169 MiB |
+| paper, 14 pages | DocView   | 135 MiB (132–135)     | 135 MiB |
+
+The proportional sets (PSS) were lower than DocView's in all ten pairs, by 3
+to 13 MiB, but that says nothing for a reader with one Emacs: Emacs and the
+worker have no file in common here, and the libraries were shared with
+another Vellumory that ran on the machine.  What does differ is the kind of
+memory.  In the maps of one run on ISO 32000-1, 85 of Vellumory's 161 MiB were
+its own, which the system cannot take back without swapping, and 103 of
+DocView's 147; the rest is files, the document's copy among them.
+
+The peaks of these tables are not to be compared.  They add up the highest
+value of each process, reached at different times, and miss DocView's
+converter, which has ended by then.  Sampled every few milliseconds, all
+processes of the viewer together, three runs each:
+
+| Document        | Vellumory   | DocView, first opening | DocView, pages in its cache |
+|-----------------+-------------+------------------------+-----------------------------|
+| ISO 32000-1     | 183–184 MiB | 182 MiB (one run)      | 143 and 147 MiB             |
+| paper, 14 pages | 164–165 MiB | not told apart         | 136–137 MiB                 |
+
+So Vellumory's peak is that of DocView's first opening of the long document,
+and 27 to 41 MiB above DocView's otherwise.
+
 The run of 180 MiB, the first of them, also had a wheel step of 523 ms and
 2.15 s of CPU.  That was the benchmark's fault: it had made the =.elc= files anew,
 Emacs passes over native code older than those, and so it compiled the
