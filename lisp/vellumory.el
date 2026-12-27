@@ -149,15 +149,15 @@ right for a /Direction of right to left, and the contents sidebar for
   "Render sharp tiles immediately, even while moving, below this many milliseconds.
 The estimate comes from the worker's measured cost for this document."
   :type 'number)
-(defcustom vellumory-jump-wait nil
+(defcustom vellumory-jump-wait 0.02
   "Seconds a jump waits for its sharp page before Emacs draws, under Wayland.
-nil, the default, never waits.  With 0.02 a page whose tiles arrive in time
-is not drawn empty first: in thirty pairs of runs on a headless sway the
-sharp page came 2.3 ms sooner on average, and the first change on the
-screen 1.7 ms later.  A page that takes longer is still drawn empty
-first.  Under X the sharp page came later with the wait, so a jump never
-waits there.  It does not wait for a page whose rendering is expected to
-take longer than this, nor while more input is pending.  Jumps are those
+nil never waits.  A page whose tiles arrive in time is not drawn empty
+first, which costs a refresh of the screen: in fourteen pairs of runs on a
+headless sway the sharp page came after 19 ms in place of 26, each time
+sooner, and the first change on the screen after 18 in place of 9.  A page
+that takes longer is drawn empty first, this much later.  Under X the
+sharp page came later with the wait, so a jump never waits there, nor does
+it while more input is pending.  Jumps are those
 to a page by its number, page turns, links, entries of the contents and
 the way back; not the matches of a search, which arrive from the worker."
   :type '(choice (const :tag "Never" nil) number))
@@ -1373,35 +1373,19 @@ their distance from a reading focus, nearest first."
   (unless (zerop pixels) (setq vellumory--direction (if (> pixels 0) 1 -1)))
   (setq vellumory--last-motion (float-time)))
 
-(defvar-local vellumory--list-cost 20.0 "Estimated milliseconds to build a page's display list.")
-(defvar-local vellumory--listed-pages nil "Pages whose display lists the worker has built.")
-
-(defun vellumory--learn-cost (page result)
-  "Update cost estimates from a render RESULT for PAGE.
-Raster time per megapixel and list-building time are learned separately:
-the first excludes waiting for the document lock, the second is paid once."
+(defun vellumory--learn-cost (result)
+  "Update the estimate of the time a tile takes from a render RESULT.
+It is the raster time per megapixel, without building the page's display list,
+which is paid once, and without waiting for the document lock."
   (let ((pixels (alist-get 'pixels result)) (raster (alist-get 'raster_ms result)))
     (cl-incf vellumory--rendered-pixels (or pixels 0))
-    (unless vellumory--listed-pages (setq vellumory--listed-pages (make-hash-table :test #'eql)))
-    (puthash page t vellumory--listed-pages)
     (when (and pixels (> pixels 4096) raster)
-      (setq vellumory--cost (+ (* 0.7 vellumory--cost) (* 0.3 (/ raster (/ pixels 1e6))))))
-    (when (alist-get 'built result)
-      (setq vellumory--list-cost (+ (* 0.7 vellumory--list-cost) (* 0.3 (alist-get 'list_ms result)))))))
+      (setq vellumory--cost (+ (* 0.7 vellumory--cost) (* 0.3 (/ raster (/ pixels 1e6))))))))
 
 (defun vellumory--expected-raster-ms (tile)
   "Return the estimated milliseconds to rasterize TILE."
   (* vellumory--cost 1e-6 (vellumory--tile-width tile) (vellumory--tile-height tile)
      vellumory--scale vellumory--scale))
-
-(defun vellumory--expected-ms (tile)
-  "Return the estimated milliseconds to render TILE.
-That includes building its page's display list unless the worker has it."
-  (+ (* vellumory--cost 1e-6 (vellumory--tile-width tile) (vellumory--tile-height tile)
-        vellumory--scale vellumory--scale)
-     (if (and vellumory--listed-pages
-              (gethash (vellumory--tile-page tile) vellumory--listed-pages))
-         0 vellumory--list-cost)))
 
 (defun vellumory--theme ()
   "The page colours in effect: `vellumory-theme', with `auto' resolved.
@@ -1516,7 +1500,7 @@ and TILE is visible or near; record the costs it reports."
       (setq vellumory--status (alist-get 'error reply)))
      ((/= generation vellumory--generation))
      (t
-      (vellumory--learn-cost (vellumory--tile-page tile) result)
+      (vellumory--learn-cost result)
       (when (memq tile vellumory--visible-and-near)
         (vellumory--show-sharp tile (alist-get 'path result) signature)))))
   (vellumory--pump))
@@ -2384,12 +2368,10 @@ been saved since the last movement."
 (defun vellumory--await-sharp ()
   "Wait for the sharp tiles of the page just shown, as `vellumory-jump-wait' says."
   (when (and vellumory-jump-wait (vellumory--wayland-p) (process-live-p vellumory--process))
-    (let ((deadline (+ (float-time) vellumory-jump-wait))
-          (budget (* 1000 vellumory-jump-wait)))
+    (let ((deadline (+ (float-time) vellumory-jump-wait)))
       (while (and (< (float-time) deadline)
                   (not (input-pending-p))
-                  (when-let* ((due (seq-filter #'vellumory--needs-sharp vellumory--visible)))
-                    (cl-every (lambda (tile) (<= (vellumory--expected-ms tile) budget)) due)))
+                  (seq-some #'vellumory--needs-sharp vellumory--visible))
         (accept-process-output vellumory--process 0.002)))))
 
 (defun vellumory-first-page () "Go to the first page." (interactive) (vellumory-goto-page 1))
@@ -2911,8 +2893,7 @@ They stand in as previews do, so the sharp render replaces each."
                               vellumory--pages (alist-get 'pages result)
                               vellumory--reflowable (eq (alist-get 'reflowable result) t)
                               vellumory--previews (make-hash-table :test #'eql)
-                              vellumory--links (make-hash-table :test #'eql)
-                              vellumory--listed-pages (make-hash-table :test #'eql))
+                              vellumory--links (make-hash-table :test #'eql))
                         (when first
                           (let ((saved (vellumory--load-position)))
                             ;; The colours also when a bookmark names the place.

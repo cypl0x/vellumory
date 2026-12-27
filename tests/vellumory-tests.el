@@ -611,8 +611,6 @@ at once in batch; it is asked for once only."
         (should (= (vellumory--tile-quality (nth 0 tiles)) 0))
         (vellumory-test--reply 4 '((result (path . "/run/x.ppm") (pixels . 115200) (ms . 5.0)
                                             (raster_ms . 0.2) (list_ms . 9.0) (built . t))))
-        (should (gethash 3 vellumory--listed-pages))
-        (should (< (abs (- vellumory--list-cost 16.7)) 0.01))
         (should (= (vellumory--tile-quality (nth 3 tiles)) 2))
         (should (eq 'pbm (plist-get (cdr (vellumory--tile-image (nth 3 tiles))) :type)))
         (should (< vellumory--cost 4.0))
@@ -671,7 +669,7 @@ at once in batch; it is asked for once only."
         (should (equal (mapcar (lambda (r) (alist-get 'right (nth 2 r))) (seq-take sent 1)) '(600)))
         ;; Cheap content renders sharp even while moving.
         (clrhash vellumory--inflight) (setq sent nil)
-        (setq vellumory--cost 1.0 vellumory--list-cost 0.0 vellumory--last-motion (float-time)
+        (setq vellumory--cost 1.0 vellumory--last-motion (float-time)
               vellumory--visible (last tiles 2))
         (vellumory--pump)
         (should (cl-every (lambda (r) (= (alist-get 'width (nth 2 r)) 600)) sent))))))
@@ -1789,14 +1787,13 @@ password is still veraPDF's error, and nothing of the copy stays."
 (ert-deftest vellumory-jump-waits-for-its-page-under-wayland-only ()
   "A jump waits for sharp tiles on a Wayland display, within its budget, not elsewhere."
   (with-temp-buffer
-    (let ((vellumory-jump-wait 0.05) (wayland t) (due 3) (cost 5) (waits 0))
+    (let ((vellumory-jump-wait 0.05) (wayland t) (due 3) (waits 0))
       (setq-local vellumory--process (start-process "vellumory-test-sleep" nil "sleep" "30")
                   vellumory--visible '(tile))
       (set-process-query-on-exit-flag vellumory--process nil)
       (unwind-protect
           (cl-letf (((symbol-function 'vellumory--wayland-p) (lambda () wayland))
                     ((symbol-function 'vellumory--needs-sharp) (lambda (_) (> due 0)))
-                    ((symbol-function 'vellumory--expected-ms) (lambda (_) cost))
                     ((symbol-function 'input-pending-p) #'ignore)
                     ((symbol-function 'accept-process-output)
                      (lambda (&rest _) (cl-incf waits) (cl-decf due))))
@@ -1807,12 +1804,8 @@ password is still veraPDF's error, and nothing of the copy stays."
             (setq wayland nil due 3 waits 0)
             (vellumory--await-sharp)
             (should (= waits 0))
-            ;; Not for a page that takes longer than the wait.
-            (setq wayland t cost 80)
-            (vellumory--await-sharp)
-            (should (= waits 0))
             ;; Not when switched off.
-            (setq cost 5)
+            (setq wayland t)
             (let ((vellumory-jump-wait nil)) (vellumory--await-sharp))
             (should (= waits 0))
             ;; No longer than the wait, whatever comes.

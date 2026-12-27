@@ -6073,9 +6073,9 @@ Seconds without motion before
 @defopt vellumory-jump-wait
 Seconds a jump to a page waits for
   its sharp picture before Emacs draws@comma{} on a Wayland display.  Default:
-  @code{nil}@comma{} which never waits.  With @code{0.02} a page whose tiles arrive in time is
-  not drawn empty first: measured@comma{} the sharp page came 2.3 ms sooner on
-  average and the first change on the screen 1.7 ms later.  Under X a jump
+  @code{0.02}; @code{nil} never waits.  A page whose tiles arrive in time is not drawn
+  empty first: measured@comma{} the sharp page came after 18 ms in place of 26.  A
+  page that takes longer is drawn empty first@comma{} this much later.  Under X a jump
   never waits: there it was slower.
 @end defopt
 

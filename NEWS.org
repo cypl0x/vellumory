@@ -6,6 +6,11 @@ where the prebuilt archives are.
 
 * Not yet released (on main)
 
+- Under Wayland a jump or page turn shows the sharp page at once where an empty
+  one came first: after 18 ms in place of 26 (medians of twenty runs, headless).
+  A page that is not ready within 20 ms is still drawn empty first.
+  ~vellumory-jump-wait~ is on by default for this; what it did in 0.1.8 was
+  mostly not to wait.
 - Opening a document of 4 MiB or more takes less memory at its peak: the
   worker copies it a piece at a time and never holds it whole (30 MiB in
   place of 54 for a standard of 756 pages).

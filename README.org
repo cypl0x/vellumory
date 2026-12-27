@@ -898,11 +898,12 @@ The method and the reasons, from each reader's source, are in
   doc-tools 26–32 ms, the others 79–526 ms).  Opening, emacs-reader was
   ahead of it in one run of three.  The server was busy with other work
   (load 5 to 11); docs/reader-validation.org has the table.  Jumping, a
-  fork of pdf-tools (Alberti's) has the sharp page on the screen sooner
-  there: 24.5 ms against Vellumory's 28.3 in the median of ten pairs of runs
-  on 2026-12-26, though Vellumory shows something first (14.9 ms).  In two
-  of those ten runs, with the load rising, Vellumory's worst step was 60
-  and 89 ms, and one opening took a second to settle.
+  fork of pdf-tools (Alberti's) had the sharp page on the screen sooner
+  there until 2026-12-27.  Since a jump waits for it (~vellumory-jump-wait~),
+  Vellumory shows it after 18.1 ms and the fork after 24.9 (medians of twenty
+  rounds on one paper, sooner in 19).  In two of ten runs the day before, with
+  the load rising, Vellumory's worst step was 60 and 89 ms, and one opening
+  took a second to settle.
 - Other documents, with heavier pages, behave differently.  Very long ones
   pay for their length when the layout is made again, on opening, zooming
   or a change of the window's width: on a 5,019-page book (54 MB), byte

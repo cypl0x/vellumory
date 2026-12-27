@@ -773,6 +773,46 @@ With it the jump had settled sooner in 20 pairs of 30, by 2.3 ms in the mean
 (0.6).  The one is paid with the other, and both are small: the wait stays
 off by default.  Alberti's pdf-tools was not measured beside it this time.
 
+It was the same afternoon, at the most even load so far (3 to 8): twenty rounds
+of Vellumory without the wait, with it, and Alberti's pdf-tools, the order
+rotated.  Medians, and the least and the greatest:
+
+| Measure       | Without the wait     | With it              | pdf-tools, Alberti's |
+|---------------+----------------------+----------------------+----------------------|
+| Open: settled | 93.9 ms (77.6–125.9) | 90.0 ms (72.3–132.8) | 589 ms (561–751)     |
+| Jump: first   | 8.8 ms (7.5–16.2)    | 9.2 ms (8.2–14.8)    | 23.9 ms (22.8–49.1)  |
+| Jump: settled | 26.5 ms (20.7–32.3)  | 25.0 ms (18.2–34.2)  | 23.9 ms (22.8–49.1)  |
+| Step: median  | 8.8 ms (8.1–14.9)    | 8.7 ms (8.1–10.5)    | 10.6 ms (8.5–15.8)   |
+| Step: worst   | 20.1 ms (9.4–23.9)   | 16.8 ms (11.0–22.7)  | 31.1 ms (23.3–52.9)  |
+
+In every round Vellumory showed something of the page sooner, by 17 ms in the
+mean, and had the shorter worst step.  The sharp page is still not sooner: it
+came first in 8 rounds of 20, and the mean difference is 0.0 ms (standard error
+1.3) only because two runs of the other took 44 and 49 ms.  The wait made no
+sure difference here (1.4 ms sooner, standard error 1.2).
+
+A trace showed why: in six jumps of nine it had not waited at all.  It gave up
+at once when the page was expected to take longer than the wait, and the
+estimate was too high, 23 to 30 ms for strips that came after 7 to 13.  So all
+measurements of the wait above compare, for the most part, a jump without it
+with another.  Since then it does not ask the estimate; its limit of 20 ms holds
+for every page.  Fourteen pairs with and without: the sharp page after 18.8 ms
+in place of 26.4, sooner in all fourteen.  It is on by default since, and the
+twenty rounds were run again (load 2 to 4):
+
+| Measure       | Without the wait     | With it, the default | pdf-tools, Alberti's |
+|---------------+----------------------+----------------------+----------------------|
+| Open: settled | 80.5 ms (70.1–105.1) | 80.7 ms (73.0–94.4)  | 591 ms (523–647)     |
+| Jump: first   | 8.4 ms (7.5–14.0)    | 18.1 ms (17.3–25.4)  | 24.9 ms (22.8–32.3)  |
+| Jump: settled | 25.6 ms (22.2–33.3)  | 18.1 ms (17.3–25.4)  | 24.9 ms (22.8–32.3)  |
+| Step: median  | 8.7 ms (8.2–11.6)    | 8.8 ms (8.3–11.4)    | 10.2 ms (8.5–13.3)   |
+| Step: worst   | 16.6 ms (11.8–24.3)  | 16.6 ms (11.1–23.0)  | 32.9 ms (23.4–43.0)  |
+
+The sharp page came before the other's in 19 rounds of 20, by 6.9 ms in the mean
+(standard error 0.8), and was the first thing drawn in every run.  What is lost
+is the empty page 10 ms earlier.  All of this is one document, a paper of 14
+pages, on a headless sway; it was not measured on a real display.
+
 ** Opening came out slower than in October (explained, 2026-12-24)
 In the table of 2026-12-24 in the README, beside Alberti's pdf-tools, Vellumory's
 own opening came out slower than in October (143–209 ms against 64–72 ms on
