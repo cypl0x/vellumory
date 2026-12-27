@@ -4039,7 +4039,7 @@ reason.
 - User Option: vellumory-gc-idle-delay :: Seconds reading must rest before
   the garbage it left is collected, so that collections do not fall into a
   scroll step.  ~nil~ lets Emacs collect as usual.  When ~gcmh-mode~ is on (as
-  in Doom), Vellumory leaves collection to it.  Default: ~0.5~.
+  in Doom), Vellumory leaves collection to it.  Default: ~5~.
 
 ** Page preview options
 

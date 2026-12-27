@@ -233,11 +233,12 @@ laying out thousands of strips, into one afterwards."
   "Call FN as `vellumory--deferring-gc' would run its body."
   (vellumory--deferring-gc (funcall fn)))
 
-(defcustom vellumory-gc-idle-delay 0.5
+(defcustom vellumory-gc-idle-delay 5
   "Seconds reading rests before the garbage it left is collected.
 Moves of the view keep collection out of their redisplay until then, up to
-`vellumory-gc-threshold'; keys tapped faster or held run free of it.  nil
-lets Emacs collect as usual.  Left to `gcmh-mode' when that is on (Doom)."
+`vellumory-gc-threshold'; moves that follow each other sooner run free of
+it.  nil lets Emacs collect as usual.
+Left to `gcmh-mode' when that is on (Doom)."
   :type '(choice (const :tag "As usual" nil) number))
 
 (defvar vellumory--gc-saved nil

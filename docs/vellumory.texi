@@ -6096,7 +6096,7 @@ Seconds without reading after
 Seconds reading must rest before
   the garbage it left is collected@comma{} so that collections do not fall into a
   scroll step.  @code{nil} lets Emacs collect as usual.  When @code{gcmh-mode} is on (as
-  in Doom)@comma{} Vellumory leaves collection to it.  Default: @code{0.5}.
+  in Doom)@comma{} Vellumory leaves collection to it.  Default: @code{5}.
 @end defopt
 
 @node Page preview options

@@ -54,6 +54,10 @@ where the prebuilt archives are.
 - Reading takes less processor time: 270 ms in place of 322 for 60 steps
   (means of eight runs each).  Timers that found nothing to do still had
   Emacs draw a frame after them, three for each step.
+- Garbage is collected after 5 seconds without a move, not half a second
+  (~vellumory-gc-idle-delay~), so it no longer falls between the steps of
+  reading: 230 ms in place of 262 for the same 60 steps (means of six
+  runs each).  Doom's ~gcmh-mode~ collects by its own rule, as before.
 - The sidebars are no longer offered when switching buffers.  Typing a
   document's name could choose its contents, which then filled the frame.
 - A comparison started from the history tree (~d~) opens in the tree's

@@ -475,6 +475,18 @@ is mostly decoding strips ahead (37 ms) and collecting garbage at rest (32
 ms).  emacs-reader decodes nothing there: it keeps whole pages, and held 330
 MiB against 176.
 
+A sampling profile of Emacs's own code (=perf=, 2026-12-27) named the
+parts: collecting garbage 14 percent, painting the images 13, loading strips 11, GTK's
+repainting about 10, the mode line 9.  Emacs collected three times, 15 ms each, as each
+half second of rest allowed it.  With 5 seconds of rest
+(~vellumory-gc-idle-delay~) it does so after the steps: 230 ms in place of 262
+(means of six pairs, 210 to 250 against 240 to 280), 1 MiB more held, the
+worst steps alike.  One collection still follows once reading rests, outside
+the time measured.  It changes nothing where ~gcmh-mode~ is on, as in Doom.
+What is left has no such waste in it: the header and mode line are worked
+out once for a step, and the seven strips loaded ahead during the steps are
+each loaded once.
+
 Fewer decoded strips are kept since: those within one screen of the window,
 not two.  Five pairs of runs, the order swapped each time: 170 MiB in every
 run with one, 174 with two (180 in one run, see below), steps and CPU alike.  Evince
