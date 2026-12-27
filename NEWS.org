@@ -21,6 +21,10 @@ where the prebuilt archives are.
   direction, the fold, the margin (~vellumory-book-margin~) and how pages
   turn.  Pages can slide or fade instead of the leaf going over
   (~vellumory-book-turn-style~).
+- ~e !~ (~vellumory-qpdf~) runs qpdf with options you type, completed with
+  what qpdf's help says of each.  Those that change the document make an edit,
+  recorded and undone like any other; those that report (=--show-xref=, =--json=)
+  show the report.  Options that write other files or hold passwords are not taken.
 - The right-click menu is in submenus that show what is in effect: the view
   ticked, the settings as switches, in the book view how pages turn.  A
   right click works beside the pages and at the window's edge too.

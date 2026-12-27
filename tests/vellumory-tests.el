@@ -1371,6 +1371,70 @@ sections under them stay folded."
     (insert-file-contents-literally file)
     (secure-hash 'sha256 (current-buffer))))
 
+(ert-deftest vellumory-qpdf-options-edit-or-report ()
+  "Options that change the document make an edit, ones that report a report."
+  (let* ((vellumory--qpdf-options
+          '(((option . "--linearize") (about . "linearize output") (reports) (offered . t))
+            ((option . "--check") (about . "check document") (reports . t) (offered))
+            ((option . "--encrypt") (about . "start encryption options") (reports) (offered))))
+         (done nil))
+    (cl-letf (((symbol-function 'vellumory--edit) (lambda (operation &rest _) (push operation done)))
+              ((symbol-function 'vellumory--qpdf-report) (lambda (options) (push options done))))
+      (should-error (vellumory-qpdf nil) :type 'user-error)
+      (vellumory-qpdf '("--linearize" "--pages" "." "1-2" "--"))
+      (should (equal done '(((op . "qpdf") (options . ["--linearize" "--pages" "." "1-2" "--"])))))
+      (setq done nil)
+      (dolist (options '(("--check") ("-check") ("--no-warn" "--check=x")))
+        (vellumory-qpdf options)
+        (should (equal (pop done) options)))
+      ;; Words as a shell has them; a file name in quotes stays one word.
+      (cl-letf (((symbol-function 'read-shell-command) (lambda (&rest _) "--overlay '~/my stamp.pdf' --")))
+        (should (equal (vellumory--read-qpdf-options)
+                       (list "--overlay" (expand-file-name "~/my stamp.pdf") "--")))))
+    (cl-letf (((symbol-function 'minibuffer-prompt-end) #'point-min))
+      (with-temp-buffer
+        (insert "--check --lin")
+        (pcase-let ((`(,start ,end ,names . ,rest) (vellumory--qpdf-option-at-point)))
+          (should (equal (buffer-substring start end) "--lin"))
+          ;; What neither reports nor edits is not proposed.
+          (should (equal names '("--linearize" "--check")))
+          (should (equal (funcall (plist-get rest :annotation-function) "--linearize") "  linearize output")))
+        (insert " file")
+        (should-not (vellumory--qpdf-option-at-point))))))
+
+(ert-deftest vellumory-qpdf-options-reach-the-worker ()
+  "An edit with options of one's own, its undo, a refusal and a report."
+  (let* ((program (getenv "VELLUMORY_TEST_PROGRAM")) (source (getenv "VELLUMORY_TEST_PDF"))
+         (directory (make-temp-file "vellumory-qpdf-" t))
+         (file (expand-file-name "doc.pdf" directory))
+         (process-environment (cons (concat "VELLUMORY_STORE=" (expand-file-name "store" directory))
+                                    process-environment))
+         (vellumory-state-directory (expand-file-name "state" directory))
+         (vellumory--qpdf-options nil)
+         (vellumory-program program))
+    (skip-unless (and program source))
+    (copy-file source file)
+    (unwind-protect
+        (let ((buffer (vellumory-open file t)) (original (vellumory-test--file-bytes file)))
+          (with-current-buffer buffer
+            (should (vellumory-test--wait (lambda () (= (length vellumory--pages) 3))))
+            (should (> (length (vellumory--qpdf-options)) 100))
+            (vellumory-qpdf '("--pages" "." "1-2" "--"))
+            (should (vellumory-test--wait (lambda () (= (length vellumory--pages) 2))))
+            (vellumory-undo)
+            (should (vellumory-test--wait (lambda () (equal (vellumory-test--file-bytes file) original))))
+            (vellumory-qpdf '("--show-npages"))
+            (should (vellumory-test--wait (lambda () (get-buffer "*qpdf: doc.pdf*"))))
+            (with-current-buffer "*qpdf: doc.pdf*"
+              (should (equal (buffer-string) "3\n"))
+              (should (string-match-p "--show-npages · ended with 0" header-line-format)))
+            (vellumory-qpdf '("--replace-input"))
+            (should (vellumory-test--wait (lambda () (null vellumory--runs))))
+            (should (equal (vellumory-test--file-bytes file) original))))
+      (dolist (name '("doc.pdf" "*qpdf: doc.pdf*"))
+        (when (get-buffer name) (kill-buffer name)))
+      (delete-directory directory t))))
+
 (ert-deftest vellumory-transform-is-a-recorded-edit ()
   "One of qpdf's transformations, by name: recorded, undone, refused when unknown."
   (let* ((program (getenv "VELLUMORY_TEST_PROGRAM")) (source (getenv "VELLUMORY_TEST_PDF"))

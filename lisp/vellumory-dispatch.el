@@ -142,6 +142,7 @@ Changing it shows at once in the documents in view.")
     ("L" "Linearize (fast web view)" vellumory-linearize)
     ("v" "PDF version" vellumory-set-version)
     ("T" "Transform (flatten, remove…)" vellumory-transform)
+    ("!" "qpdf with your options" vellumory-qpdf)
     ("E" "Encrypt" vellumory-encrypt)
     ("e" "Encrypt as another document" vellumory-copy-encryption)
     ("P" "Remove encryption" vellumory-decrypt)]

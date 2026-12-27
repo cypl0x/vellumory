@@ -94,6 +94,8 @@ inductive Operation where
       (qpdf's --collate); REVERSE takes the files' pages from the last one,
       as for the back sides of a stack scanned without turning it over. -/
   | interleave (files : Array String) (group : Nat) (reverse : Bool)
+  /-- qpdf with these options, as the user typed them (`refusedOption`). -/
+  | qpdf (options : Array String)
   deriving Inhabited
 
 /-- qpdf's whole-document transformations: name, what the history says, qpdf's
@@ -113,6 +115,50 @@ def transforms : Array (String × String × Array String) := #[
   ("remove-form", "remove the interactive form", #["--remove-acroform"]),
   ("remove-structure", "remove the structure tree (tags)", #["--remove-structure"]),
   ("optimize-images", "recompress images as JPEG where smaller (lossy)", #["--optimize-images"])]
+
+/-- The name of a qpdf OPTION, without its hyphens (qpdf takes one as well as
+    two) and its value; "" for a word that is no option. -/
+def optionName (option : String) : String :=
+  if option.startsWith "-" then ((option.dropWhile (· == '-')).toString.splitOn "=").headD "" else ""
+
+/-- Options with which qpdf tells about a document in place of writing one. -/
+def reportingOptions : List String :=
+  ["check", "check-linearization", "filtered-stream-data", "is-encrypted", "json", "json-help", "json-key",
+   "json-object", "json-stream-data", "list-attachments", "raw-stream-data", "requires-password",
+   "show-attachment", "show-encryption", "show-encryption-key", "show-linearization", "show-npages",
+   "show-object", "show-pages", "show-xref", "with-images"]
+
+/-- Options that change how a report is made, and write nothing either. -/
+def reportSettings : List String :=
+  ["decode-level", "ignore-xref-streams", "no-warn", "password-mode", "suppress-password-recovery",
+   "suppress-recovery", "verbose"]
+
+/-- What follows `--encrypt`, and means nothing without it. -/
+def encryptionSettings : List String :=
+  ["accessibility", "allow-insecure", "allow-weak-crypto", "annotate", "assemble", "bits", "cleartext-metadata",
+   "extract", "force-R5", "force-V4", "form", "modify", "modify-other", "owner-password", "print", "use-aes",
+   "user-password"]
+
+/-- Why an edit does not take a word among qpdf's options, or none. qpdf runs
+    on a snapshot and writes the one file that is then checked and recorded: an
+    option may not have it write another, or over the snapshot. The history
+    keeps the options, so none may carry a password. An argument file could
+    hold any of these. -/
+def refusedOption (option : String) : Option String :=
+  let name := optionName option
+  if option.startsWith "@" then some "options from a file are not taken"
+  else if ["replace-input", "empty", "job-json-file", "json-input", "json-output"].contains name then
+    some "an edit reads and writes the document itself"
+  else if name == "linearize-pass1" then some "it writes another file"
+  else if ["completion-bash", "completion-zsh", "copyright", "help", "job-json-help", "json-stream-prefix",
+      "show-crypto", "version", "zopfli"].contains name then some "it writes no document"
+  else if name == "split-pages" then some "splitting writes other files; there is a command for it"
+  else if ["encrypt", "decrypt", "copy-encryption", "encryption-file-password", "password", "password-file",
+      "password-is-hex-key"].contains name then
+    some "the history would keep a password; there are commands for encryption"
+  else if encryptionSettings.contains name then some "it belongs to --encrypt; there are commands for encryption"
+  else if reportingOptions.contains name then some "it reports, and writes no document"
+  else none
 
 def transformOf (kind : String) : Option (String × Array String) :=
   (transforms.find? (·.1 == kind)).map (·.2)
@@ -175,6 +221,7 @@ def Operation.label : Operation → String
   | .transform kind => ((transformOf kind).map (·.1)).getD kind
   | .interleave files group reverse =>
     s!"interleave with {", ".intercalate (files.toList.map fun f => (FilePath.mk f).fileName.getD f)}{if group > 1 then s!", {group} pages at a time" else ""}{if reverse then ", their pages from the last" else ""}"
+  | .qpdf options => s!"qpdf {" ".intercalate options.toList}"
 
 def Operation.toJson : Operation → Json
   | .select pages => .mkObj [("op", .str "select"), ("pages", Vellumory.toJson pages)]
@@ -184,6 +231,7 @@ def Operation.toJson : Operation → Json
   | .compress => .mkObj [("op", .str "compress")]
   | .compressMore => .mkObj [("op", .str "compress-more")]
   | .linearize => .mkObj [("op", .str "linearize")]
+  | .qpdf options => .mkObj [("op", .str "qpdf"), ("options", Vellumory.toJson options)]
   | .decrypt _ => .mkObj [("op", .str "decrypt")]   -- the password is never recorded
   | .setLabels specs => .mkObj [("op", .str "labels"), ("specs", Vellumory.toJson specs)]
   | .removeLabels => .mkObj [("op", .str "remove-labels")]
@@ -237,6 +285,7 @@ def Operation.fromJson (j : Json) : Except String Operation := do
   | "compress" => return .compress
   | "compress-more" => return .compressMore
   | "linearize" => return .linearize
+  | "qpdf" => return .qpdf (← j.getObjValAs? (Array String) "options")
   | "decrypt" => return .decrypt ((j.getObjValAs? String "password").toOption.getD "")
   | "labels" => return .setLabels (← j.getObjValAs? (Array String) "specs")
   | "remove-labels" => return .removeLabels
@@ -396,6 +445,12 @@ def Operation.validate (count : Nat) (op : Operation) : Except String Unit := ma
     if (modifyArguments modify).isNone then
       throw "modify is all, annotate, form, assembly or none, or some of assembly, form, annotate and other \
         joined by +"
+  | .qpdf options => do
+    if options.isEmpty then throw "no options for qpdf"
+    for option in options do
+      -- Its name alone: what is refused may be a password.
+      if let some why := refusedOption option then
+        throw s!"{if option.startsWith "@" then "@" else "--" ++ optionName option}: {why}"
   | _ => pure ()
 
 /-- A file name where a tool expects one by position: a relative name that
@@ -474,6 +529,7 @@ def Operation.qpdfArgs (op : Operation) (input output : String) (pdfa : Option N
   | .annotate .. | .annotationEdit .. | .annotationDelete .. | .annotationStyle .. | .annotationMove ..
   | .fillForm .. =>
     #[s!"{output}.annotated", output] ++ deterministic
+  | .qpdf options => #[input] ++ options ++ #[output] ++ deterministic
 
 /-- The program that performs an operation: ocrmypdf for OCR, qpdf otherwise. -/
 def Operation.program : Operation → String
@@ -961,6 +1017,42 @@ def runQpdfLike (source password : String) (args : Array String) : IO Unit := do
     IO.FS.writeFile encryption (copiedEncryption source password)
     runQpdf (args ++ access ++ #[s!"@{encryption}"])
 
+/-- What qpdf's help lists: each option with its hyphens, what it does in a few
+    words, and whether it reports (`reportingOptions`). -/
+def qpdfOptions : IO Json := do
+  let help ← Shell.run <| Shell.checked { program := ← Shell.locate Tools.qpdf, args := #["--help=all"] }
+  return .arr <| (help.stdout.splitOn "\n").toArray.filterMap fun line =>
+    -- == --linearize (linearize (web-optimize) output) ==
+    if !(line.startsWith "== --" && line.endsWith ") ==") then none else
+      match ((line.drop 3).toString.dropEnd 4).toString.splitOn " (" with
+      | option :: rest => some <| .mkObj [("option", .str option), ("about", .str (" (".intercalate rest)),
+          ("reports", toJson (reportingOptions.contains (optionName option))),
+          ("offered", toJson (refusedOption option |>.isNone))]
+      | [] => none
+
+/-- What qpdf says about the file PATH with OPTIONS, which may only be ones that report:
+    its exit status and its words, or the size of what is no text. -/
+def qpdfReport (path password : String) (options : Array String) : IO Json := do
+  for option in options do
+    let name := optionName option
+    if option == "--json-stream-data=file" || option == "-json-stream-data=file" then
+      throw <| IO.userError "--json-stream-data=file writes files"
+    unless reportingOptions.contains name || reportSettings.contains name do
+      throw <| IO.userError s!"{if name.isEmpty then option else "--" ++ name} does not report: \
+        an edit takes the options that change a document"
+  withUnpacked path fun file => withPassword password fun access => do
+    let child ← IO.Process.spawn
+      { cmd := ← Shell.locate Tools.qpdf, args := #[pathArg file] ++ options ++ access,
+        stdin := .null, stdout := .piped, stderr := .piped }
+    let words ← IO.asTask child.stderr.readToEnd .dedicated
+    let bytes ← child.stdout.readBinToEnd
+    let said ← IO.ofExcept words.get
+    let status ← child.wait
+    let text := (String.fromUTF8? bytes).getD s!"{bytes.size} bytes that are not text\n"
+    -- Its name in place of the whole path, which can hide what is said after it.
+    let name := (FilePath.mk path).fileName.getD path
+    return .mkObj [("status", toJson status.toNat), ("text", .str ((text ++ said).replace (pathArg file) name))]
+
 /-- Apply `op` to the document at `path`, recording it in its history.
     `password` opens the document if it needs one; it is not recorded. -/
 def apply (s : Store) (path : FilePath) (op : Operation) (password : String := "") : IO Json := do
@@ -987,12 +1079,19 @@ def apply (s : Store) (path : FilePath) (op : Operation) (password : String := "
       try
         if packed then atomicWrite unpacked bytes
         let original := (if packed then unpacked else s.object head.hash).toString
-        let encrypted ← (match op with | .decrypt _ => pure false | _ => isEncrypted original)
+        -- With options of the user's own qpdf reads an encrypted document itself, and
+        -- keeps its encryption: encrypting the result anew, as below, would undo what
+        -- they say about its bytes (--linearize, --qdf).
+        let direct ← (match op with | .qpdf _ => isEncrypted original | _ => pure false)
+        let encrypted ← (match op with | .decrypt _ | .qpdf _ => pure false | _ => isEncrypted original)
         if encrypted then
           decryptTo original plain.toString password
           before ← IO.FS.readBinFile plain
         let input := if encrypted then plain.toString else original
-        for step in op.steps input output.toString scratch.toString (← Metadata.pdfaPart input) do
+        if direct then
+          if let .qpdf options := op then
+            withPassword password fun access => runQpdf (#[input] ++ options ++ #[output.toString, "--newline-before-endstream"] ++ access)
+        else for step in op.steps input output.toString scratch.toString (← Metadata.pdfaPart input) do
           match step with
           | .tool program args =>
             let result ← runTool program args (op matches .compressMore)

@@ -198,6 +198,7 @@ Editing safely
 * Page edits::
 * Document edits::
 * Compression and encryption::
+* qpdf with your own options::
 * What of qpdf is not offered::
 * Undo and redo::
 * The history tree::
@@ -3899,6 +3900,7 @@ in can be brought back exactly.
 * Page edits::
 * Document edits::
 * Compression and encryption::
+* qpdf with your own options::
 * What of qpdf is not offered::
 * Undo and redo::
 * The history tree::
@@ -4256,58 +4258,74 @@ could see them@comma{} and are never recorded in the history.  The reader keeps
 the password of the document you encrypted in memory@comma{} so it can show the
 result.
 
+@node qpdf with your own options
+@section qpdf with your own options
+
+@cindex qpdf, any option
+@findex vellumory-qpdf
+
+@table @asis
+@item @kbd{e !} (@code{vellumory-qpdf})
+@kindex e !
+@findex vellumory-qpdf
+Run qpdf with options you type@comma{} on this document.
+@end table
+
+What Vellumory has no command for@comma{} qpdf still does.  Type its options as
+in a shell@comma{} without the names of the document and of the result; @code{TAB}
+completes them@comma{} with what qpdf's help says of each@comma{} and file names.
+
+@itemize
+@item
+Options that change the document make an edit like any other: it is
+recorded@comma{} @code{e u} undoes it@comma{} and a result that does not open is not kept.
+@samp{--object-streams=disable}@comma{} @samp{--remove-unreferenced-resources=yes} or
+@samp{--update-from-json=FILE} are examples.  An encrypted document keeps its
+encryption.
+@item
+With an option that reports@comma{} the document stays as it is@comma{} and the report
+is shown: @samp{--show-linearization}@comma{} @samp{--show-xref}@comma{} @samp{--show-object=5}@comma{}
+@samp{--json} and others.  @code{g} in the report asks again.
+@end itemize
+
+Not taken are@comma{} by name@comma{} options that would write another file or over the
+document (@samp{--replace-input}@comma{} @samp{--split-pages}@comma{} @samp{--json-output}@comma{}
+@samp{--linearize-pass1}@comma{} @samp{--job-json-file}@comma{} @samp{--empty}@comma{} @samp{@@FILE})@comma{} and those that concern passwords
+(@samp{--encrypt}@comma{} @samp{--decrypt}@comma{} @samp{--copy-encryption}@comma{} @samp{--password} and the like)@comma{}
+which would stay readable in the history.  Splitting (@code{e s}) and encryption
+(@code{e E}@comma{} @code{e e}@comma{} @code{e P}) have commands of their own.
+
 @node What of qpdf is not offered
 @section What of qpdf is not offered
 
 @cindex qpdf, options not offered
 
-Every edit is qpdf's work.  Of the options that qpdf 12.3 lists
-(@samp{qpdf --help=all})@comma{} these are not offered@comma{} and for these reasons.  For
-them@comma{} run qpdf on a copy.
+Every edit is qpdf's work@comma{} and @code{e !} takes nearly all that qpdf 12.3 lists
+(@samp{qpdf --help=all}).  Left out@comma{} for these reasons@comma{} are:
 
 @table @asis
 @item Weak encryption
 @samp{--allow-weak-crypto}@comma{} @samp{--use-aes}@comma{} @samp{--accessibility}
-and @samp{--allow-insecure}: keys of 40 and 128 bits@comma{} RC4@comma{} and an empty owner
-password.  Vellumory encrypts with AES-256 and asks for an owner
-password.  It opens documents encrypted the old way@comma{} and its checks
-report them.
-@item Shown without qpdf
-@samp{--list-attachments}@comma{} @samp{--show-npages}@comma{}
-@samp{--show-pages}@comma{} @samp{--with-images}@comma{} @samp{--show-encryption} and
-@samp{--requires-password}: attachments@comma{} pages@comma{} images and permissions are in
-the details (@code{I}).  @samp{--json}@comma{} @samp{--json-input}@comma{}
-@samp{--raw-stream-data} and @samp{--stream-data}: the syntax view shows and
-changes the objects as QDF@.
-@item Tried@comma{} and of no use
-@samp{--remove-unreferenced-resources=yes} left the
-documents it was tried on as they were@comma{} whole and split into pages;
-@samp{--normalize-content} made them a seventh to a third larger.
-@item Left at what qpdf chooses
-@samp{--ii-min-bytes}@comma{} @samp{--keep-inline-images}@comma{}
-@samp{--min-version} (the version is set outright)@comma{} @samp{--preserve-unreferenced}@comma{}
-@samp{--preserve-unreferenced-resources}@comma{} @samp{--creationdate} of an attachment
-(the time of attaching)@comma{} @samp{--password-mode}@comma{}
-@samp{--keep-files-open}@comma{} and the limits of its parser
-(@samp{--parser-max-nesting} and the like@comma{} @samp{--max-stream-filters}@comma{}
-@samp{--no-default-limits}).
-@item Linearization tables
-@samp{--show-linearization}.  Vellumory linearizes
-(@code{e L})@comma{} and its checks have qpdf check the tables of a document that
-says it is linearized (@samp{--check-linearization}); it does not print them.
-@item Recovery by hand
-@samp{--password-is-hex-key}@comma{} @samp{--show-encryption-key}@comma{}
-@samp{--suppress-password-recovery}@comma{} @samp{--suppress-recovery} and
-@samp{--ignore-xref-streams}.  Rewriting a damaged document (@code{e c}) uses
-qpdf's recovery as it is.
+and @samp{--allow-insecure} belong to @samp{--encrypt}: keys of 40 and 128 bits@comma{}
+RC4@comma{} and an empty owner password.  Vellumory encrypts with
+AES-256 and asks for an owner password.  It opens documents encrypted the
+old way@comma{} and its checks report them.
+@item Opening by key
+@samp{--password-is-hex-key}@comma{} for a document whose key is
+known and whose password is not.
+@item Another way to say it
+@samp{--job-json-file} and @samp{--json-input}@comma{} a job or a
+whole document as JSON@.  @samp{--update-from-json} changes a document from
+JSON@.
 @item qpdf's own command line
-shell completion@comma{} @samp{--copyright}@comma{}
-@samp{--job-json-file}@comma{} the help of its JSON formats@comma{} @samp{--progress}@comma{}
-@samp{--verbose}@comma{} @samp{--no-warn}@comma{} @samp{--warning-exit-0}@comma{} @samp{--replace-input}@comma{}
-@samp{--report-memory-usage}@comma{} @samp{--show-crypto}@comma{} @samp{--zopfli} (it reports whether
-Zopfli is in use)@comma{} and what its test suite needs (@samp{--static-aes-iv}@comma{}
-@samp{--test-json-schema}@comma{} @samp{--linearize-pass1}@comma{} @samp{--no-original-object-ids}).
+shell completion@comma{} @samp{--copyright}@comma{} @samp{--version}@comma{}
+@samp{--show-crypto}@comma{} @samp{--zopfli} (it reports whether Zopfli is in use)@comma{} and the
+help of its JSON formats.
 @end table
+
+Two options were tried and are of little use: @samp{--normalize-content=y} made
+documents a seventh to a third larger@comma{} and
+@samp{--remove-unreferenced-resources=yes} left those it was tried on as they were.
 
 @node Undo and redo
 @section Undo and redo
@@ -5116,6 +5134,10 @@ Verify every signature: integrity of the
 signed bytes@comma{} trust of the signer.
 @item @code{vellumory preflight FILE}
 The checks beyond veraPDF (see @ref{Checks beyond veraPDF}).
+@item @code{vellumory qpdf FILE OPTIONS}
+What qpdf reports with OPTIONS@comma{} a JSON array
+such as @samp{["--show-xref"]}@comma{} as JSON: its exit status and its text.
+@code{vellumory qpdf-options} lists the options qpdf has.
 @item @code{vellumory features [--only KINDS] FILE}
 What the document is made of@comma{}
 as veraPDF extracts it@comma{} as a tree of elements in JSON (see @ref{Fonts images and other objects}).

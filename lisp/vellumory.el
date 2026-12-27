@@ -3142,6 +3142,7 @@ buffer, now holding the room, is killed.  Call this in an empty buffer."
                        ("E" . vellumory-encrypt) ("P" . vellumory-decrypt)
                        ("e" . vellumory-copy-encryption) ("Y" . vellumory-copy-attachments)
                        ("j" . vellumory-recompress-images) ("v" . vellumory-set-version)
+                       ("!" . vellumory-qpdf)
                        ("u" . vellumory-undo) ("U" . vellumory-redo) ("h" . vellumory-history)))
       (keymap-set map (car binding) (cdr binding)))
     map)
@@ -3281,6 +3282,7 @@ Mouse events inside an area arrive prefixed with its id.")
      ["Interleave with a document…" vellumory-interleave-documents]
      ["Compress losslessly" vellumory-compress] ["Compress further (slow)" vellumory-compress-more]
      ["Recompress images (lossy)…" vellumory-recompress-images]
+     ["qpdf with your options…" vellumory-qpdf]
      ["Linearize" vellumory-linearize] ["Set the PDF version…" vellumory-set-version]
      ["Transform (flatten, remove…)…" vellumory-transform]
      ["Set page labels…" vellumory-set-page-labels] ["Attach file…" vellumory-attach-file]

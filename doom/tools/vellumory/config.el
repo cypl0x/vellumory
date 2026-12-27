@@ -78,6 +78,7 @@
          :desc "Linearize (fast web view)" "L" #'vellumory-linearize
          :desc "PDF version"             "v" #'vellumory-set-version
          :desc "Transform (flatten, remove…)" "T" #'vellumory-transform
+         :desc "qpdf with your options"  "!" #'vellumory-qpdf
          :desc "Page labels"             "l" #'vellumory-set-page-labels
          :desc "Attach file"             "A" #'vellumory-attach-file
          :desc "Copy a document's attachments" "Y" #'vellumory-copy-attachments

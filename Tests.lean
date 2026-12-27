@@ -222,6 +222,69 @@ def testDeepOutline : IO Unit := do
     s!"the first 256 levels of a deep outline are checked: {titles.size}"
   IO.println "PASS an outline of ninety thousand levels is followed to a fixed depth"
 
+/-- qpdf with options of one's own is an edit like any other: recorded, undone,
+    checked; none of them has it write elsewhere or leaves a password in the
+    history. An encrypted document stays encrypted. Reports write nothing. -/
+def testOwnOptions : IO Unit := do
+  withScratchDir fun dir => do
+    let store : Edit.Store := { root := dir / "store" }
+    let file := dir / "own.pdf"
+    IO.FS.writeFile file Fixtures.reader
+    let start ← IO.FS.readBinFile file
+    let pages (password : String) : IO Nat := do
+      return (← Native.pageSizes (← Native.openDocument (← IO.FS.readBinFile file) password)).size
+    let label (result : Json) : String := ((result.getObjValD "node").getObjValAs? String "label").toOption.getD ""
+    let result ← Edit.apply store file (.qpdf #["--pages", ".", "1-2", "--", "--linearize", "-coalesce-contents"])
+    ensure ((← pages "") == 2 && label result == "qpdf --pages . 1-2 -- --linearize -coalesce-contents (2 pages)")
+      s!"options taken: {label result}"
+    let again ← IO.ofExcept (Edit.Operation.fromJson (Edit.Operation.toJson (.qpdf #["--qdf"])))
+    ensure (again.label == "qpdf --qdf") "options read back from the history"
+    let edited ← IO.FS.readBinFile file
+    let _ ← Edit.undo store file
+    ensure ((← IO.FS.readBinFile file) == start) "undone, byte for byte"
+    let _ ← Edit.redo store file
+    ensure ((← IO.FS.readBinFile file) == edited) "redone"
+    let beside := dir / "stray.pdf"
+    let names : IO (Array String) := return ((← dir.readDir).map (·.fileName)).qsort (· < ·)
+    let there ← names
+    for (options, why) in ([(#[], "no options"), (#["--replace-input"], "itself"), (#["-replace-input"], "itself"),
+        (#["--split-pages=1"], "splitting"), (#["--json-output"], "itself"), (#["@options"], "from a file"),
+        (#["--empty"], "itself"), (#["--encrypt", "hunter2", "hunter2", "256", "--"], "password"),
+        (#["--pages", "b.pdf", "--password=hunter2", "--"], "password"), (#["--show-npages"], "reports"), (#["--version"], "no document"),
+        (#["--linearize", s!"--linearize-pass1={beside}"], "another file"), (#["--user-password=hunter2"], "belongs to"),
+        (#[beside.toString], "qpdf"), (#["--pages", ".", "1"], "qpdf"), (#["--no-such-option"], "qpdf")] :
+        List (Array String × String)) do
+      let said ← try let _ ← Edit.apply store file (.qpdf options); pure "" catch e => pure e.toString
+      ensure ((said.splitOn why).length > 1 && (said.splitOn "hunter2").length == 1) s!"{options} refused: {said}"
+    ensure ((← names) == there && (← IO.FS.readBinFile file) == edited) "what is refused writes nothing"
+    ensure ((← (dir / "store" / "tmp").readDir).isEmpty) "nothing left behind"
+    -- Encrypted: the same passwords, and what the options say of the bytes stands.
+    let _ ← Edit.apply store file (.encrypt "open" "own" "full" "all" true)
+    let _ ← Edit.apply store file (.qpdf #["--linearize", "--pages", ".", "1", "--"]) "open"
+    ensure ((← pages "open") == 1 && (← Edit.isEncrypted file.toString)) "still encrypted"
+    let report (options : Array String) : IO (Nat × String) := do
+      let j ← Edit.qpdfReport file.toString "open" options
+      return (← IO.ofExcept (j.getObjValAs? Nat "status"), ← IO.ofExcept (j.getObjValAs? String "text"))
+    let before ← IO.FS.readBinFile file
+    let there ← names
+    let (status, text) ← report #["--check-linearization"]
+    ensure (status == 0 && text.startsWith "own.pdf: no linearization errors") s!"still linearized: {text}"
+    let (status, text) ← report #["--show-npages"]
+    ensure (status == 0 && text == "1\n") s!"a report: {text}"
+    for options in [#["--linearize"], #[beside.toString], #["--json", "--json-stream-data=file"], #["@options"]] do
+      let refused ← try let _ ← report options; pure false catch _ => pure true
+      ensure refused s!"{options} is no report"
+    ensure ((← names) == there && (← IO.FS.readBinFile file) == before) "a report writes nothing"
+    let .arr listed ← Edit.qpdfOptions | throw <| IO.userError "no list of options"
+    let find (name key : String) := (listed.find? fun o => (o.getObjValAs? String "option").toOption == some name).bind
+      fun o => (o.getObjValAs? Bool key).toOption
+    ensure (listed.size > 100 && find "--linearize" "offered" == some true && find "--check" "reports" == some true &&
+      find "--encrypt" "offered" == some false) s!"qpdf's options: {listed.size}"
+    -- Every option qpdf has that reports is known here, so none is taken for an edit.
+    for name in Edit.reportingOptions do
+      ensure ((find s!"--{name}" "reports") == some true) s!"qpdf has --{name}"
+  IO.println "PASS qpdf with options of one's own: recorded, undone, refused where it writes elsewhere; encryption kept; reports"
+
 /-- A large document is read from a nameless copy, so that its own file may be
     written anew in place meanwhile, as LaTeX does; nothing of it stays behind, and
     a confidential one never gets a copy. -/
@@ -2864,6 +2927,7 @@ def main (args : List String) : IO UInt32 := do
       testStore
       testDeepOutline
       testSpooled
+      testOwnOptions
       testValidateAndOcr
       testFeatures
       testDiff

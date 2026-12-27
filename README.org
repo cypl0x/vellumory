@@ -440,6 +440,9 @@ compression (=e c=; =e C= smaller and slowly, with Zopfli), linearization (=e L=
 its removal (=e P=), images as smaller JPEG (=e j=, lossy), the PDF version (=e v=), and qpdf's transformations of a whole document
 (=e T=): flatten annotations, form fields or page rotation into the pages,
 remove the form, the tags, the metadata or the restrictions, and others.
+=e != runs qpdf with any other options you type, completed with their
+descriptions: as an edit when they change the document, as a report when
+they tell about it.
 
 Every edit goes the same way:
 
@@ -1747,6 +1750,7 @@ vellumory validate -f ua1 FILE         # veraPDF, normalized
 vellumory features --only font FILE    # every font with its properties, from veraPDF; without --only, all objects
 vellumory batch-validate -f 2b A.pdf B.pdf   # one veraPDF run, one result per file
 vellumory check FILE                   # qpdf's structural check, its exit codes
+vellumory qpdf FILE '["--show-xref"]'   # what qpdf reports, as JSON
 vellumory qdf FILE                     # editable QDF in the cache; prints its path
 vellumory diff OLD NEW                 # the semantic comparison
 vellumory edit FILE '{"op":"rotate","pages":[1,3],"degrees":90}'

@@ -91,6 +91,28 @@ def editCmd : Cmd := `[Cli|
     operation : String; "JSON operation, e.g. {\"op\":\"rotate\",\"pages\":[1],\"degrees\":90}, or - to read it from standard input. \"password\" in it opens a document that needs one."
 ]
 
+/-- An array of options, not options of this program's own. -/
+def runQpdfReport (p : Parsed) : IO UInt32 := jsonCommand do
+  let options ← IO.ofExcept (Json.parse (p.positionalArg! "options" |>.as! String))
+  let options ← IO.ofExcept (fromJson? options : Except String (Array String))
+  Edit.qpdfReport (fileArg p).toString (← passwordInput p) options
+
+def qpdfCmd : Cmd := `[Cli|
+  qpdf VIA runQpdfReport;
+  "What qpdf reports about a document, as JSON: its exit status and its text. The document stays as it is."
+  FLAGS:
+    "password-stdin"; "Read the password that opens the document from standard input."
+  ARGS:
+    file : String; "Document."
+    options : String; "JSON array of qpdf's reporting options, e.g. [\"--show-linearization\"]."
+]
+
+def runQpdfOptions (_ : Parsed) : IO UInt32 := jsonCommand Edit.qpdfOptions
+def qpdfOptionsCmd : Cmd := `[Cli|
+  "qpdf-options" VIA runQpdfOptions;
+  "List qpdf's options as JSON, each with what it does, whether it reports, and whether an edit takes it."
+]
+
 def runUndo (p : Parsed) : IO UInt32 := jsonCommand do Edit.undo (← Edit.Store.default) (fileArg p)
 def runRedo (p : Parsed) : IO UInt32 := jsonCommand do Edit.redo (← Edit.Store.default) (fileArg p)
 def runHistory (p : Parsed) : IO UInt32 := jsonCommand do Edit.history (← Edit.Store.default) (fileArg p)
@@ -549,6 +571,8 @@ def rootCmd : Cmd := `[Cli|
     infoCmd;
     renderCmd;
     preflightCmd;
+    qpdfCmd;
+    qpdfOptionsCmd;
     validateCmd;
     batchValidateCmd;
     featuresCmd;

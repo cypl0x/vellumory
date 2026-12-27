@@ -2798,47 +2798,56 @@ could see them, and are never recorded in the history.  The reader keeps
 the password of the document you encrypted in memory, so it can show the
 result.
 
+** qpdf with your own options
+#+cindex: qpdf, any option
+#+findex: vellumory-qpdf
+
+#+attr_texinfo: :compact t
+- Key: e ! (vellumory-qpdf) :: Run qpdf with options you type, on this document.
+
+What Vellumory has no command for, qpdf still does.  Type its options as
+in a shell, without the names of the document and of the result; ~TAB~
+completes them, with what qpdf's help says of each, and file names.
+
+- Options that change the document make an edit like any other: it is
+  recorded, ~e u~ undoes it, and a result that does not open is not kept.
+  =--object-streams=disable=, =--remove-unreferenced-resources=yes= or
+  =--update-from-json=FILE= are examples.  An encrypted document keeps its
+  encryption.
+- With an option that reports, the document stays as it is, and the report
+  is shown: =--show-linearization=, =--show-xref=, =--show-object=5=,
+  =--json= and others.  ~g~ in the report asks again.
+
+Not taken are, by name, options that would write another file or over the
+document (=--replace-input=, =--split-pages=, =--json-output=,
+=--linearize-pass1=, =--job-json-file=, =--empty=, =@FILE=), and those that concern passwords
+(=--encrypt=, =--decrypt=, =--copy-encryption=, =--password= and the like),
+which would stay readable in the history.  Splitting (~e s~) and encryption
+(~e E~, ~e e~, ~e P~) have commands of their own.
+
 ** What of qpdf is not offered
 #+cindex: qpdf, options not offered
 
-Every edit is qpdf's work.  Of the options that qpdf 12.3 lists
-(=qpdf --help=all=), these are not offered, and for these reasons.  For
-them, run qpdf on a copy.
+Every edit is qpdf's work, and ~e !~ takes nearly all that qpdf 12.3 lists
+(=qpdf --help=all=).  Left out, for these reasons, are:
 
 - Weak encryption :: =--allow-weak-crypto=, =--use-aes=, =--accessibility=
-  and =--allow-insecure=: keys of 40 and 128 bits, RC4, and an empty owner
-  password.  Vellumory encrypts with AES-256 and asks for an owner
-  password.  It opens documents encrypted the old way, and its checks
-  report them.
-- Shown without qpdf :: =--list-attachments=, =--show-npages=,
-  =--show-pages=, =--with-images=, =--show-encryption= and
-  =--requires-password=: attachments, pages, images and permissions are in
-  the details (~I~).  =--json=, =--json-input=,
-  =--raw-stream-data= and =--stream-data=: the syntax view shows and
-  changes the objects as QDF.
-- Tried, and of no use :: =--remove-unreferenced-resources=yes= left the
-  documents it was tried on as they were, whole and split into pages;
-  =--normalize-content= made them a seventh to a third larger.
-- Left at what qpdf chooses :: =--ii-min-bytes=, =--keep-inline-images=,
-  =--min-version= (the version is set outright), =--preserve-unreferenced=,
-  =--preserve-unreferenced-resources=, =--creationdate= of an attachment
-  (the time of attaching), =--password-mode=,
-  =--keep-files-open=, and the limits of its parser
-  (=--parser-max-nesting= and the like, =--max-stream-filters=,
-  =--no-default-limits=).
-- Linearization tables :: =--show-linearization=.  Vellumory linearizes
-  (~e L~), and its checks have qpdf check the tables of a document that
-  says it is linearized (=--check-linearization=); it does not print them.
-- Recovery by hand :: =--password-is-hex-key=, =--show-encryption-key=,
-  =--suppress-password-recovery=, =--suppress-recovery= and
-  =--ignore-xref-streams=.  Rewriting a damaged document (~e c~) uses
-  qpdf's recovery as it is.
-- qpdf's own command line :: shell completion, =--copyright=,
-  =--job-json-file=, the help of its JSON formats, =--progress=,
-  =--verbose=, =--no-warn=, =--warning-exit-0=, =--replace-input=,
-  =--report-memory-usage=, =--show-crypto=, =--zopfli= (it reports whether
-  Zopfli is in use), and what its test suite needs (=--static-aes-iv=,
-  =--test-json-schema=, =--linearize-pass1=, =--no-original-object-ids=).
+  and =--allow-insecure= belong to =--encrypt=: keys of 40 and 128 bits,
+  RC4, and an empty owner password.  Vellumory encrypts with
+  AES-256 and asks for an owner password.  It opens documents encrypted the
+  old way, and its checks report them.
+- Opening by key :: =--password-is-hex-key=, for a document whose key is
+  known and whose password is not.
+- Another way to say it :: =--job-json-file= and =--json-input=, a job or a
+  whole document as JSON.  =--update-from-json= changes a document from
+  JSON.
+- qpdf's own command line :: shell completion, =--copyright=, =--version=,
+  =--show-crypto=, =--zopfli= (it reports whether Zopfli is in use), and the
+  help of its JSON formats.
+
+Two options were tried and are of little use: =--normalize-content=y= made
+documents a seventh to a third larger, and
+=--remove-unreferenced-resources=yes= left those it was tried on as they were.
 
 ** Undo and redo
 #+cindex: undo
@@ -3410,6 +3419,9 @@ field of the report gives the verdict.
   signed bytes, trust of the signer.
 - ~vellumory preflight FILE~ :: The checks beyond veraPDF (see [[*Checks beyond
   veraPDF]]).
+- ~vellumory qpdf FILE OPTIONS~ :: What qpdf reports with OPTIONS, a JSON array
+  such as =["--show-xref"]=, as JSON: its exit status and its text.
+  ~vellumory qpdf-options~ lists the options qpdf has.
 - ~vellumory features [--only KINDS] FILE~ :: What the document is made of,
   as veraPDF extracts it, as a tree of elements in JSON (see [[*Fonts, images
   and other objects]]).

@@ -757,6 +757,93 @@ detail, also in images that are JPEG already; undo brings it back."
       (unless (natnump smallest) (user-error "The size is a whole number of pixels"))
       (list quality smallest))))
 
+;;;; qpdf with options of one's own
+
+(defvar vellumory--qpdf-options nil
+  "What qpdf's help lists, once asked for: an alist for each option.")
+
+(defvar vellumory--qpdf-history nil "Options given to `vellumory-qpdf'.")
+
+(defun vellumory--qpdf-options ()
+  "The options of the installed qpdf, each an alist, or nil.
+Each has its `option', what it is `about', and whether it `reports' and
+is `offered' for edits."
+  (or vellumory--qpdf-options
+      (setq vellumory--qpdf-options
+            (with-temp-buffer
+              (when (eql 0 (let ((default-directory (vellumory--existing-directory)))
+                             (ignore-errors (call-process vellumory-program nil '(t nil) nil "qpdf-options"))))
+                (goto-char (point-min))
+                (ignore-errors (json-parse-buffer :object-type 'alist :array-type 'list :false-object nil)))))))
+
+(defun vellumory--qpdf-option-at-point ()
+  "Complete a qpdf option before point, for `completion-at-point-functions'."
+  (let ((start (save-excursion (skip-chars-backward "^ \t\n" (minibuffer-prompt-end)) (point))))
+    (when (eq (char-after start) ?-)
+      (let ((options (seq-filter (lambda (option) (or (alist-get 'offered option) (alist-get 'reports option)))
+                                 (vellumory--qpdf-options))))
+        (list start (point) (mapcar (lambda (option) (alist-get 'option option)) options)
+              :annotation-function
+              (lambda (name)
+                (when-let* ((option (seq-find (lambda (option) (equal (alist-get 'option option) name)) options)))
+                  (concat "  " (alist-get 'about option))))
+              :exclusive 'no)))))
+
+(defun vellumory--read-qpdf-options ()
+  "Read options for qpdf as in a shell, completing them and file names."
+  (let ((line (minibuffer-with-setup-hook
+                  (:append (lambda ()
+                             (add-hook 'completion-at-point-functions #'vellumory--qpdf-option-at-point -90 t)))
+                (read-shell-command "qpdf options: " nil 'vellumory--qpdf-history))))
+    (mapcar (lambda (word) (if (string-prefix-p "~/" word) (expand-file-name word) word))
+            (split-string-shell-command line))))
+
+(defun vellumory--qpdf-reports-p (options)
+  "Whether one of OPTIONS has qpdf report in place of writing a document."
+  (let ((names (mapcar (lambda (word) (replace-regexp-in-string "\\`-+" "--" (car (split-string word "=")))) options)))
+    (seq-some (lambda (option) (and (alist-get 'reports option) (member (alist-get 'option option) names)))
+              (vellumory--qpdf-options))))
+
+(defun vellumory--qpdf-report (options)
+  "Show what qpdf reports about this document with OPTIONS."
+  (let ((document (current-buffer)) (name (file-name-nondirectory (vellumory--document-file))))
+    (vellumory--cli-reading
+     "qpdf" (list (vellumory--read-file) (json-serialize (vconcat options)))
+     (lambda (result)
+       (let ((buffer (get-buffer-create (format "*qpdf: %s*" name))))
+         (with-current-buffer buffer
+           (special-mode)
+           (setq-local revert-buffer-function
+                       (lambda (&rest _)
+                         (unless (buffer-live-p document) (user-error "The PDF buffer has been closed"))
+                         (with-current-buffer document (vellumory--qpdf-report options))))
+           (setq header-line-format
+                 (replace-regexp-in-string
+                  "%" "%%" (format " qpdf %s · ended with %d" (string-join options " ") (alist-get 'status result)) t t))
+           (let ((inhibit-read-only t))
+             (erase-buffer)
+             (insert (alist-get 'text result))
+             (goto-char (point-min))))
+         (display-buffer buffer))))))
+
+;;;###autoload
+(defun vellumory-qpdf (options)
+  "Run qpdf with OPTIONS, a list of strings, on this document.
+Options that change it make an edit like any other, recorded and undone as
+all are.  With one that reports (such as --check, --show-linearization or
+--json) the document stays as it is and the report is shown.  Leave out
+the names of the document and of the result.
+
+Not taken are options that write other files or over the document, and
+those that name a password, which the history would keep: Vellumory has
+commands of its own for splitting and for encryption.  File names are
+relative to the document's directory."
+  (interactive (list (vellumory--read-qpdf-options)))
+  (unless options (user-error "No options for qpdf"))
+  (if (vellumory--qpdf-reports-p options)
+      (vellumory--qpdf-report options)
+    (vellumory--edit `((op . "qpdf") (options . ,(vconcat options))))))
+
 (defconst vellumory-pdf-versions '("2.0" "1.7" "1.6" "1.5" "1.4" "1.3" "1.2" "1.1" "1.0")
   "The versions of PDF.")
 
