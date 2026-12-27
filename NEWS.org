@@ -12,6 +12,9 @@ where the prebuilt archives are.
 - Corrected: paging on quickly by whole screens let memory grow for as long
   as you did not rest, to about 425 MiB after 60 screens.  Pages out of view
   are freed on the way now: about 240 MiB.
+- Corrected: a document that was closed left its decoded pages in memory for
+  five minutes.  They are freed when reading rests: after opening and closing
+  a document 25 times Emacs held 121 MiB in place of 250.
 
 * 0.1.8 (2026-12-27)
 

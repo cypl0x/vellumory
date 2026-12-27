@@ -89,8 +89,10 @@
 
 (defun vellumory--thumbnail-display (item image state)
   "Show IMAGE as ITEM's preview in the sidebar of the current document.
-A nil IMAGE shows the placeholder; STATE becomes ITEM's state.  Released
-images are left to cache eviction: `image-flush' garbages the frame."
+A nil IMAGE shows the placeholder; STATE becomes ITEM's state.  The pixels
+of the image shown before are freed once reading rests."
+  (when-let* ((old (vellumory--thumbnail-image item)))
+    (unless (eq old image) (vellumory--release-image old)))
   (when (buffer-live-p vellumory--thumbnail-buffer)
     (with-current-buffer vellumory--thumbnail-buffer
       (with-silent-modifications
@@ -109,6 +111,7 @@ Refuse when SOURCE is gone or its document's content is no longer HASH."
     (vellumory-goto-page (1+ page))))
 
 (declare-function vellumory--call-deferring-gc "vellumory" (fn))
+(declare-function vellumory--release-image "vellumory" (image))
 
 (defun vellumory--thumbnail-layout ()
   "Lay out page placeholders, without requesting any raster work."

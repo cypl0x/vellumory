@@ -597,6 +597,22 @@ turn, all processes together, two runs each: 422 and 429 MiB before, 242 and
 245 now.  The steps came as before: the first change after 4 to 5 ms, the
 settled page after 113 to 125, the glide of the scrolling included.
 
+Closing a document had the same fault: its decoded strips stayed in the image
+cache for five minutes.  ISO 32000-1 closed and opened again 75 times, every
+0.4 seconds, one run before and two after; Emacs alone, each figure after
+eight seconds of rest:
+
+| Opened again | Before  | Now          |
+|--------------+---------+--------------|
+| 25 times     | 250 MiB | 121, 121 MiB |
+| 50 times     | 331 MiB | 150, 129 MiB |
+| 75 times     | 341 MiB | 181, 136 MiB |
+
+Of the 341 MiB 144 were pictures, 2.8 now.  What still grows is not known;
+closing the last document and trimming left 124 to 125 MiB each time, against
+92 of an empty Emacs.  Quick jumps, zooming and paging at double size, 60 to 80
+steps each, showed no such growth: peaks of 260 to 326 MiB, 219 to 260 at rest.
+
 The run of 180 MiB, the first of them, also had a wheel step of 523 ms and
 2.15 s of CPU.  That was the benchmark's fault: it had made the =.elc= files anew,
 Emacs passes over native code older than those, and so it compiled the

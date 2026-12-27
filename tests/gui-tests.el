@@ -1979,6 +1979,35 @@ rests, rather than kept there for `image-cache-eviction-delay'."
       (vellumory-first-page)
       (vellumory-gui--settle)))))
 
+(ert-deftest vellumory-gui-closing-frees-the-strips ()
+  "Closing a document leaves none of its decoded strips in Emacs's image
+cache, where they stayed for `image-cache-eviction-delay'."
+  (skip-unless (and (display-graphic-p) (fboundp 'image-cache-size)))
+  (let* ((dir (make-temp-file "vellumory-close-" t))
+         (file (expand-file-name "closed.pdf" dir))
+         (vellumory--flush-timer (timer-create))
+         reader)
+    (unwind-protect
+        (save-window-excursion
+          (copy-file (buffer-file-name (get-buffer "reader.pdf")) file)
+          (select-window (get-buffer-window "reader.pdf" t))
+          (setq reader (find-file-noselect file))
+          (switch-to-buffer reader)
+          (should (vellumory-gui--wait-for (lambda () vellumory--pages)))
+          (vellumory-gui--settle)
+          (vellumory--free-released)
+          (let ((strips (delq nil (mapcar #'vellumory--strip-file vellumory--visible)))
+                (before (image-cache-size)))
+            (should strips)
+            (kill-buffer reader)
+            (should-not (seq-difference strips vellumory--released-files))
+            (vellumory--free-released)
+            (should (< (image-cache-size) before))))
+      (when (buffer-live-p reader) (kill-buffer reader))
+      (delete-directory dir t))
+    (with-selected-window (get-buffer-window "reader.pdf" t)
+      (vellumory-gui--settle))))
+
 (ert-deftest vellumory-gui-wheel-notches-scroll-alike ()
   "A notch scrolls the same distance however fast notches come: Emacs
 reports quick ones as double and triple events, which once multiplied it."

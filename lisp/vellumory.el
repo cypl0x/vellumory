@@ -1129,18 +1129,32 @@ See `vellumory-deep-rest-delay'."
                 (run-with-timer (- vellumory-deep-rest-delay quiet) nil #'vellumory--deep-rest))
         (vellumory--tell-worker "rest" '((deep . t)))))))
 
+(defun vellumory--release-image (image)
+  "Have the decoded pixels of IMAGE freed: it is not shown any more.
+Emacs would keep them for `image-cache-eviction-delay' (300 seconds)."
+  (when-let* ((file (plist-get (cdr image) :file)))
+    (push file vellumory--released-files)
+    ;; Emacs keeps four bytes a pixel.
+    (cl-incf vellumory--released-bytes
+             (* 4 (or (plist-get (cdr image) :width) 0) (or (plist-get (cdr image) :height) 0)
+                vellumory--scale vellumory--scale))
+    (unless (timerp vellumory--flush-timer)
+      (setq vellumory--flush-timer (run-with-idle-timer 0.5 nil #'vellumory--flush-released)))))
+
+(defun vellumory--release-images ()
+  "Have all decoded pixels this document holds freed, as it is closed."
+  (dolist (tile vellumory--visible-and-near)
+    (when-let* ((image (vellumory--tile-image tile))) (vellumory--release-image image)))
+  (when vellumory--previews
+    (maphash (lambda (_page preview)
+               (pcase-dolist (`(,_ . ,image) (plist-get preview :images)) (vellumory--release-image image)))
+             vellumory--previews)))
+
 (defun vellumory--release-tile (tile)
   "Drop the image of TILE and show its blank placeholder instead."
   (when-let* ((image (vellumory--tile-image tile)))
     (cl-decf vellumory--live-images)
-    (when-let* ((file (plist-get (cdr image) :file)))
-      (push file vellumory--released-files)
-      ;; Emacs keeps four bytes a pixel.
-      (cl-incf vellumory--released-bytes
-               (* 4 (vellumory--tile-width tile) (vellumory--tile-height tile)
-                  vellumory--scale vellumory--scale))
-      (unless (timerp vellumory--flush-timer)
-        (setq vellumory--flush-timer (run-with-idle-timer 0.5 nil #'vellumory--flush-released)))))
+    (vellumory--release-image image))
   (setf (vellumory--tile-image tile) nil (vellumory--tile-quality tile) 0
         (vellumory--tile-signature tile) nil (vellumory--tile-failed tile) nil)
   (vellumory--put-display tile (vellumory--placeholder (vellumory--tile-width tile)
@@ -1175,7 +1189,10 @@ See `vellumory-deep-rest-delay'."
     (let ((pages (make-hash-table :test #'eql)))
       (dolist (tile tiles) (puthash (vellumory--tile-page tile) t pages))
       (maphash (lambda (page preview)
-                 (unless (gethash page pages) (plist-put preview :images nil)))
+                 (unless (gethash page pages)
+                   (pcase-dolist (`(,_ . ,image) (plist-get preview :images))
+                     (vellumory--release-image image))
+                   (plist-put preview :images nil)))
                vellumory--previews))))
 
 (defun vellumory--preview-worth-p (tile)
@@ -2984,6 +3001,7 @@ That is its timers, file watch, sidebar buffers and place in the worker."
   (when vellumory--watch (file-notify-rm-watch vellumory--watch) (setq vellumory--watch nil))
   (when (buffer-live-p vellumory--outline-buffer) (kill-buffer vellumory--outline-buffer))
   (when (buffer-live-p vellumory--thumbnail-buffer) (kill-buffer vellumory--thumbnail-buffer))
+  (vellumory--release-images)
   (vellumory--leave-worker)
   (vellumory--forget-private-copy))
 
