@@ -6836,6 +6836,8 @@ In Doom@comma{} enable @samp{:editor evil} and the module does it.
 @tab @samp{~/.cache/vellumory/rasters}
 @item page sizes of documents opened (same budget)
 @tab @samp{~/.cache/vellumory/rasters/sizes}
+@item nameless copy of an open document of 4 MiB up
+@tab in @samp{~/.cache/vellumory/rasters/}@comma{} gone with it
 @item QDF files@comma{} virtual documents@comma{} attachments (1 GB each at most)
 @tab @samp{~/.cache/vellumory}
 @item copies of remote documents@comma{} conversions

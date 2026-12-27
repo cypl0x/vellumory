@@ -62,6 +62,10 @@ where the prebuilt archives are.
 - One screen of decoded pages is kept above and below the window in place
   of two (~vellumory-retain-screens~): 170 MiB in place of 174 after 60 steps
   through ISO 32000-1 in a window of 1280 by 1000 pixels.
+- A document of 4 MiB or more is no longer held in memory whole.  It is read from a
+  copy in the cache directory that has no name, so nothing of it stays behind, and
+  LaTeX can still write the file anew while it is open.  161 MiB in place
+  of 170 after the same 60 steps.  A document with a password stays in memory only.
 - ~e E~ (~vellumory-encrypt~) can allow single kinds of change, in any
   combination: assembly, forms, annotations, other.  qpdf's levels, which
   were all it offered, each include those below (qpdf's =--assemble=,

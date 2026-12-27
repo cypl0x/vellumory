@@ -326,7 +326,8 @@ def Lane.rest (lane : Lane) : IO Unit := do
 
 /-- Open the document PARAMS name. With SIZES, a directory, its pages' measurements
     are kept there by content address and read back the next time: measuring
-    5,019 pages took 225 ms. -/
+    5,019 pages took 225 ms.  The directory it is in takes the copy a large document
+    is read from.  Neither for a confidential document. -/
 def openFile (params : Json) (sizes : Option FilePath := none) (runtime : FilePath := "") :
     IO (Opened × Json) := do
   let path ← stringField params "path"
@@ -348,7 +349,7 @@ def openFile (params : Json) (sizes : Option FilePath := none) (runtime : FilePa
   let css := ((reflow.getD .null).getObjValAs? String "css").toOption.getD ""
   -- The pages are measured, or their measurements read, once the hash is known.
   let doc ← Native.openDocumentDeferred bytes magic password (number "width" 450) (number "height" 600)
-    (number "em" 11) css
+    (number "em" 11) css (((sizes.bind (·.parent)).map (·.toString)).getD "")
   let parsed ← IO.monoNanosNow
   let hash ← IO.ofExcept (← IO.wait hashing)
   -- A reflowed document's pages are its layout: rasters and positions belong to

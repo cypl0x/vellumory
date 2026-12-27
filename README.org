@@ -867,7 +867,11 @@ And on the 756 pages of ISO 32000-1, 2026-12-25, three runs:
 
 pdf-tools reached its peak in the three seconds after the last step.
 
-On a 5,019-page book (54 MB) Vellumory held 301–318 MiB and Evince
+Since 2026-12-27 a large document is read from a file the system can take out of
+memory: 153–163 MiB in place of 170 on ISO 32000-1 (six pairs of runs),
+where DocView holds 146.
+
+On a 5,019-page book (54 MB), before that change, Vellumory held 301–318 MiB and Evince
 324–325; opening it settled after 900–1210 and 1074–1091 ms, a jump after
 25–41 and 38–44 ms (two runs each).
 
@@ -1776,6 +1780,7 @@ made in a script can be undone in Emacs and the other way round.
 | snapshots and edit histories (not a cache)             | =~/.local/share/vellumory= (=VELLUMORY_STORE=) |
 | previews kept across sessions (256 MB at most)         | =~/.cache/vellumory/rasters=                   |
 | page sizes of documents opened (in the same budget)    | =~/.cache/vellumory/rasters/sizes=             |
+| copy of an open document of 4 MiB or more, nameless    | in =~/.cache/vellumory/rasters/=, gone with it |
 | QDF files, virtual documents, attachments, conversions | =~/.cache/vellumory=                           |
 | the session's rendered strips                          | under =$XDG_RUNTIME_DIR=, removed on exit      |
 | copies of PDFs Emacs decrypts (=.pdf.gpg=) or unpacks  | the same, only yours to read, removed on closing |

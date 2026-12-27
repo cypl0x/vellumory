@@ -222,6 +222,40 @@ def testDeepOutline : IO Unit := do
     s!"the first 256 levels of a deep outline are checked: {titles.size}"
   IO.println "PASS an outline of ninety thousand levels is followed to a fixed depth"
 
+/-- A large document is read from a nameless copy, so that its own file may be
+    written anew in place meanwhile, as LaTeX does; nothing of it stays behind, and
+    a confidential one never gets a copy. -/
+def testSpooled : IO Unit := do
+  IO.FS.withTempDir fun directory => do
+    let file := directory / "large.pdf"
+    let kept := directory / "rasters"
+    IO.FS.createDirAll kept
+    let large := Fixtures.document #[
+      "<< /Type /Catalog /Pages 2 0 R >>",
+      "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+      "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
+      "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+      Fixtures.stream "BT /F1 24 Tf 72 700 Td (Spooled) Tj ET",
+      Fixtures.stream ("".pushn 'x' (5 * 1024 * 1024))]
+    -- Linux names the files a process maps, deleted ones too.
+    let maps : System.FilePath := "/proc/self/maps"
+    let mapped : IO Bool := do
+      return (← maps.pathExists) && ((← IO.FS.readFile maps).splitOn (kept / "open-").toString).length > 1
+    for confidential in [true, false] do
+      IO.FS.writeFile file large
+      let params := Json.mkObj [("path", toJson file.toString), ("confidential", toJson confidential)]
+      let (opened, _) ← Worker.openFile params (sizes := some (kept / "sizes")) (runtime := directory)
+      if ← maps.pathExists then
+        ensure ((← mapped) == !confidential) s!"a copy is mapped unless confidential ({confidential})"
+      let left := (← kept.readDir).filter (·.fileName.startsWith "open-")
+      ensure left.isEmpty "the copy has no name"
+      -- In place: the same file, cut to nothing and written anew.
+      IO.FS.writeFile file "%PDF-1.7 being written"
+      ensure (((← Native.pageText opened.doc 0).splitOn "Spooled").length > 1) "text after the file was cut"
+      Native.forgetCaches opened.doc
+      ensure (((← Native.pageText opened.doc 0).splitOn "Spooled").length > 1) "text after the caches were dropped"
+  IO.println "PASS a large document is read from a nameless copy: its file cut in place, caches dropped, confidential in memory"
+
 /-- The store gives space back in two steps: forgetting a history can be
     taken back, pruning deletes only what no kept history names. -/
 def testStore : IO Unit := do
@@ -2829,6 +2863,7 @@ def main (args : List String) : IO UInt32 := do
       testEditPacked
       testStore
       testDeepOutline
+      testSpooled
       testValidateAndOcr
       testFeatures
       testDiff

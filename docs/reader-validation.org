@@ -485,6 +485,26 @@ slower.  With a key held (a screen each 33 or 70 ms) 3 screens of 21 were sharp 
 once with one screen kept, 6 with two and none with none; the others were
 sharp after 8 to 12 ms in the median, 23 at worst.
 
+The worker held the document itself as well, 21.4 MiB for ISO 32000-1: a
+private copy, since LaTeX writes a PDF anew in place, and a mapping of the file
+itself would then end the process.  The copy of a document of 4 MiB or more is now a
+file without a name in the cache directory, mapped: nobody else can change it, and
+the system can take its memory back.  What opening read of it is let go once the
+pages are measured.  Six rounds on 2026-12-27, the build before, this one and
+DocView in turn:
+
+| Build                 | Memory after 60 steps       | Peak        |
+|-----------------------+-----------------------------+-------------|
+| Vellumory, before     | 170–171 MiB                 | 210–212 MiB |
+| Vellumory, this one   | 153–163 MiB (median 161.5)  | 198–203 MiB |
+| DocView               | 146 MiB                     | 146 MiB     |
+
+The steps and the CPU were alike.  Asked directly, twelve times each, the worker
+opened ISO 32000-1 in 35 ms (median; 42 before) and then held 28.5 MiB (49.4 before),
+and a paper of 1 MiB as before.  DocView is still below.  Part of this is a matter
+of counting: the pages of the copy stay in the system's file cache, which gives
+them up when memory is short, as it could not do with the private copy.
+
 The run of 180 MiB, the first of them, also had a wheel step of 523 ms and
 2.15 s of CPU.  That was the benchmark's fault: it had made the =.elc= files anew,
 Emacs passes over native code older than those, and so it compiled the
