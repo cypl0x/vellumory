@@ -21,7 +21,7 @@ from the first page to the command line.
 :COPYING:  t
 :END:
 
-This manual is for Vellumory, version 0.1.7, a reader for PDF and other
+This manual is for Vellumory, version 0.1.8, a reader for PDF and other
 documents in GNU Emacs.
 
 Copyright © 2026 Wolfhard Prell.
@@ -130,7 +130,7 @@ not surprised later.
 - It verifies digital signatures but cannot sign documents.
 - It needs Emacs 29.1 or newer.  Exporting Org to accessible PDF needs
   Org 9.7 or newer (Emacs 30's, or Org from GNU ELPA).
-- It is young.  This manual describes version 0.1.7, its eighth release.
+- It is young.  This manual describes version 0.1.8, its ninth release.
   It has been developed and tested on Linux (x86_64), with Emacs 31.1 and
   the development version of Emacs 32.
 
@@ -236,7 +236,7 @@ the features in its row are unavailable.
 
 In the Nix build, the worker has the exact paths of qpdf, fix-qdf, veraPDF
 and ocrmypdf compiled in, and ocrmypdf brings its own Tesseract.  The
-prebuilt archives after 0.1.7 carry qpdf and fix-qdf; those up to 0.1.7
+prebuilt archives from 0.1.8 on carry qpdf and fix-qdf; those up to 0.1.7
 have none, and every edit needs qpdf installed there.  Otherwise the
 worker looks for the programs on your =PATH=, then where Homebrew and
 MacPorts put them (=/opt/homebrew/bin=, =/usr/local/bin=,

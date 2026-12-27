@@ -4,7 +4,23 @@ What each release brought, newest first.  From 0.1.3 on the same text is
 on the [[https://github.com/cypl0x/vellumory/releases][releases page]],
 where the prebuilt archives are.
 
-* Not yet released (on main)
+* 0.1.8 (2026-12-27)
+
+The most important, in short:
+
+- *Edits work with the downloaded worker.*  Up to 0.1.7 the archives had no
+  qpdf, and every edit, highlighting included, failed where none was installed.
+- *A book view* (~D~, with evil ~zb~): two facing pages whose leaves turn.
+- *A menu of settings* (~,~, with evil ~g ,~), each changed by a key while you
+  watch the document.
+- *Encrypted PDFs can be edited* and stay encrypted.
+- *Any option of qpdf* (~e !~), as an edit you can undo or as a report.
+- *Reading takes less*: jumps show the page in view first, scrolling needs
+  less processor time, and large documents less memory.
+- *Protected documents*: previews of PDFs that need a password are no longer
+  kept on disk, and what earlier versions kept is deleted on the first start.
+
+Everything else:
 
 - A book view (~D~, with evil ~zb~): two facing pages, whole and centred,
   with a shaded fold, turned by keys, wheel, swipe or a click beside them; you
@@ -159,7 +175,7 @@ where the prebuilt archives are.
 - Corrected: with the downloaded worker every edit failed, highlighting and
   notes included, unless qpdf was installed and on Emacs' PATH: "could not
   execute external process 'qpdf'" on a Mac, "no such file or directory" on
-  Linux.  The archives now carry qpdf.  Until the next release, install qpdf
+  Linux.  The archives now carry qpdf.  With an older archive, install qpdf
   (on a Mac, Emacs must also have its directory on PATH).
 - Corrected: the contents of an EPUB led nowhere.  Their entries now go to
   the pages they name, also after the text size was changed.
