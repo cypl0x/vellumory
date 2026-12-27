@@ -2203,6 +2203,19 @@ def testPersistentRasters : IO Unit := do
     Worker.trimPersistent store 2500
     let left := (← (store / "aa").readDir).map (·.fileName) |>.qsort (· < ·)
     ensure (left == #["2.ppm", "3.ppm"]) s!"oldest trimmed first: {left}"
+    -- What 0.1.7 kept goes once, but not an attachment its reader changed.
+    let attachments := dir / "attachments"
+    let filed ← Native.sha256 "as filed".toUTF8
+    let changed ← Native.sha256 "before".toUTF8
+    for (name, text) in [(filed, "as filed"), (changed, "after")] do
+      IO.FS.createDirAll (attachments / name)
+      IO.FS.writeFile (attachments / name / "notes.txt") text
+    let some rest ← Worker.forgetOlderCaches store attachments | throw <| IO.userError "nothing forgotten"
+    IO.ofExcept rest.get
+    ensure (!(← (store / "aa").pathExists)) "older previews are gone"
+    ensure ((← attachments.readDir).map (·.fileName) == #[changed]) "a changed attachment stays"
+    IO.FS.createDirAll (store / "bb")
+    ensure ((← Worker.forgetOlderCaches store attachments).isNone && (← (store / "bb").pathExists)) "once only"
   IO.println "PASS persistent previews and thumbnails across sessions, trimmed oldest first"
 
 /-- Preflight finds what veraPDF does not judge, without flagging what is allowed. -/

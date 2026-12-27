@@ -67,6 +67,29 @@ def trimPersistent (dir : FilePath) (budget : Nat) : IO Unit := do
         excess := excess - min excess size
       catch _ => pure ()
 
+/-- Remove, once, what versions up to 0.1.7 kept: they cached previews of a PDF
+    that needs a password too, and attachments opened from one, and nothing says
+    which those are. All of it is made again when needed. An attachment whose
+    bytes are no longer those it was filed under may have been changed by its
+    reader, and stays. RASTERS goes at once, before any is handed out; the
+    attachments, which must be read, in the task returned. -/
+def forgetOlderCaches (rasters attachments : FilePath) : IO (Option (Task (Except IO.Error Unit))) := do
+  let mark := rasters / "since-0.1.8"
+  if ← mark.pathExists then return none
+  for sub in ← (try rasters.readDir catch _ => pure #[]) do
+    if ← sub.path.isDir then
+      try IO.FS.removeDirAll sub.path catch _ => pure ()
+  -- Those there now: what is opened from here on is new.
+  let there ← (try attachments.readDir catch _ => pure #[])
+  return some <| ← IO.asTask (prio := .dedicated) do
+    for sub in there do
+      try
+        let files ← sub.path.readDir
+        let kept ← files.anyM fun file => return (← Native.sha256 (← IO.FS.readBinFile file.path)) != sub.fileName
+        unless kept do IO.FS.removeDirAll sub.path
+      catch _ => pure ()
+    IO.FS.writeFile mark ""
+
 /-- Megabytes each cache of derived files (QDF renderings, virtual documents,
     extracted attachments) may hold: VELLUMORY_CACHE_BUDGET_MB, else 1024. -/
 def cacheBudget : IO Nat := do
@@ -752,6 +775,8 @@ def serve : IO UInt32 := do
   -- last the session: a cache must never keep the worker from starting.
   let wanted := (← xdgDirectory "XDG_CACHE_HOME" ".cache") / "vellumory" / "rasters"
   let persistent ← try privateDirectory wanted; pure wanted catch _ => pure (runtime / "kept")
+  try discard <| forgetOlderCaches persistent ((← xdgDirectory "XDG_CACHE_HOME" ".cache") / "vellumory" / "attachments")
+  catch _ => pure ()
   let kept := ((← IO.getEnv "VELLUMORY_PERSISTENT_BUDGET_MB").bind String.toNat?).getD 256
   try trimPersistent persistent (kept * 1048576) catch _ => pure ()
   let shared ← Shared.new runtime persistent threads bytes
