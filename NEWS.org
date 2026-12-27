@@ -15,6 +15,8 @@ where the prebuilt archives are.
 - Corrected: a document that was closed left its decoded pages in memory for
   five minutes.  They are freed when reading rests: after opening and closing
   a document 25 times Emacs held 121 MiB in place of 250.
+- Corrected: searching left the pictures of pages without the matches marked
+  in memory: after twelve searches 327 MiB, now 187.
 
 * 0.1.8 (2026-12-27)
 

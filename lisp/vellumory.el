@@ -1233,7 +1233,10 @@ Do nothing until the preview has arrived."
                        ,@(cdr (create-image path 'pbm nil :scale 1.0
                                             :width (vellumory--tile-width tile) :height (vellumory--tile-height tile)
                                             :ascent 100 :transform-smoothing (/= vellumory--scale 1.0))))))
-    (unless (vellumory--tile-image tile) (cl-incf vellumory--live-images))
+    ;; Found text or other colours give a strip in view another picture.
+    (if-let* ((old (vellumory--tile-image tile)))
+        (unless (equal (plist-get (cdr old) :file) path) (vellumory--release-image old))
+      (cl-incf vellumory--live-images))
     (setf (vellumory--tile-image tile) image (vellumory--tile-quality tile) 2
           (vellumory--tile-signature tile) signature)
     (vellumory--put-display tile (vellumory--decorate-tile tile image))

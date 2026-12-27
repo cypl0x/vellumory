@@ -612,6 +612,14 @@ Of the 341 MiB 144 were pictures, 2.8 now.  What still grows is not known;
 closing the last document and trimming left 124 to 125 MiB each time, against
 92 of an empty Emacs.  Quick jumps, zooming and paging at double size, 60 to 80
 steps each, showed no such growth: peaks of 260 to 326 MiB, 219 to 260 at rest.
+Nor did the page previews in the sidebar, scrolled by 120 screens (229 MiB, 208
+at rest), and twelve more documents of this size open at once (387 MiB, about
+15 each).
+
+Searching did: a strip in view that is drawn anew with its matches marked left
+its old picture in the cache.  Twelve words searched by keys, 20 matches gone
+through for each, one run before and one after: a peak of 362 MiB and 236 now,
+327 MiB and 187 after eight seconds of rest.
 
 The run of 180 MiB, the first of them, also had a wheel step of 523 ms and
 2.15 s of CPU.  That was the benchmark's fault: it had made the =.elc= files anew,
