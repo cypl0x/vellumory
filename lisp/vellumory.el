@@ -166,6 +166,13 @@ the way back; not the matches of a search, which arrive from the worker."
 (defcustom vellumory-prefetch-screens '(1.0 . 0.5)
   "Screens rendered ahead of and behind the direction of motion when idle."
   :type '(cons number number))
+(defcustom vellumory-render-ahead-pages 8
+  "Pages before and after the one shown to render ahead where pages are slow.
+Once nothing in view is missing, documents whose pages take longer than
+`vellumory--slow-page' also get the pages rendered that a jump may go to:
+these, the targets of links in view, the place to return to, the first and
+the last page.  nil renders none of them.  Other documents never need it."
+  :type '(choice (const :tag "None" nil) (natnum :tag "Pages each way")))
 (defcustom vellumory-retain-screens 1.0
   "Decoded images within this many screens of a window are kept.
 More of them take memory, and spare a moment's wait when a key is held to
@@ -344,6 +351,9 @@ Nil outside the book view.")
 (defvar-local vellumory--margin 0)
 (defvar-local vellumory--previews nil "Page → plist (:path :width :images).")
 (defvar-local vellumory--cost 4.0 "Estimated milliseconds per megapixel.")
+(defvar-local vellumory--page-ms nil "Estimated milliseconds to interpret and draw a page, or nil.")
+(defvar-local vellumory--rendered nil
+  "Tile → signature of the raster the worker has made of it, shown or not.")
 (defvar-local vellumory--last-motion 0.0)
 (defvar-local vellumory--direction 1)
 (defvar-local vellumory--geometry nil)
@@ -1380,7 +1390,59 @@ which is paid once, and without waiting for the document lock."
   (let ((pixels (alist-get 'pixels result)) (raster (alist-get 'raster_ms result)))
     (cl-incf vellumory--rendered-pixels (or pixels 0))
     (when (and pixels (> pixels 4096) raster)
-      (setq vellumory--cost (+ (* 0.7 vellumory--cost) (* 0.3 (/ raster (/ pixels 1e6))))))))
+      (setq vellumory--cost (+ (* 0.7 vellumory--cost) (* 0.3 (/ raster (/ pixels 1e6))))))
+    ;; A strip of some size, with its page's display list: the small ones at
+    ;; the foot of a page say little.
+    (when (and pixels (> pixels 100000) raster (eq (alist-get 'built result) t))
+      (let ((ms (+ raster (or (alist-get 'list_ms result) 0))))
+        (setq vellumory--page-ms (if vellumory--page-ms (+ (* 0.7 vellumory--page-ms) (* 0.3 ms)) ms))))))
+
+(defconst vellumory--slow-page 20.0
+  "Milliseconds above which a document's pages are rendered ahead.
+A jump to a faster one has its sharp page about as soon anyway.")
+(defconst vellumory--ahead-most (* 48 1024 1024)
+  "Bytes of rasters rendered ahead for one place, of the 128 MiB a worker keeps.")
+
+(defun vellumory--likely-pages ()
+  "Pages a jump may go to from here, the likeliest first."
+  (let* ((page (or vellumory--current-page 0)) (last (1- (length vellumory--pages)))
+         (links (and vellumory--links (gethash page vellumory--links))))
+    (seq-filter
+     (lambda (target) (and (natnump target) (<= target last) (/= target page)))
+     (delete-dups
+      (append (cl-loop for n from 1 to vellumory-render-ahead-pages
+                       collect (+ page (* n vellumory--direction))
+                       collect (- page (* n vellumory--direction)))
+              (list (alist-get 'page (car (bound-and-true-p vellumory--back))))
+              (and (vectorp links) (mapcar (lambda (link) (alist-get 'page link)) links))
+              (list 0 last))))))
+
+(defun vellumory--page-tiles (page)
+  "The tiles of PAGE, from its top."
+  (when (< page (length vellumory--page-rows))
+    (cl-loop for index from (aref vellumory--page-rows page) below (length vellumory--rows)
+             for tiles = (seq-filter (lambda (tile) (= page (vellumory--tile-page tile)))
+                                     (vellumory--row-tiles (aref vellumory--rows index)))
+             while tiles append tiles)))
+
+(defun vellumory--ahead ()
+  "Tiles to render for later jumps, the likeliest first, or nil.
+None while something in view is missing: one that is being rendered is then
+no longer wanted, and is given up."
+  (when (and vellumory-render-ahead-pages vellumory--page-ms (> vellumory--page-ms vellumory--slow-page)
+             (not (vellumory--awaited-p)))
+    (let ((room vellumory--ahead-most) work)
+      (catch 'full
+        (dolist (page (vellumory--likely-pages))
+          (dolist (tile (vellumory--page-tiles page))
+            (cl-decf room (* 3 (vellumory--tile-width tile) (vellumory--tile-height tile)
+                             vellumory--scale vellumory--scale))
+            (when (< room 0) (throw 'full nil))
+            (when (and (vellumory--needs-sharp tile)
+                       (not (and vellumory--rendered
+                                 (equal (gethash tile vellumory--rendered) (vellumory--signature tile)))))
+              (push tile work)))))
+      (nreverse work))))
 
 (defun vellumory--expected-raster-ms (tile)
   "Return the estimated milliseconds to rasterize TILE."
@@ -1462,8 +1524,9 @@ view and back, or after a new layout, it is tried anew."
              (not (equal (vellumory--tile-signature tile) signature)))
          (not (equal (vellumory--tile-failed tile) (list signature))))))
 
-(defun vellumory--request-sharp (tile rank)
-  "Ask the worker for a sharp raster of TILE with priority RANK."
+(defun vellumory--request-sharp (tile rank &optional ahead)
+  "Ask the worker for a sharp raster of TILE with priority RANK.
+AHEAD says it is for a later jump."
   (let* ((row (vellumory--tile-row tile))
          (page (vellumory--tile-page tile))
          (scale vellumory--scale)
@@ -1484,7 +1547,7 @@ view and back, or after a new layout, it is tried anew."
               "render" params
               (lambda (reply) (vellumory--sharp-reply tile generation signature reply id))))
     (setf (vellumory--tile-job tile) id)
-    (puthash id (list :tile tile :kind 'sharp) vellumory--inflight)))
+    (puthash id (list :tile tile :kind 'sharp :ahead ahead) vellumory--inflight)))
 
 (defun vellumory--sharp-reply (tile generation signature reply id)
   "Handle REPLY to the sharp render request ID for TILE, then pump.
@@ -1501,6 +1564,8 @@ and TILE is visible or near; record the costs it reports."
      ((/= generation vellumory--generation))
      (t
       (vellumory--learn-cost result)
+      (unless vellumory--rendered (setq vellumory--rendered (make-hash-table :test #'eq :weakness 'key)))
+      (puthash tile signature vellumory--rendered)
       (when (memq tile vellumory--visible-and-near)
         (vellumory--show-sharp tile (alist-get 'path result) signature)))))
   (vellumory--pump))
@@ -1531,7 +1596,8 @@ it arrives, the visible and near tiles of PAGE show it."
     (puthash id (list :page page :kind 'preview) vellumory--inflight)))
 
 (defun vellumory--desired ()
-  "Ordered work: (KIND . OBJECT) for sharp tiles and page previews."
+  "Ordered work: (KIND . OBJECT) for sharp tiles and page previews.
+KIND is `sharp', `preview' or, for a tile no window is near, `ahead'."
   (let* ((moving (vellumory--moving-p))
          (work nil) (previews nil))
     (dolist (tile vellumory--visible)
@@ -1558,7 +1624,8 @@ it arrives, the visible and near tiles of PAGE show it."
         (dolist (tile (vellumory--collect from to))
           (when (and (not (memq tile vellumory--visible)) (vellumory--needs-sharp tile))
             (push (cons 'sharp tile) prefetch)))
-        (append work (nreverse prefetch))))))
+        (append work (nreverse prefetch)
+                (mapcar (lambda (tile) (cons 'ahead tile)) (vellumory--ahead)))))))
 
 (defun vellumory--awaited-p ()
   "Whether a tile in view is still to come sharp, and no motion goes on.
@@ -1584,7 +1651,7 @@ is in view has come."
            (wanted-pages (make-hash-table :test #'eql))
            cancel)
       (dolist (item work)
-        (if (eq (car item) 'sharp) (puthash (cdr item) t wanted-tiles)
+        (if (memq (car item) '(sharp ahead)) (puthash (cdr item) t wanted-tiles)
           (puthash (cdr item) t wanted-pages)))
       (maphash (lambda (id job)
                  (unless (if (eq (plist-get job :kind) 'sharp)
@@ -1607,12 +1674,19 @@ is in view has come."
                (unless (or (vellumory--tile-job tile)
                            (and awaited (not (memq tile vellumory--visible))))
                  (vellumory--request-sharp tile rank) (cl-decf slots)))
+              ;; One at a time, once there is nothing else to do.
+              (`(ahead . ,tile)
+               (when (zerop (hash-table-count vellumory--inflight))
+                 (vellumory--request-sharp tile rank t) (cl-decf slots)))
               (`(preview . ,page)
                (unless (cl-loop for job being the hash-values of vellumory--inflight
                                 thereis (eql (plist-get job :page) page))
                  (vellumory--request-preview page rank) (cl-decf slots))))
             (cl-incf rank))))
-      (let ((status (if (zerop (hash-table-count vellumory--inflight)) "Ready" "Rendering…")))
+      (let ((status (if (cl-loop for job being the hash-values of vellumory--inflight
+                                 thereis (not (and (plist-get job :ahead)
+                                                   (not (memq (plist-get job :tile) vellumory--visible)))))
+                        "Rendering…" "Ready")))
         ;; Shown in the header and mode line, which Emacs keeps as they are
         ;; while no text changes: ask for them anew when the status does.
         (unless (equal status vellumory--status)

@@ -649,6 +649,58 @@ at once in batch; it is asked for once only."
             (vellumory-test--reply (cdar (asked)) '((result (path . "/run/x.ppm") (pixels . 1) (ms . 1.0))))
             (should (equal (mapcar #'car (asked)) '(3 2 1 0)))))))))
 
+(ert-deftest vellumory-slow-pages-are-rendered-ahead ()
+  "Where pages are slow, likely targets of a jump are rendered at rest.
+One at a time, each once, and not while something in view is missing."
+  (with-temp-buffer
+    (let ((tiles (vellumory-test--tiles 9)) (vellumory-render-ahead-pages 2) sent cancelled)
+      (cl-labels ((renders () (seq-filter (lambda (request) (equal (nth 1 request) "render")) sent))
+                  (asked () (mapcar (lambda (request) (alist-get 'page (nth 2 request))) (reverse (renders))))
+                (answer (list-ms)
+                  (vellumory-test--reply
+                   (caar (renders)) `((result (path . "/run/x.ppm") (pixels . 115200) (raster_ms . 1.0)
+                                         (list_ms . ,list-ms) (built . t))))))
+        (vellumory-test--with-worker sent cancelled
+          (cl-letf (((symbol-function 'vellumory--collect) #'ignore))
+            (setq vellumory--rows (vconcat (mapcar #'vellumory--tile-row tiles))
+                  vellumory--page-rows (vconcat (number-sequence 0 8))
+                  vellumory--current-page 3 vellumory--last-motion 0.0
+                  vellumory--visible (list (nth 3 tiles)) vellumory--visible-and-near vellumory--visible
+                  vellumory--back '(((page . 7) (y . 0))))
+            ;; Fast pages: nothing beyond what is in view.
+            (vellumory--pump)
+            (answer 5.0)
+            (should (equal (asked) '(3)))
+            ;; Slow ones: the neighbours, the way back, the first and the last.
+            (setq vellumory--page-ms 200.0)
+            (vellumory--pump)
+            (should (equal (asked) '(3 4)))
+            (vellumory--pump)
+            (should (equal (asked) '(3 4)))
+            (should (equal vellumory--status "Ready"))
+            (dotimes (_ 6) (answer 200.0))
+            (should (equal (asked) '(3 4 2 5 1 7 0 8)))
+            ;; Known to the worker, not decoded in Emacs, and not asked for again.
+            (answer 200.0)
+            (vellumory--pump)
+            (should (= (length (asked)) 8))
+            (should-not (vellumory--tile-image (nth 4 tiles)))
+            ;; A page missing in view stops it.
+            (clrhash vellumory--rendered)
+            (vellumory--pump)
+            (let ((ahead (caar (renders))))
+              (should (equal (car (last (asked))) 4))
+              (setq vellumory--visible (list (nth 6 tiles)) vellumory--visible-and-near vellumory--visible)
+              (vellumory--pump)
+              (should (memq ahead cancelled))
+              (should (equal (car (last (asked))) 6)))
+            ;; Switched off.
+            (answer 200.0)
+            (let ((count (length (asked))) (vellumory-render-ahead-pages nil))
+              (clrhash vellumory--inflight)
+              (vellumory--pump)
+              (should (= (length (asked)) count)))))))))
+
 (ert-deftest vellumory-adaptive-refocus-previews-then-sharp ()
   (with-temp-buffer
     (let ((tiles (vellumory-test--tiles 4)) sent cancelled)

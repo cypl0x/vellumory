@@ -20,6 +20,7 @@
 (defvar pdf-view-display-size)
 (defvar pdf-tools-enabled-modes)
 (defvar doc-view-continuous)
+(defvar doc-view-cache-directory)
 (declare-function eaf-open "eaf" (url &optional app-name args always-new))
 (declare-function eaf-call-async "eaf" (method &rest args))
 (declare-function eaf-call-sync "eaf" (method &rest args))
@@ -97,6 +98,11 @@ writes vimura.log and vimura_err.log into ~, so HOME becomes HOME."
        ;; Continuous, so that reading steps go on to the next page (an option
        ;; read as each step runs, not only while the file opens).
        (setq doc-view-continuous t)
+       ;; Its pages of one long document take 240 MB, which stayed in the
+       ;; temporary directory after each run.
+       (let ((cache (make-temp-file "screen-bench-docview-" t)))
+         (setq doc-view-cache-directory cache)
+         (add-hook 'kill-emacs-hook (lambda () (delete-directory cache t))))
        (list :open (lambda (file)
                      (switch-to-buffer
                       (let ((auto-mode-alist (cons '("\\.pdf\\'" . doc-view-mode) auto-mode-alist))

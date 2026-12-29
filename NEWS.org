@@ -11,6 +11,11 @@ where the prebuilt archives are.
   A page that is not ready within 20 ms is still drawn empty first.
   ~vellumory-jump-wait~ is on by default for this; what it did in 0.1.8 was
   mostly not to wait.
+- Jumps in documents whose pages take long to draw: once nothing in view is
+  missing, the pages a jump may go to are rendered ahead (eight before and
+  after, the targets of links in view, the place to return to, the first and
+  the last), and show sharp at once.  Measured on pages of 130 and 500 ms:
+  after 13 and 16 ms.  ~vellumory-render-ahead-pages~ sets how many.
 - Opening a document of 4 MiB or more takes less memory at its peak: the
   worker copies it a piece at a time and never holds it whole (30 MiB in
   place of 54 for a standard of 756 pages).

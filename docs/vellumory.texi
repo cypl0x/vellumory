@@ -6095,6 +6095,15 @@ Screens rendered ahead of and
   behind the direction of motion when Emacs is idle.  Default: @code{(1.0 . 0.5)}.
 @end defopt
 
+@defopt vellumory-render-ahead-pages
+In documents whose pages take
+  longer than 20 ms to draw@comma{} this many pages before and after the one shown are
+  rendered ahead once nothing in view is missing; so are the targets of links
+  in view@comma{} the place to return to@comma{} the first and the last page.  A jump there
+  then shows the sharp page at once.  Rendering ahead stops when something in
+  view is missing.  Default: @code{8}; @code{nil} renders none.
+@end defopt
+
 @defopt vellumory-retain-screens
 Decoded images within this many
   screens of a window are kept; those further away are released.  Default:
