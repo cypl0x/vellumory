@@ -1954,7 +1954,10 @@ rests, rather than kept there for `image-cache-eviction-delay'."
   (skip-unless (and (display-graphic-p) (fboundp 'image-cache-size)))
   (with-selected-window (get-buffer-window "reader.pdf" t)
     ;; An inactive timer in its place: the flush happens below, not in between.
-    (let ((vellumory--flush-timer (timer-create)) (vellumory-smooth-scroll nil))
+    ;; And no limit at first: with what earlier tests left, the last step below
+    ;; could reach it and leave nothing to flush.
+    (let ((vellumory--flush-timer (timer-create)) (vellumory-smooth-scroll nil)
+          (vellumory--released-most most-positive-fixnum))
      (unwind-protect
         (progn
           (vellumory-first-page)
