@@ -1982,7 +1982,8 @@ rests, rather than kept there for `image-cache-eviction-delay'."
 (ert-deftest vellumory-gui-closing-frees-the-strips ()
   "Closing a document leaves none of its decoded strips in Emacs's image
 cache, where they stayed for `image-cache-eviction-delay'; nor does a strip
-in view that gets another picture, as when text is found, leave its old one."
+in view that gets another picture, as when text is found, leave its old one,
+nor does zooming, which lays the pages out anew."
   (skip-unless (and (display-graphic-p) (fboundp 'image-cache-size)))
   (let* ((dir (make-temp-file "vellumory-close-" t))
          (file (expand-file-name "closed.pdf" dir))
@@ -2004,6 +2005,13 @@ in view that gets another picture, as when text is found, leave its old one."
             (should-not (member old vellumory--released-files))
             (vellumory--show-sharp tile other (vellumory--tile-signature tile))
             (should (member old vellumory--released-files)))
+          (vellumory--free-released)
+          (let ((strips (delq nil (mapcar #'vellumory--strip-file vellumory--visible))))
+            (vellumory-zoom-in)
+            (vellumory--layout)
+            (should strips)
+            (should-not (seq-difference strips vellumory--released-files)))
+          (vellumory-gui--settle)
           (vellumory--free-released)
           (let ((strips (delq nil (mapcar #'vellumory--strip-file vellumory--visible)))
                 (before (image-cache-size)))

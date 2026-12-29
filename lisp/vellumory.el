@@ -912,6 +912,7 @@ with a gap row between spreads."
   ;; the buffer would otherwise ask "changed on disk; really edit?".
   (when buffer-file-name (set-visited-file-modtime))
   (vellumory--abandon-jobs)
+  (vellumory--release-strips)
   (cl-incf vellumory--generation)
   ;; The old tiles vanish with the erased text; never touch their positions again.
   (setq vellumory--visible nil vellumory--visible-and-near nil vellumory--live-images 0
@@ -1151,10 +1152,14 @@ Emacs would keep them for `image-cache-eviction-delay' (300 seconds)."
     (unless (timerp vellumory--flush-timer)
       (setq vellumory--flush-timer (run-with-idle-timer 0.5 nil #'vellumory--flush-released)))))
 
+(defun vellumory--release-strips ()
+  "Have the decoded pixels of this document's strips freed."
+  (dolist (tile vellumory--visible-and-near)
+    (when-let* ((image (vellumory--tile-image tile))) (vellumory--release-image image))))
+
 (defun vellumory--release-images ()
   "Have all decoded pixels this document holds freed, as it is closed."
-  (dolist (tile vellumory--visible-and-near)
-    (when-let* ((image (vellumory--tile-image tile))) (vellumory--release-image image)))
+  (vellumory--release-strips)
   (when vellumory--previews
     (maphash (lambda (_page preview)
                (pcase-dolist (`(,_ . ,image) (plist-get preview :images)) (vellumory--release-image image)))
@@ -1247,6 +1252,8 @@ Do nothing until the preview has arrived."
     (if-let* ((old (vellumory--tile-image tile)))
         (unless (equal (plist-get (cdr old) :file) path) (vellumory--release-image old))
       (cl-incf vellumory--live-images))
+    ;; Laid out again at the same size, a strip gets the picture it had.
+    (setq vellumory--released-files (delete path vellumory--released-files))
     (setf (vellumory--tile-image tile) image (vellumory--tile-quality tile) 2
           (vellumory--tile-signature tile) signature)
     (vellumory--put-display tile (vellumory--decorate-tile tile image))
