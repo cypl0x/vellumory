@@ -987,6 +987,26 @@ raster arrives (=image-size=), between input events, instead of in the scroll
 step that shows it; ISO 32000 reading-scroll worst steps stayed at 11 ms while
 opening measured 90–96 ms.
 
+** Beside pdf-tools 2.3.3 (measured, 2026-12-29)
+Alberti's pdf-tools at 2.3.3 (tag v2.3.3) in place of 2.3.2, three runs with
+=screenbench --runs 3=, Emacs 31.1 built for X, load 3 to 4; the README has
+the table.  Its jumps settle sooner than 2.3.2's did on 2026-12-24 (15 to 18
+ms on ISO 32000-1, 30 to 33 then; 17 to 30 on the paper, 36 to 40 then), level
+with Vellumory's 12 to 18 on the long document.  Whether that is the version or
+the day was not looked into: 2.3.2 was not measured again beside it.
+
+The same in the pgtk build of Emacs 31.1 on X: every viewer's median step is
+10.5 to 15.2 ms there, and Vellumory's worst 19.5 to 20.8 (Alberti's 48 to 56,
+the pdf-tools of MELPA 121 to 141).  The recordings had their 200 frames a
+second, so the pictures do come later, probably by GTK's frame clock.  Figures
+of the two builds do not belong into one table.
+
+2.3.3 avoids a fault of Emacs that its author found: an image made by
+~create-image~ with ~:map~ gets ~:original-map~ after it was first looked up, and
+is decoded and kept again.  In ~emacs -Q~, 31.1 and 32.0.50, such an image was in
+the cache three times after six redraws, one without ~:map~ once.  Vellumory
+puts ~:map~ into its images itself, first, and keeps each strip once.
+
 ** Each strip is decoded once (fixed, 2026-12-25)
 Emacs keeps a decoded image by its whole specification and by the colours of
 the text it stands in (=lookup_image=, =search_image_cache= in image.c, the same

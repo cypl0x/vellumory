@@ -517,19 +517,19 @@
                 VELLUMORY_PICTURE_FONT = "${pkgs.maple-mono.NF}/share/fonts/truetype/MapleMono-NF-Regular.ttf";
                 VELLUMORY_PDF_TOOLS_LISP = "${pkgs.emacsPackages.pdf-tools}/share/emacs/site-lisp/elpa/pdf-tools-${pkgs.emacsPackages.pdf-tools.version}";
                 VELLUMORY_TABLIST_LISP = "${pkgs.emacsPackages.tablist}/share/emacs/site-lisp/elpa/tablist-${pkgs.emacsPackages.tablist.version}";
-                # pdf-tools as Andrea Alberti carries it on (branch merged, 2.3.2 of
-                # 2026-12-24: continuous scrolling by default, pages rendered
+                # pdf-tools as Andrea Alberti carries it on (tag v2.3.3 of
+                # 2026-12-25: continuous scrolling by default, pages rendered
                 # without waiting), for the screen benchmark; its epdfinfo is built
                 # as the package's is.
                 VELLUMORY_PDF_TOOLS_ALBERTI =
                   let
                     fork = pkgs.emacsPackages.pdf-tools.overrideAttrs (_: {
-                      version = "2.3.2";
+                      version = "2.3.3";
                       src = pkgs.fetchFromGitHub {
                         owner = "alberti42";
                         repo = "pdf-tools";
-                        rev = "1f821d39bf101e724cfd24ef2f47996ace85a5f4";
-                        hash = "sha256-u5vykYJnsQHLxPh6Ry0ZkVT157KeNOSK5ljmB1zwjaE=";
+                        rev = "7a58e1769ef043428140b3ed8fb1f7bb330a99a7";
+                        hash = "sha256-oz1+ZwBm+zHVqPUarEaDn5RgayvmPdEazyWceC9Izzw=";
                       };
                     });
                   in

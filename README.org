@@ -772,30 +772,27 @@ Median steps inside Emacs are level: their differences are below the 5 ms
 between two recorded frames.  Where Vellumory differs is opening, jumping
 and the worst steps, the stutters you notice.
 
-pdf-tools as [[https://github.com/alberti42/pdf-tools][Andrea Alberti carries it on]] (branch =merged=, 2.3.2, revision
-1f821d3: continuous scrolling is its =pdf-view-mode=, pages are rendered
-without waiting), measured 2026-12-24 in the same Emacs 31.1 on X, three
-runs, the others measured again beside it:
+pdf-tools as [[https://github.com/alberti42/pdf-tools][Andrea Alberti carries it on]] (2.3.3: continuous scrolling is its
+=pdf-view-mode=, pages are rendered without waiting), measured 2026-12-29 in
+the same Emacs 31.1 on X, three runs, the others measured again beside it:
 
 | Viewer               | Open, settled | Jump, settled | Step, median | Step, worst |
 |----------------------+---------------+---------------+--------------+-------------|
 | /tracemonkey.pdf (14 pages)/ |      |               |              |             |
-| Vellumory            | 143–209 ms    | 21–28 ms      | 3.3–3.7 ms   | 6.1–6.2 ms  |
-| pdf-tools            | 463–545 ms    | 106–136 ms    | 3.6–5.0 ms   | 132–135 ms  |
-| pdf-tools roll       | 473–506 ms    | 125–149 ms    | 4.3–4.9 ms   | 144–162 ms  |
-| pdf-tools, Alberti's | 744–878 ms    | 36–40 ms      | 4.2–5.3 ms   | 52–57 ms    |
+| Vellumory            | 96–109 ms     | 16–21 ms      | 3.1–4.0 ms   | 5.9–6.6 ms  |
+| pdf-tools            | 557–575 ms    | 130–135 ms    | 4.1–4.5 ms   | 134–148 ms  |
+| pdf-tools roll       | 497–530 ms    | 130–147 ms    | 4.1–5.2 ms   | 135–141 ms  |
+| pdf-tools, Alberti's | 718–945 ms    | 17–30 ms      | 4.4–4.5 ms   | 51–55 ms    |
 | /ISO 32000-1 (756 pages)/ |         |               |              |             |
-| Vellumory            | 171–245 ms    | 24–26 ms      | 2.4–4.8 ms   | 6.2–6.7 ms  |
-| pdf-tools            | 481–558 ms    | 109–126 ms    | 4.1–5.0 ms   | 100–105 ms  |
-| pdf-tools roll       | 441–469 ms    | 120–133 ms    | 5.0–5.6 ms   | 104–144 ms  |
-| pdf-tools, Alberti's | 1052–1123 ms  | 30–33 ms      | 4.5–5.1 ms   | 50–55 ms    |
+| Vellumory            | 97–156 ms     | 12–18 ms      | 3.3–4.0 ms   | 5.8–7.0 ms  |
+| pdf-tools            | 549–579 ms    | 107–112 ms    | 3.7–4.3 ms   | 119–129 ms  |
+| pdf-tools roll       | 512–548 ms    | 128–147 ms    | 4.2–5.3 ms   | 114–119 ms  |
+| pdf-tools, Alberti's | 951–1053 ms   | 15–18 ms      | 4.2–4.5 ms   | 50–54 ms    |
 
-His branch jumps three to four times as fast as the pdf-tools of MELPA and
-halves its worst step or better; it takes longer to open, more so on the
-long document.  An ordinary step is as quick in all four.  Vellumory's own
-opening was slower here than in October, for two reasons found the same day
-([[file:docs/reader-validation.org][docs/reader-validation.org]]); measured again alone, five runs, it settled
-after 89–131 ms on the paper and 121–162 ms on the standard.
+Alberti's version jumps more than four times as fast as the pdf-tools of
+MELPA, about as fast as Vellumory on the long document, and its worst step
+is less than half as long.  It takes longer to open, more so on the long
+document.  An ordinary step is as quick in all four.
 
 EMuReader 0.4.1, the emacs-reader of the tables above under its new name,
 measured 2026-12-25 with keys and wheel as X input, three runs in turn with
