@@ -5256,7 +5256,7 @@ it leaves the document."
             (delete-other-windows)
             (switch-to-buffer "*scratch*")
             (dolist (page '(0 2))
-              (switch-to-buffer (find-file-noselect file))
+              (switch-to-buffer (vellumory-open file t))
               ;; Batch Emacs has no redisplay to run the window hooks.
               (when vellumory--pages (vellumory--narrow-window-reflow (selected-window)))
               (should (vellumory-test--wait text))
