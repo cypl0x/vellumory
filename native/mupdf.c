@@ -76,6 +76,19 @@ static lean_object *failure(const char *message) {
     return lean_io_result_mk_error(lean_mk_io_user_error(lean_mk_string(message)));
 }
 
+/* S without the NUL characters some programs pad UTF-16 strings with, changed
+   in place. MuPDF writes one as C0 80, which is not valid UTF-8: every one
+   would show as a replacement character. */
+static char *without_nuls(char *s) {
+    char *to = s;
+    for (const char *from = s; *from;) {
+        if ((unsigned char)from[0] == 0xC0 && (unsigned char)from[1] == 0x80) from += 2;
+        else *to++ = *from++;
+    }
+    *to = 0;
+    return s;
+}
+
 static lean_object *caught_failure(fz_context *ctx) {
     int code;
     /* Explicitly convert the native exception to a language-binding error. */
@@ -1084,7 +1097,7 @@ lean_obj_res vellumory_native_outline(b_lean_obj_arg handle, lean_obj_arg world)
                 page = resolve_place(ctx, d->doc, item->uri, &x, &y);
             if (page >= d->count) page = -1;
             lean_object *entry = vellumory_mk_outline_entry(
-                lean_mk_string(item->title ? item->title : ""),
+                lean_mk_string(item->title ? without_nuls(item->title) : ""),
                 lean_mk_string(item->uri ? item->uri : ""), depth,
                 page < 0 ? 0 : (uint32_t)page + 1,
                 isfinite(x) ? x : 0, isfinite(y) ? y : 0,
@@ -1131,7 +1144,7 @@ lean_obj_res vellumory_native_labels(b_lean_obj_arg handle, lean_obj_arg world) 
             else snprintf(label, sizeof(label), "%d", i + 1);
             if (strlen(label) >= sizeof(label) - 1)
                 fz_throw(ctx, FZ_ERROR_LIMIT, "Page label exceeds 4094 bytes");
-            result = lean_array_push(result, lean_mk_string(label));
+            result = lean_array_push(result, lean_mk_string(without_nuls(label)));
         }
     }
     fz_always(ctx) { fz_drop_page(ctx, page); pthread_mutex_unlock(&d->doc_lock); }
@@ -1458,6 +1471,8 @@ static void jb_str(fz_context *ctx, jb *b, const char *s) {
     size_t j = 0;
     for (size_t i = 0; i < n;) {
         int rune; int len = fz_chartorune(&rune, s + i);
+        /* A NUL, as in `without_nuls'. */
+        if ((unsigned char)s[i] == 0xC0 && (unsigned char)s[i + 1] == 0x80) { i += 2; continue; }
         if (rune == FZ_REPLACEMENT_CHARACTER && (unsigned char)s[i] >= 0x80) { clean[j++] = '?'; i += 1; }
         else { memcpy(clean + j, s + i, len); j += len; i += len; }
     }

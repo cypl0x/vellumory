@@ -202,6 +202,27 @@ def testEdit : IO Unit := do
     ensure ((History.start "a.pdf" "h" 0 1).nodes[0]!.label == "opened (1 page)") "label of a one-page document"
   IO.println "PASS reversible edits, branching history, external changes, determinism, lossless compression, integrity"
 
+/-- Titles in every encoding PDF allows are read, and the NUL characters some
+    programs pad them with are not shown. -/
+def testStringEncodings : IO Unit := do
+  -- PDFDocEncoding, UTF-16 with either byte order, UTF-8; the last two padded.
+  let titles := #["5072E966616365208420", "FEFF76EE5F55002000C4", "FFFEEE76555F", "EFBBBFE79BAEE5BD95",
+    "FEFF004B0061007000000000", "4B61700000"]
+  let entries := titles.mapIdx fun i title =>
+    let next := if i + 1 < titles.size then s!" /Next {i + 6} 0 R" else ""
+    s!"<< /Title <{title}> /Parent 4 0 R /Dest [3 0 R /Fit]{next} >>"
+  let file := Fixtures.document <| #[
+    "<< /Type /Catalog /Pages 2 0 R /Outlines 4 0 R /PageLabels << /Nums [0 << /P <FEFF004100000000> >>] >> >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>",
+    s!"<< /Type /Outlines /First 5 0 R /Last {titles.size + 4} 0 R /Count {titles.size} >>"] ++ entries
+  let doc ← Native.openDocument file.toUTF8 ""
+  let read := (← Native.outline doc).map (·.title)
+  ensure (read == #["Préface — ", "目录 Ä", "目录", "目录", "Kap", "Kap"]) s!"titles by encoding: {read}"
+  let labels ← Native.pageLabels doc
+  ensure (labels == #["A"]) s!"a padded page label: {labels}"
+  IO.println "PASS strings in every encoding, without padding"
+
 /-- An outline nested ninety thousand levels deep (each entry the only child
     of the one before) is followed 256 levels, not a C frame for each level. -/
 def testDeepOutline : IO Unit := do
@@ -2940,6 +2961,7 @@ def main (args : List String) : IO UInt32 := do
       testEdit
       testEditPacked
       testStore
+      testStringEncodings
       testDeepOutline
       testSpooled
       testOwnOptions
