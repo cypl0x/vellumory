@@ -504,12 +504,16 @@ def render (shared : Shared) (opened : Opened) (cookie : Native.Cookie) (params 
   let timed : List (String × Json) := match timing with
     | some t => [("raster_ms", toJson t.rasterMs), ("list_ms", toJson t.listMs), ("built", toJson t.built)]
     | none => []
+  -- For a terminal, maybe at the far end of a slow line: compressed, and as text.
+  let encoded : List (String × Json) ← if (params.getObjValAs? Bool "png").toOption.getD false then
+      pure [("png", toJson (← Native.png (← IO.FS.readBinFile path)))]
+    else pure []
   return Json.mkObj <| [("path", toJson path.toString), ("key", toJson key),
     ("page", toJson page), ("width", toJson width), ("left", toJson columns.start),
     ("right", toJson columns.stop), ("top", toJson band.start), ("bottom", toJson band.stop),
     ("cached", toJson hit),
     ("pixels", toJson (if hit then 0 else (columns.stop - columns.start) * (band.stop - band.start))),
-    ("ms", toJson elapsed)] ++ timed
+    ("ms", toJson elapsed)] ++ timed ++ encoded
 
 /-- Refuse a raster this worker did not write. -/
 def ownRaster (shared : Shared) (path : String) : IO Unit := do

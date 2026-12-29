@@ -194,7 +194,9 @@ state."
     (with-eval-after-load feature (vellumory-evil--view-keys (symbol-value map))))
   (evil-set-initial-state 'vellumory-reflow-mode 'normal)
   (evil-define-key* 'normal vellumory-mode-map "zr" #'vellumory-reflow)
-  (with-eval-after-load 'vellumory-reflow (vellumory-evil--reflow-keys)))
+  (with-eval-after-load 'vellumory-reflow (vellumory-evil--reflow-keys))
+  (evil-set-initial-state 'vellumory-terminal-mode 'normal)
+  (with-eval-after-load 'vellumory-terminal (vellumory-evil--terminal-keys)))
 
 (defvar vellumory-reflow-mode-map)
 (declare-function vellumory-reflow-quit "vellumory-reflow" ())
@@ -221,6 +223,34 @@ state."
     "C" #'vellumory-reflow-cycle-colours "gO" #'vellumory-reflow-outline
     "]]" #'vellumory-reflow-next-page "[[" #'vellumory-reflow-previous-page
     (kbd "TAB") #'shr-next-link (kbd "<backtab>") #'shr-previous-link))
+
+(defvar vellumory-terminal-mode-map)
+
+(defun vellumory-evil--terminal-keys ()
+  "Keys of pages in a text terminal, in normal state: those of the document."
+  (apply #'evil-define-key* 'normal vellumory-terminal-mode-map
+         (mapcan (lambda (binding) (list (kbd (car binding)) (cdr binding)))
+                 '(("j" . vellumory-terminal-down) ("k" . vellumory-terminal-up)
+                   ("<down>" . vellumory-terminal-down) ("<up>" . vellumory-terminal-up)
+                   ("C-e" . vellumory-terminal-down) ("C-y" . vellumory-terminal-up)
+                   ("C-d" . vellumory-terminal-half-down) ("C-u" . vellumory-terminal-half-up)
+                   ("C-f" . vellumory-terminal-screen-down) ("C-b" . vellumory-terminal-screen-up)
+                   ("SPC" . vellumory-terminal-screen-down) ("DEL" . vellumory-terminal-screen-up)
+                   ("J" . vellumory-terminal-next-page) ("K" . vellumory-terminal-previous-page)
+                   ("gj" . vellumory-terminal-next-page) ("gk" . vellumory-terminal-previous-page)
+                   ("]]" . vellumory-terminal-next-page) ("[[" . vellumory-terminal-previous-page)
+                   ("gg" . vellumory-terminal-first-page) ("G" . vellumory-terminal-last-page)
+                   ("gp" . vellumory-terminal-goto-page)
+                   ("h" . vellumory-terminal-left) ("l" . vellumory-terminal-right)
+                   ("<left>" . vellumory-terminal-left) ("<right>" . vellumory-terminal-right)
+                   ("zi" . vellumory-terminal-zoom-in) ("zo" . vellumory-terminal-zoom-out)
+                   ("+" . vellumory-terminal-zoom-in) ("=" . vellumory-terminal-zoom-in)
+                   ("-" . vellumory-terminal-zoom-out) ("z0" . vellumory-terminal-fit-width)
+                   ("zw" . vellumory-terminal-fit-width) ("W" . vellumory-terminal-fit-width)
+                   ("zp" . vellumory-terminal-fit-page) ("P" . vellumory-terminal-fit-page)
+                   ("zm" . vellumory-terminal-cycle-theme) ("o" . vellumory-terminal-outline)
+                   ("zr" . vellumory-terminal-text) ("t" . vellumory-terminal-text)
+                   ("q" . vellumory-terminal-quit)))))
 
 (defconst vellumory-evil--views
   '((vellumory-edit . vellumory-history-mode-map)

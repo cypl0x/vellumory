@@ -7,3 +7,4 @@ pn = "pn"        # in "PNGs"
 filll = "filll"  # TeX glue on ox-texinfo's title page
 caf = "caf"      # "café" written with an octal escape in a test
 ba = "ba"        # hint labels in a test
+ded = "ded"      # U+0DED-like code points: 1DED, 2DED in vellumory-terminal.el

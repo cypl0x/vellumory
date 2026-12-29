@@ -180,8 +180,8 @@ state a document has been in.
 - Not a page-layout editor: you cannot change the text printed on a page.
   Edits work on structure (pages, metadata, attachments, annotations, form
   values, stamps, encryption, OCR) and, for experts, the raw PDF syntax.
-- Not a page viewer for text terminals: pages are images, so =emacs -nw=
-  shows a document's text in place of them (on =main=; not in 0.1.8).
+- Not a page viewer for every text terminal: in =emacs -nw= kitty shows the
+  pages, other terminals a document's text (on =main=; not in 0.1.8).
 - Not in a package archive yet.  The worker comes prebuilt for x86_64
   Linux (from 0.1.3), aarch64 Linux (from 0.1.4) and Apple silicon (from
   0.1.3; 0.1.4 has no archive for it), or is built from
@@ -308,8 +308,8 @@ at the place you reached.
 - With =vellumory-reflow-narrow-width= set, a window too narrow for the
   pages switches to reading mode by itself, and back once it is wide
   enough.
-- In a text terminal (=emacs -nw=) a document opens in reading mode by
-  itself, figures as their text, and =q= leaves it.
+- In a text terminal (=emacs -nw=) that draws no images a document opens in
+  reading mode by itself, figures as their text, and =q= leaves it.
 
 How well a page reflows depends on the document: a tagged PDF carries its
 own structure and reading order; an untagged one is only as good as the
@@ -1562,7 +1562,8 @@ can fix it, offers a button.
 :PROPERTIES:
 :CUSTOM_ID: known-limitations
 :END:
-- Pages need a graphical Emacs; a text terminal shows only their text.
+- Of text terminals only kitty has been seen to show pages; others show
+  their text.
 - Used daily by a person on x86_64 Linux only, with Emacs 31.1 and 32
   (development).  On Emacs 29 and 30 only the batch tests have run (they
   pass); on macOS (Apple silicon) CI runs the batch and the graphical tests

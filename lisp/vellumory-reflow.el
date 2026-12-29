@@ -52,6 +52,7 @@
 (declare-function vellumory--reading-position "vellumory" (&optional window))
 (declare-function vellumory--window-size "vellumory" (window))
 (declare-function vellumory--shows-pages-p "vellumory" (window))
+(declare-function vellumory-terminal--draws-p "vellumory-terminal" (window))
 (declare-function vellumory--theme "vellumory" ())
 (declare-function vellumory--this-document "vellumory" ())
 (declare-function vellumory--choose "vellumory-install" (prompt collection))
@@ -663,7 +664,7 @@ In a text terminal, which cannot show them, leave the document."
                 (cons position (vellumory--window-size window))))))
     (set-window-margins window nil nil)
     (vellumory-reflow--show-in window source)
-    (unless (vellumory--shows-pages-p window)
+    (unless (or (vellumory--shows-pages-p window) (vellumory-terminal--draws-p window))
       ;; Up to Emacs 30 the window would go back to the text, shown last.
       (let ((text (buffer-local-value 'vellumory-reflow--buffer source)))
         (set-window-prev-buffers window (assq-delete-all text (window-prev-buffers window)))

@@ -403,8 +403,8 @@ structure: pages@comma{} metadata@comma{} attachments@comma{} annotations on sel
 notes@comma{} form values@comma{} stamps@comma{} encryption@comma{} text recognition and@comma{} for
 experts@comma{} the raw PDF syntax.
 @item
-Pages need a graphical Emacs.  They are images@comma{} so a text terminal shows
-the document's text in place of them (see @ref{Text terminals}).
+Pages are images@comma{} so most text terminals show the document's text in place
+of them; kitty shows the pages (see @ref{Text terminals}).
 @item
 It is not yet in a package archive such as MELPA@.  The worker is a
 separate program: prebuilt for Linux (x86@math{_64}@comma{} aarch64) and Apple silicon
@@ -528,8 +528,8 @@ You need:
 @itemize
 @item
 GNU Emacs 29.1 or newer@comma{} running on a graphical display (X@comma{} Wayland or
-the pgtk build) with image support.  In a text terminal it shows the text
-of documents only (see @ref{Text terminals}).  Vellumory was developed on Emacs 31.1 and the
+the pgtk build) with image support.  In most text terminals it shows the
+text of documents only (see @ref{Text terminals}).  Vellumory was developed on Emacs 31.1 and the
 development version@comma{} Emacs 32@comma{} where its graphical tests run too.  Its
 Emacs test suite also passes in batch mode on Emacs 29.4 and 30.2@comma{} and
 the project's continuous integration is set up to run it on 29.4@comma{} 30.2@comma{}
@@ -2195,12 +2195,78 @@ never does this.
 
 @cindex text terminal
 @cindex terminal, reading in a
-A text terminal (@code{emacs -nw}@comma{} or a terminal frame of an Emacs server) cannot
-show pages@comma{} so a document opens in reading mode there by itself.  Figures
-and formulas appear as their text or as @code{[figure]}@comma{} there is no sidebar@comma{} and
-@code{q} leaves the document@comma{} as there are no pages to go back to.  The place you
-read is kept@comma{} for graphical frames too.  Selecting on the page@comma{} annotations
-and everything else that points at a place on it need a graphical frame.
+@cindex kitty
+@cindex tmux, pages in
+@vindex vellumory-terminal-images
+Emacs draws no images in a text terminal (@code{emacs -nw}@comma{} or a terminal frame
+of an Emacs server)@comma{} but some terminals can.  In kitty a document opens with
+its pages there@comma{} also inside tmux and over SSH@.  Three things are needed:
+
+@itemize
+@item
+a terminal with kitty's graphics protocol and its Unicode placeholders.
+Vellumory knows kitty and Ghostty by their names; it has been tried in
+kitty 0.51 only.  With @code{vellumory-terminal-images} set to @code{t} it takes any
+terminal to be one@comma{} with @code{nil} none;
+@item
+24-bit colour in Emacs: @code{M-: (display-color-cells)} says 16777216.  Where
+it says less@comma{} start Emacs with @code{COLORTERM=truecolor} in its environment;
+@item
+inside tmux@comma{} its option @code{allow-passthrough}:
+@code{set -g allow-passthrough on} in @samp{tmux.conf}.
+@end itemize
+
+Pages scroll by lines of text@comma{} not smoothly.  A page is sent to the terminal
+once@comma{} compressed@comma{} when it comes near the window.
+
+@table @asis
+@item @kbd{j@comma{} k@comma{} <down>@comma{} <up>}
+@kindex j@comma{} k@comma{} <down>@comma{} <up>
+Scroll by a line.
+@item @kbd{@key{SPC}@comma{} @key{DEL}@comma{} d@comma{} u}
+@kindex SPC@comma{} DEL@comma{} d@comma{} u
+Scroll by a window@comma{} or by half of one.
+@item @kbd{n@comma{} p@comma{} <@comma{} >}
+@kindex n@comma{} p@comma{} <@comma{} >
+Next@comma{} previous@comma{} first and last page.
+@item @kbd{g} (@code{vellumory-terminal-goto-page})
+@kindex g
+@findex vellumory-terminal-goto-page
+Go to a page by its number.
+@item @kbd{o} (@code{vellumory-terminal-outline})
+@kindex o
+@findex vellumory-terminal-outline
+Go to an entry of the contents.
+@item @kbd{+@comma{} -@comma{} 0@comma{} P}
+@kindex +@comma{} -@comma{} 0@comma{} P
+Larger@comma{} smaller@comma{} as wide or as high as the window.
+@item @kbd{h@comma{} l}
+@kindex h@comma{} l
+Show more of the page's left or right.
+@item @kbd{C} (@code{vellumory-terminal-cycle-theme})
+@kindex C
+@findex vellumory-terminal-cycle-theme
+Change the page's colours.
+@item @kbd{t} (@code{vellumory-terminal-text})
+@kindex t
+@findex vellumory-terminal-text
+Read the text; @code{q} there comes back.
+@item @kbd{q} (@code{vellumory-terminal-quit})
+@kindex q
+@findex vellumory-terminal-quit
+Leave the document.
+@end table
+
+With evil the keys are those of the document in graphical frames@comma{} such as
+@code{J}@comma{} @code{K}@comma{} @code{gg}@comma{} @code{G}@comma{} @code{zi}@comma{} @code{zo} and @code{zr}.
+
+In every other terminal a document opens in reading mode.  Figures and
+formulas appear as their text or as @code{[figure]}@comma{} and @code{q} leaves the document@comma{}
+as there are no pages to go back to.
+
+The place you read is kept@comma{} for graphical frames too.  There is no sidebar
+in terminals@comma{} and searching on the page@comma{} selecting@comma{} annotations and
+everything else that points at a place on it need a graphical frame.
 
 @node What reading mode cannot do
 @subsection What reading mode cannot do
@@ -6053,6 +6119,13 @@ Show a document in reading
   mode in windows narrower than this many columns@comma{} and the pages again
   once the window is wider; @code{nil} never does.  This option is in the group
   @code{vellumory-reader}.  Default: @code{nil}.
+@end defopt
+
+@defopt vellumory-terminal-images
+Whether documents show their
+  pages in a text terminal@comma{} as images: @code{auto} where the terminal is known to
+  draw them@comma{} @code{t} in every one with 24-bit colour@comma{} @code{nil} never.  This option
+  is in the group @code{vellumory}.  Default: @code{auto}.
 @end defopt
 
 @node Rendering

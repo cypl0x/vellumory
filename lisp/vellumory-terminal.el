@@ -1,0 +1,582 @@
+;;; vellumory-terminal.el --- Pages in a text terminal -*- lexical-binding: t; -*-
+
+;; Copyright (C) 2026 Wolfhard Prell
+
+;; Author: Wolfhard Prell <mail@wolfhard.net>
+;; URL: https://github.com/cypl0x/vellumory
+
+;; This program is free software: you can redistribute it and/or modify
+;; it under the terms of the GNU General Public License as published by
+;; the Free Software Foundation, either version 3 of the License, or
+;; (at your option) any later version.
+
+;; This program is distributed in the hope that it will be useful,
+;; but WITHOUT ANY WARRANTY; without even the implied warranty of
+;; MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+;; GNU General Public License for more details.
+
+;; You should have received a copy of the GNU General Public License
+;; along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+;;; Commentary:
+
+;; Emacs draws no images in a text terminal, but some terminals do: kitty's
+;; graphics protocol has a way for programs that know nothing of images.  A
+;; picture is sent to the terminal once, under a number.  After that a cell
+;; with the character U+10EEEE stands for a piece of it: the cell's colour is
+;; the number, and two combining characters say which row and column of the
+;; picture it is.  To Emacs, and to tmux and ssh between the two, that is
+;; text: it scrolls, is covered by other windows and drawn again like any.
+;;
+;; The buffer has every page of the document as lines of such cells, blank
+;; until a window comes near them.  `vellumory-reflow' shows the document's
+;; text instead, which is all other terminals get.
+
+;;; Code:
+(require 'cl-lib)
+(require 'subr-x)
+
+(defvar vellumory--pages)
+(defvar vellumory--outline)
+(defvar vellumory--last-position)
+(defvar vellumory--status)
+(declare-function vellumory--rpc "vellumory" (method params callback &optional id))
+(declare-function vellumory--theme-params "vellumory" ())
+(declare-function vellumory-cycle-theme "vellumory" ())
+(declare-function vellumory--choose "vellumory-install" (prompt collection))
+(declare-function vellumory--page-description "vellumory-navigation" (page))
+(declare-function vellumory--outline-description "vellumory-navigation" (entry index))
+(declare-function vellumory-reflow "vellumory-reflow" (&optional window automatic))
+(declare-function vellumory-reflow--show-in "vellumory-reflow" (window buffer))
+
+(defcustom vellumory-terminal-images 'auto
+  "Whether documents show their pages in a text terminal, as images.
+`auto' does where the terminal is known to draw them: kitty and Ghostty, also
+through tmux when its option `allow-passthrough' is on.  Without images, or
+with nil, a terminal shows the document's text."
+  :type '(choice (const :tag "Where the terminal can" auto) (const :tag "Always" t)
+                 (const :tag "Never: show the text" nil))
+  :group 'vellumory)
+
+(defconst vellumory-terminal--known "kitty\\|ghostty"
+  "Terminals, by the name in TERM, that draw images from placeholder cells.")
+
+(defconst vellumory-terminal--placeholder #x10EEEE "The cell that stands for a piece of an image.")
+
+(defconst vellumory-terminal--marks
+  (vconcat (mapcar (lambda (hex) (string-to-number hex 16)) (split-string "\
+0305 030D 030E 0310 0312 033D 033E 033F 0346 034A 034B 034C 0350 0351 0352
+0357 035B 0363 0364 0365 0366 0367 0368 0369 036A 036B 036C 036D 036E 036F
+0483 0484 0485 0486 0487 0592 0593 0594 0595 0597 0598 0599 059C 059D 059E
+059F 05A0 05A1 05A8 05A9 05AB 05AC 05AF 05C4 0610 0611 0612 0613 0614 0615
+0616 0617 0657 0658 0659 065A 065B 065D 065E 06D6 06D7 06D8 06D9 06DA 06DB
+06DC 06DF 06E0 06E1 06E2 06E4 06E7 06E8 06EB 06EC 0730 0732 0733 0735 0736
+073A 073D 073F 0740 0741 0743 0745 0747 0749 074A 07EB 07EC 07ED 07EE 07EF
+07F0 07F1 07F3 0816 0817 0818 0819 081B 081C 081D 081E 081F 0820 0821 0822
+0823 0825 0826 0827 0829 082A 082B 082C 082D 0951 0953 0954 0F82 0F83 0F86
+0F87 135D 135E 135F 17DD 193A 1A17 1A75 1A76 1A77 1A78 1A79 1A7A 1A7B 1A7C
+1B6B 1B6D 1B6E 1B6F 1B70 1B71 1B72 1B73 1CD0 1CD1 1CD2 1CDA 1CDB 1CE0 1DC0
+1DC1 1DC3 1DC4 1DC5 1DC6 1DC7 1DC8 1DC9 1DCB 1DCC 1DD1 1DD2 1DD3 1DD4 1DD5
+1DD6 1DD7 1DD8 1DD9 1DDA 1DDB 1DDC 1DDD 1DDE 1DDF 1DE0 1DE1 1DE2 1DE3 1DE4
+1DE5 1DE6 1DFE 20D0 20D1 20D4 20D5 20D6 20D7 20DB 20DC 20E1 20E7 20E9 20F0
+2CEF 2CF0 2CF1 2DE0 2DE1 2DE2 2DE3 2DE4 2DE5 2DE6 2DE7 2DE8 2DE9 2DEA 2DEB
+2DEC 2DED 2DEE 2DEF 2DF0 2DF1 2DF2 2DF3 2DF4 2DF5 2DF6 2DF7 2DF8 2DF9 2DFA
+2DFB 2DFC 2DFD 2DFE 2DFF A66F A67C A67D A6F0 A6F1 A8E0 A8E1 A8E2 A8E3 A8E4
+A8E5 A8E6 A8E7 A8E8 A8E9 A8EA A8EB A8EC A8ED A8EE A8EF A8F0 A8F1 AAB0 AAB2
+AAB3 AAB7 AAB8 AABE AABF AAC1 FE20 FE21 FE22 FE23 FE24 FE25 FE26 10A0F 10A38
+1D185 1D186 1D187 1D188 1D189 1D1AA 1D1AB 1D1AC 1D1AD 1D242 1D243 1D244")))
+  "The combining characters that count rows and columns, from 0 on.
+kitty publishes them as rowcolumn-diacritics.txt.")
+
+(defconst vellumory-terminal--keep 9 "Pages whose images the terminal keeps.")
+
+(defvar-local vellumory-terminal--source nil "The document this buffer shows.")
+(defvar-local vellumory-terminal--buffer nil "In a document: the buffer with its pages for terminals.")
+(defvar-local vellumory-terminal--starts nil "Vector: the marker where each page begins.")
+(defvar-local vellumory-terminal--rows nil "Vector: the lines of each page.")
+(defvar-local vellumory-terminal--shown nil "Alist (PAGE . IMAGE NUMBER), last shown first.")
+(defvar-local vellumory-terminal--asked nil "Pages asked of the worker.")
+(defvar-local vellumory-terminal--generation 0 "Bumped when replies in flight no longer apply.")
+(defvar-local vellumory-terminal--columns nil "Cells across a page.")
+(defvar-local vellumory-terminal--window-width nil "Columns of the window it was laid out for.")
+(defvar-local vellumory-terminal--zoom 1.0 "Width of a page, as a share of the window's.")
+(defvar vellumory-terminal--serial nil
+  "Number of the image sent last.
+It starts at random: other programs in panes of one tmux send images to
+the same terminal.")
+
+;;;; The terminal
+
+(defun vellumory-terminal--tmux (frame format)
+  "What the tmux FRAME is in says to FORMAT, or nil without tmux."
+  (when-let* ((tmux (getenv "TMUX" frame))
+              ((executable-find "tmux")))
+    (with-temp-buffer
+      (when (eql 0 (apply #'call-process "tmux" nil '(t nil) nil "-S" (car (split-string tmux ","))
+                          "display-message" "-p"
+                          (append (when-let* ((pane (getenv "TMUX_PANE" frame))) (list "-t" pane)) (list format))))
+        (string-trim (buffer-string))))))
+
+(defun vellumory-terminal--facts (frame)
+  "What is known of FRAME's terminal, a plist, asked once per terminal.
+:tmux is non-nil inside tmux, :draws if it draws images, :cell is the size
+of a cell in pixels, (WIDTH . HEIGHT)."
+  (or (terminal-parameter frame 'vellumory-terminal)
+      (let* ((said (vellumory-terminal--tmux
+                    frame "#{client_termname} #{client_cell_width} #{client_cell_height} #{allow-passthrough}"))
+             (words (and said (split-string said " ")))
+             (name (if said (car words) (or (tty-type frame) "")))
+             (width (string-to-number (or (nth 1 words) "0")))
+             (height (string-to-number (or (nth 2 words) "0")))
+             (facts (list :tmux (and (getenv "TMUX" frame) t)
+                          :draws (and (or (string-match-p vellumory-terminal--known name)
+                                          (and (not said)
+                                               (or (getenv "KITTY_WINDOW_ID" frame)
+                                                   (equal (getenv "TERM_PROGRAM" frame) "ghostty"))))
+                                      (or (not said) (member (nth 3 words) '("on" "all")))
+                                      t)
+                          ;; Only their ratio and the sharpness depend on it.
+                          :cell (if (and (> width 0) (> height 0)) (cons width height) '(10 . 20)))))
+        (set-terminal-parameter frame 'vellumory-terminal facts)
+        facts)))
+
+(defun vellumory-terminal--draws-p (window)
+  "Non-nil if WINDOW is in a text terminal that can show pages.
+A cell's colour is an image's number, so it takes one of 24 bits."
+  (let ((frame (window-frame window)))
+    (and vellumory-terminal-images (not noninteractive) (not (display-graphic-p frame))
+         (>= (display-color-cells frame) 16777216)
+         (or (eq vellumory-terminal-images t) (plist-get (vellumory-terminal--facts frame) :draws)))))
+
+(defun vellumory-terminal--wrap (command tmux)
+  "COMMAND, a graphics command's text, as a terminal takes it.
+With TMUX, as tmux passes it on to the terminal it runs in."
+  (let ((escape (concat "\e_G" command "\e\\")))
+    (if tmux (concat "\ePtmux;" (string-replace "\e" "\e\e" escape) "\e\\") escape)))
+
+(defun vellumory-terminal--commands (number png columns rows)
+  "The commands that send PNG, in base64, as image NUMBER of COLUMNS by ROWS cells.
+A command holds at most 4096 characters of it."
+  (let ((length (length png)) (start 0) commands)
+    (while (or (null commands) (< start length))
+      (let ((end (min length (+ start 4096))))
+        (push (concat (when (= start 0) (format "a=T,U=1,q=2,f=100,i=%d,c=%d,r=%d," number columns rows))
+                      (format "m=%d;" (if (< end length) 1 0))
+                      (substring png start end))
+              commands)
+        (setq start end)))
+    (nreverse commands)))
+
+(defun vellumory-terminal--send (commands)
+  "Send graphics COMMANDS to the terminals that show this buffer."
+  (let (done)
+    (dolist (window (get-buffer-window-list nil nil t))
+      (let ((terminal (frame-terminal (window-frame window))))
+        (unless (or (memq terminal done) (display-graphic-p (window-frame window)))
+          (push terminal done)
+          (let ((tmux (plist-get (vellumory-terminal--facts (window-frame window)) :tmux)))
+            (send-string-to-terminal (mapconcat (lambda (command) (vellumory-terminal--wrap command tmux)) commands)
+                                     terminal)))))))
+
+;;;; The pages as text
+
+(defun vellumory-terminal--line (number row columns each)
+  "The cells of ROW of image NUMBER, COLUMNS wide.
+A cell without marks continues the one before it, so the first is enough;
+with EACH every cell has its own, for a line whose beginning may be out of
+the window."
+  (let ((cell (lambda (column)
+                (let ((parts (list vellumory-terminal--placeholder '(Bc . Bc) (aref vellumory-terminal--marks row)
+                                   '(Bc . Bc) (aref vellumory-terminal--marks column))))
+                  (compose-string (string vellumory-terminal--placeholder) 0 1 parts)))))
+    (propertize (if each (mapconcat cell (number-sequence 0 (1- columns)))
+                  (concat (funcall cell 0) (make-string (1- columns) vellumory-terminal--placeholder)))
+                'face (list :foreground (format "#%06x" number)))))
+
+(defun vellumory-terminal--geometry (size columns cell)
+  "(ROWS WIDTH) of a page of SIZE, an alist, COLUMNS cells wide.
+CELL is a cell's size in pixels.  WIDTH is that of the picture, in pixels:
+as wide as ROWS whole lines allow, so the terminal need not scale it."
+  (let* ((width (alist-get 'width size)) (height (alist-get 'height size))
+         (rows (max 1 (min (length vellumory-terminal--marks)
+                           (floor (/ (* columns (car cell) height) width (cdr cell)))))))
+    (list rows (max 1 (min (* columns (car cell)) (floor (/ (* rows (cdr cell) width) height)))))))
+
+(defun vellumory-terminal--cell ()
+  "The size of a cell in the terminal that shows this buffer."
+  (plist-get (vellumory-terminal--facts (window-frame (or (get-buffer-window nil t) (selected-window)))) :cell))
+
+(defun vellumory-terminal--layout ()
+  "Lay the pages out as blank lines, for the window's width and the zoom."
+  (let* ((window (or (get-buffer-window nil t) (selected-window)))
+         (margins (window-margins window))
+         (whole (+ (window-body-width window) (or (car margins) 0) (or (cdr margins) 0)))
+         (columns (max 8 (min (length vellumory-terminal--marks)
+                              (round (* vellumory-terminal--zoom (- whole 2))))))
+         (cell (vellumory-terminal--cell))
+         (pages (buffer-local-value 'vellumory--pages vellumory-terminal--source))
+         (inhibit-read-only t))
+    (vellumory-terminal--forget)
+    (cl-incf vellumory-terminal--generation)
+    (setq vellumory-terminal--asked nil
+          vellumory-terminal--columns columns vellumory-terminal--window-width whole
+          vellumory-terminal--starts (make-vector (length pages) nil)
+          vellumory-terminal--rows (make-vector (length pages) 0))
+    (let ((margin (max 0 (/ (- whole columns) 2))))
+      ;; One column more than the page: without, its lines count as cut off.
+      (set-window-margins window margin (max 0 (1- margin))))
+    (erase-buffer)
+    (dotimes (page (length pages))
+      (let ((rows (car (vellumory-terminal--geometry (aref pages page) columns cell))))
+        (aset vellumory-terminal--starts page (point-marker))
+        (aset vellumory-terminal--rows page rows)
+        (insert (propertize (make-string (1+ rows) ?\n) 'vellumory-page page))))))
+
+(defun vellumory-terminal--fill (page line)
+  "Put the text LINE returns for each row into PAGE's lines."
+  (let ((inhibit-read-only t))
+    (save-excursion
+      (goto-char (aref vellumory-terminal--starts page))
+      (dotimes (row (aref vellumory-terminal--rows page))
+        (let ((start (point)))
+          ;; Insert, then delete: a marker of the page stays before its text.
+          (goto-char (line-end-position))
+          (let ((end (point)))
+            (insert (propertize (funcall line row) 'vellumory-page page))
+            (delete-region start end))
+          (forward-line 1))))))
+
+(defun vellumory-terminal--forget (&optional pages)
+  "Delete the images of PAGES, or all, from the terminal."
+  (let ((gone (if pages (seq-filter (lambda (entry) (memq (car entry) pages)) vellumory-terminal--shown)
+                vellumory-terminal--shown)))
+    (when gone
+      (vellumory-terminal--send (mapcar (lambda (entry) (format "a=d,d=I,q=2,i=%d;" (cdr entry))) gone))
+      (setq vellumory-terminal--shown (seq-difference vellumory-terminal--shown gone)))))
+
+(defun vellumory-terminal--visible ()
+  "The pages in the windows that show this buffer, then their neighbours."
+  (let (visible (count (length vellumory-terminal--starts)))
+    (dolist (window (get-buffer-window-list nil nil t))
+      (let ((from (get-text-property (window-start window) 'vellumory-page))
+            (to (save-excursion
+                  (goto-char (window-start window))
+                  (forward-line (window-body-height window))
+                  (get-text-property (max (point-min) (1- (point))) 'vellumory-page))))
+        (when (and from to) (setq visible (append visible (number-sequence from to))))))
+    (when visible
+      (seq-filter (lambda (page) (< -1 page count))
+                  (delete-dups (append visible (list (1+ (apply #'max visible)) (1- (apply #'min visible)))))))))
+
+(defun vellumory-terminal--refresh (&rest _)
+  "Ask for the pages in view that have no image yet; drop those far away."
+  (when (and vellumory-terminal--starts (buffer-live-p vellumory-terminal--source))
+    (let ((wanted (vellumory-terminal--visible)) (rank -1))
+      (dolist (page wanted)
+        (cl-incf rank)
+        (if-let* ((entry (assq page vellumory-terminal--shown)))
+            (setq vellumory-terminal--shown (cons entry (delq entry vellumory-terminal--shown)))
+          (unless (memq page vellumory-terminal--asked) (vellumory-terminal--ask page rank))))
+      (when-let* ((far (seq-remove (lambda (page) (memq page wanted))
+                                   (mapcar #'car (nthcdr vellumory-terminal--keep vellumory-terminal--shown)))))
+        (vellumory-terminal--forget far)
+        (dolist (page far) (vellumory-terminal--fill page (lambda (_) "")))))))
+
+(defun vellumory-terminal--ask (page rank)
+  "Ask the worker for the picture of PAGE, the RANKth wanted."
+  (push page vellumory-terminal--asked)
+  (let* ((buffer (current-buffer)) (generation vellumory-terminal--generation)
+         (columns vellumory-terminal--columns) (cell (vellumory-terminal--cell)))
+    (with-current-buffer vellumory-terminal--source
+      (let* ((size (aref vellumory--pages page)) (theme (vellumory--theme-params))
+             (width (cadr (vellumory-terminal--geometry size columns cell))))
+        (vellumory--rpc
+         "render" `((page . ,page) (width . ,width) (top . 0)
+                    (bottom . ,(ceiling (/ (* width (alist-get 'height size)) (alist-get 'width size))))
+                    (priority . ,rank) (png . t) ,@(and theme `((theme . ,theme))))
+         (lambda (reply)
+           (when (buffer-live-p buffer)
+             (with-current-buffer buffer
+               (when (= generation vellumory-terminal--generation)
+                 (setq vellumory-terminal--asked (delq page vellumory-terminal--asked))
+                 (vellumory-terminal--arrived page reply))))))))))
+
+(defun vellumory-terminal--arrived (page reply)
+  "Show PAGE's picture from the worker's REPLY."
+  (let ((png (alist-get 'png (alist-get 'result reply))))
+    (cond
+     ((not (get-buffer-window nil t)))
+     (png
+      (setq vellumory-terminal--serial
+            (if vellumory-terminal--serial (1+ (mod vellumory-terminal--serial #xfffffe))
+              (+ #x10000 (random #xe00000))))
+      (let ((number vellumory-terminal--serial) (columns vellumory-terminal--columns)
+            (each (> vellumory-terminal--columns (window-body-width (get-buffer-window nil t)))))
+        (vellumory-terminal--send
+         (vellumory-terminal--commands number png columns (aref vellumory-terminal--rows page)))
+        (push (cons page number) vellumory-terminal--shown)
+        (vellumory-terminal--fill page (lambda (row) (vellumory-terminal--line number row columns each)))))
+     (t (vellumory-terminal--fill
+         page (lambda (row) (if (= row 0) (format "[Page %d could not be drawn: %s]" (1+ page)
+                                                  (or (alist-get 'error reply) "this worker is too old"))
+                              "")))
+        ;; Shown as it is: not asked for again and again.
+        (push page vellumory-terminal--asked)))))
+
+;;;; Places
+
+(defun vellumory-terminal--here ()
+  "(PAGE . Y) at the top of the window, Y a fraction of the page."
+  (let* ((start (if-let* ((window (get-buffer-window nil t))) (window-start window) (point)))
+         (page (or (get-text-property start 'vellumory-page) 0)))
+    (cons page (min 1.0 (/ (float (count-lines (aref vellumory-terminal--starts page) start))
+                           (aref vellumory-terminal--rows page))))))
+
+(defun vellumory-terminal--show (page y)
+  "Show PAGE from Y, a fraction of its height, at the top of the window."
+  (let ((page (max 0 (min page (1- (length vellumory-terminal--starts))))))
+    (goto-char (aref vellumory-terminal--starts page))
+    (forward-line (round (* y (aref vellumory-terminal--rows page))))
+    (dolist (window (get-buffer-window-list nil nil t))
+      (set-window-point window (point))
+      (set-window-start window (point)))
+    (vellumory-terminal--refresh)))
+
+(defun vellumory-terminal--remember ()
+  "Make the place shown here the document's reading position."
+  (when (and vellumory-terminal--starts (buffer-live-p vellumory-terminal--source))
+    (pcase-let ((`(,page . ,y) (vellumory-terminal--here)))
+      (with-current-buffer vellumory-terminal--source
+        (setq vellumory--last-position
+              `((page . ,page) (y . ,(* y (alist-get 'height (aref vellumory--pages page))))
+                (zoom . ,(or (alist-get 'zoom vellumory--last-position) 1.0))))))))
+
+(defun vellumory-terminal--after-command ()
+  "Ask for what a command brought into view, and remember the place."
+  (vellumory-terminal--refresh)
+  (vellumory-terminal--remember))
+
+(defun vellumory-terminal--again ()
+  "Lay the pages out again, at the same place."
+  (pcase-let ((`(,page . ,y) (vellumory-terminal--here)))
+    (vellumory-terminal--layout)
+    (vellumory-terminal--show page y)))
+
+(defun vellumory-terminal--resized (window)
+  "Lay the pages out again if WINDOW's width changed."
+  (let* ((margins (window-margins window))
+         (whole (+ (window-body-width window) (or (car margins) 0) (or (cdr margins) 0))))
+    (if (eql whole vellumory-terminal--window-width) (vellumory-terminal--refresh)
+      (let ((buffer (current-buffer)))
+        (run-at-time 0 nil (lambda ()
+                             (when (and (buffer-live-p buffer) (get-buffer-window buffer t))
+                               (with-current-buffer buffer (vellumory-terminal--again)))))))))
+
+(defun vellumory-terminal--reloaded ()
+  "Show the pages of this document anew: its file, or its colours, changed."
+  (when (buffer-live-p vellumory-terminal--buffer)
+    (with-current-buffer vellumory-terminal--buffer
+      (if (get-buffer-window nil t) (vellumory-terminal--again)
+        (setq vellumory-terminal--starts nil)))))
+
+;;;; Commands
+
+(defun vellumory-terminal--close ()
+  "Take this buffer's images from the terminal, as it is killed."
+  (ignore-errors (vellumory-terminal--forget)))
+
+(defun vellumory-terminal (&optional window)
+  "Show this document's pages in WINDOW, in a terminal that draws images."
+  (let* ((window (or window (selected-window))) (source (current-buffer))
+         (position (or vellumory--last-position '((page . 0) (y . 0))))
+         (page (alist-get 'page position))
+         (y (/ (or (alist-get 'y position) 0) (float (alist-get 'height (aref vellumory--pages page)))))
+         (buffer vellumory-terminal--buffer))
+    (unless (buffer-live-p buffer)
+      (setq buffer (generate-new-buffer (format "*Pages: %s*" (buffer-name source))))
+      (with-current-buffer buffer
+        (vellumory-terminal-mode)
+        (setq vellumory-terminal--source source))
+      (setq vellumory-terminal--buffer buffer)
+      (add-hook 'kill-buffer-hook
+                (lambda () (when (buffer-live-p buffer) (kill-buffer buffer))) nil t))
+    (require 'vellumory-reflow)
+    (vellumory-reflow--show-in window buffer)
+    (with-current-buffer buffer
+      (vellumory-terminal--layout)
+      (vellumory-terminal--show page y))))
+
+(defun vellumory-terminal-text ()
+  "Read the text of this document instead of its pages."
+  (interactive)
+  (vellumory-terminal--remember)
+  (set-window-margins (selected-window) nil nil)
+  (with-current-buffer vellumory-terminal--source (vellumory-reflow (selected-window) t)))
+
+(defun vellumory-terminal-quit ()
+  "Leave the document."
+  (interactive)
+  (let ((window (selected-window)) (pages (current-buffer)) (source vellumory-terminal--source))
+    (vellumory-terminal--remember)
+    (vellumory-terminal--forget)
+    (setq vellumory-terminal--starts nil)
+    (set-window-margins window nil nil)
+    (when (buffer-live-p source) (vellumory-reflow--show-in window source))
+    ;; Up to Emacs 30 the window would go back to the pages, shown last.
+    (set-window-prev-buffers window (assq-delete-all pages (window-prev-buffers window)))
+    (set-window-next-buffers window (delq pages (window-next-buffers window)))
+    (quit-window nil window)))
+
+(defun vellumory-terminal-goto-page (page)
+  "Go to one-based PAGE."
+  (interactive (list (read-number "Page: " (1+ (car (vellumory-terminal--here))))))
+  (unless (<= 1 page (length vellumory-terminal--starts)) (user-error "Page outside document"))
+  (vellumory-terminal--show (1- page) 0))
+
+(defun vellumory-terminal-next-page (count)
+  "Go to the next page, or the COUNTth."
+  (interactive "p")
+  (vellumory-terminal--show (+ (car (vellumory-terminal--here)) count) 0))
+
+(defun vellumory-terminal-previous-page (count)
+  "Go to the start of this page, or of the previous one, or the COUNTth before."
+  (interactive "p")
+  (pcase-let ((`(,page . ,y) (vellumory-terminal--here)))
+    (vellumory-terminal--show (- page (if (> y 0) (1- count) count)) 0)))
+
+(defun vellumory-terminal-first-page () "Go to the first page." (interactive) (vellumory-terminal--show 0 0))
+(defun vellumory-terminal-last-page () "Go to the last page." (interactive)
+  (vellumory-terminal--show (1- (length vellumory-terminal--starts)) 0))
+
+(defun vellumory-terminal--scroll (lines)
+  "Scroll by LINES, down when positive, not beyond the document's ends."
+  (let ((window (selected-window)))
+    (goto-char (window-start window))
+    (forward-line lines)
+    (when (eobp) (forward-line -1))
+    (set-window-start window (point))))
+
+(defun vellumory-terminal-down (count) "Scroll down COUNT lines." (interactive "p") (vellumory-terminal--scroll count))
+(defun vellumory-terminal-up (count) "Scroll up COUNT lines." (interactive "p") (vellumory-terminal--scroll (- count)))
+(defun vellumory-terminal-half-down () "Scroll down half a window." (interactive)
+  (vellumory-terminal--scroll (/ (window-body-height) 2)))
+(defun vellumory-terminal-half-up () "Scroll up half a window." (interactive)
+  (vellumory-terminal--scroll (- (/ (window-body-height) 2))))
+(defun vellumory-terminal-screen-down () "Scroll down a window, less two lines." (interactive)
+  (vellumory-terminal--scroll (- (window-body-height) 2)))
+(defun vellumory-terminal-screen-up () "Scroll up a window, less two lines." (interactive)
+  (vellumory-terminal--scroll (- 2 (window-body-height))))
+
+(defun vellumory-terminal--set-zoom (zoom)
+  "Show pages ZOOM times as wide as the window."
+  (setq vellumory-terminal--zoom (max 0.2 (min 4.0 zoom)))
+  (vellumory-terminal--again)
+  (when (<= vellumory-terminal--zoom 1) (set-window-hscroll (selected-window) 0)))
+
+(defun vellumory-terminal-zoom-in () "Make the pages larger." (interactive)
+  (vellumory-terminal--set-zoom (* vellumory-terminal--zoom 1.2)))
+(defun vellumory-terminal-zoom-out () "Make the pages smaller." (interactive)
+  (vellumory-terminal--set-zoom (/ vellumory-terminal--zoom 1.2)))
+(defun vellumory-terminal-fit-width () "Make the pages as wide as the window." (interactive)
+  (vellumory-terminal--set-zoom 1.0))
+
+(defun vellumory-terminal-fit-page ()
+  "Make the page as high as the window."
+  (interactive)
+  (let* ((page (car (vellumory-terminal--here))) (rows (aref vellumory-terminal--rows page)))
+    (vellumory-terminal--set-zoom (* vellumory-terminal--zoom (/ (float (1- (window-body-height))) rows)))
+    (vellumory-terminal--show page 0)))
+
+(defun vellumory-terminal-right () "Show more of the page's right." (interactive) (scroll-left 8))
+(defun vellumory-terminal-left () "Show more of the page's left." (interactive) (scroll-right 8))
+
+(defun vellumory-terminal-cycle-theme ()
+  "Show the pages in the next of the page colours."
+  (interactive)
+  (with-current-buffer vellumory-terminal--source (vellumory-cycle-theme))
+  (vellumory-terminal--again))
+
+(defun vellumory-terminal-outline ()
+  "Go to an entry of the contents, chosen in the minibuffer."
+  (interactive)
+  (let ((entries (buffer-local-value 'vellumory--outline vellumory-terminal--source)) (index -1))
+    (when (seq-empty-p entries) (user-error "This document has no contents"))
+    (let* ((choices (mapcar (lambda (entry)
+                              (cons (with-current-buffer vellumory-terminal--source
+                                      (vellumory--outline-description entry (cl-incf index)))
+                                    entry))
+                            entries))
+           (entry (cdr (assoc (vellumory--choose "Contents: " choices) choices)))
+           (page (alist-get 'page entry)))
+      (unless page (user-error "This entry has no supported destination"))
+      (vellumory-terminal--show
+       page (/ (or (alist-get 'y entry) 0)
+               (float (alist-get 'height (aref (buffer-local-value 'vellumory--pages vellumory-terminal--source) page))))))))
+
+(defun vellumory-terminal--header ()
+  "The header line: the page, the document and the most needed keys."
+  (if (not (and vellumory-terminal--starts (buffer-live-p vellumory-terminal--source))) ""
+    (let ((page (car (vellumory-terminal--here))))
+      ;; A mode line reads % as its own: each is doubled.
+      (concat " " (format "Page %s of %d   %d%%%%"
+                          (string-replace "%" "%%" (with-current-buffer vellumory-terminal--source
+                                                       (vellumory--page-description page)))
+                          (length vellumory-terminal--starts) (round (* 100 vellumory-terminal--zoom)))
+              "  · " (string-replace "%" "%%" (buffer-name vellumory-terminal--source))
+              (propertize (substitute-command-keys
+                           "   \\<vellumory-terminal-mode-map>\\[vellumory-terminal-text] text  \\[vellumory-terminal-quit] quit")
+                          'face 'shadow)))))
+
+(defvar vellumory-terminal-mode-map
+  (let ((map (make-sparse-keymap)))
+    (set-keymap-parent map special-mode-map)
+    (pcase-dolist (`(,key . ,command)
+                   '(("q" . vellumory-terminal-quit) ("C-c C-r" . vellumory-terminal-text)
+                     ("t" . vellumory-terminal-text)
+                     ("j" . vellumory-terminal-down) ("k" . vellumory-terminal-up)
+                     ("<down>" . vellumory-terminal-down) ("<up>" . vellumory-terminal-up)
+                     ("C-n" . vellumory-terminal-down) ("C-p" . vellumory-terminal-up)
+                     ("d" . vellumory-terminal-half-down) ("u" . vellumory-terminal-half-up)
+                     ("SPC" . vellumory-terminal-screen-down) ("DEL" . vellumory-terminal-screen-up)
+                     ("C-v" . vellumory-terminal-screen-down) ("M-v" . vellumory-terminal-screen-up)
+                     ("<next>" . vellumory-terminal-screen-down) ("<prior>" . vellumory-terminal-screen-up)
+                     ("n" . vellumory-terminal-next-page) ("p" . vellumory-terminal-previous-page)
+                     ("g" . vellumory-terminal-goto-page) ("M-g g" . vellumory-terminal-goto-page)
+                     ("<" . vellumory-terminal-first-page) (">" . vellumory-terminal-last-page)
+                     ("l" . vellumory-terminal-right) ("h" . vellumory-terminal-left)
+                     ("<right>" . vellumory-terminal-right) ("<left>" . vellumory-terminal-left)
+                     ("+" . vellumory-terminal-zoom-in) ("=" . vellumory-terminal-zoom-in)
+                     ("-" . vellumory-terminal-zoom-out) ("0" . vellumory-terminal-fit-width)
+                     ("P" . vellumory-terminal-fit-page)
+                     ("C" . vellumory-terminal-cycle-theme) ("o" . vellumory-terminal-outline)))
+      (keymap-set map key command))
+    map)
+  "Keys of pages in a text terminal.")
+
+(define-derived-mode vellumory-terminal-mode special-mode "Vellumory-Pages"
+  "A document's pages in a text terminal, from `vellumory-terminal'.
+\\{vellumory-terminal-mode-map}"
+  (buffer-disable-undo)
+  (setq-local truncate-lines t
+              cursor-type nil
+              auto-hscroll-mode nil
+              scroll-margin 0
+              scroll-conservatively 101
+              bidi-display-reordering nil
+              ;; Another background or colour in a cell would be another image.
+              hl-line-range-function #'ignore
+              global-hl-line-mode nil
+              show-trailing-whitespace nil
+              display-line-numbers nil
+              header-line-format '(:eval (vellumory-terminal--header))
+              revert-buffer-function (lambda (&rest _) (vellumory-terminal--again)))
+  ;; Where a page goes on past the window's edge no sign says so.
+  (setq buffer-display-table (make-display-table))
+  (set-display-table-slot buffer-display-table 'truncation ?\s)
+  (when (bound-and-true-p hl-line-mode) (hl-line-mode -1))
+  (add-hook 'post-command-hook #'vellumory-terminal--after-command nil t)
+  (add-hook 'window-size-change-functions #'vellumory-terminal--resized nil t)
+  (add-hook 'kill-buffer-hook #'vellumory-terminal--close nil t))
+
+(provide 'vellumory-terminal)
+;;; vellumory-terminal.el ends here

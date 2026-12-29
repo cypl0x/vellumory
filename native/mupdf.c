@@ -1167,6 +1167,40 @@ lean_obj_res vellumory_native_sha256(b_lean_obj_arg bytes, lean_obj_arg world) {
     return lean_io_result_mk_ok(lean_mk_string(hex));
 }
 
+/* The PNM raster BYTES as PNG in base64, for a terminal, which takes either. */
+lean_obj_res vellumory_native_png(b_lean_obj_arg bytes, lean_obj_arg world) {
+    (void)world;
+    fz_context *ctx = fz_new_context(NULL, NULL, FZ_STORE_DEFAULT);
+    if (!ctx) return failure("Cannot create MuPDF context");
+    fz_buffer *in = NULL, *png = NULL, *out = NULL;
+    fz_image *image = NULL;
+    fz_pixmap *pix = NULL;
+    lean_object *result = NULL;
+    fz_var(in); fz_var(png); fz_var(out); fz_var(image); fz_var(pix); fz_var(result);
+    fz_try(ctx) {
+        in = fz_new_buffer_from_copied_data(ctx, lean_sarray_cptr(bytes), lean_sarray_size(bytes));
+        image = fz_new_image_from_buffer(ctx, in);
+        pix = fz_get_pixmap_from_image(ctx, image, NULL, NULL, NULL, NULL);
+        png = fz_new_buffer_from_pixmap_as_png(ctx, pix, fz_default_color_params);
+        out = fz_new_buffer(ctx, 0);
+        fz_append_base64_buffer(ctx, out, png, 0);
+        unsigned char *data;
+        size_t length = fz_buffer_storage(ctx, out, &data);
+        result = lean_mk_string_from_bytes((char *)data, length);
+    }
+    fz_always(ctx) {
+        fz_drop_pixmap(ctx, pix); fz_drop_image(ctx, image);
+        fz_drop_buffer(ctx, in); fz_drop_buffer(ctx, png); fz_drop_buffer(ctx, out);
+    }
+    fz_catch(ctx) {
+        lean_object *error = caught_failure(ctx);
+        fz_drop_context(ctx);
+        return error;
+    }
+    fz_drop_context(ctx);
+    return lean_io_result_mk_ok(result);
+}
+
 /* CRC-32 as in RFC 1952, section 8. */
 static uint32_t gzip_crc(const uint8_t *data, size_t length) {
     uint32_t table[256], crc = 0xffffffffu;

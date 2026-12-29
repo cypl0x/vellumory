@@ -6,7 +6,10 @@ where the prebuilt archives are.
 
 * Not yet released (on main)
 
-- Documents open in a text terminal (~emacs -nw~) as text: reading mode, with
+- In kitty documents show their pages in ~emacs -nw~ too, as images, also
+  inside tmux and over SSH; ~t~ shows the text.  See "Text terminals" in the
+  manual for what it needs.
+- In other text terminals (~emacs -nw~) documents open as text: reading mode, with
   headings, paragraphs, page numbers, the contents and the place you left.  Up
   to 0.1.8 Vellumory refused to start there.
 - Reading mode follows a document that changes on disk; it kept the old text.

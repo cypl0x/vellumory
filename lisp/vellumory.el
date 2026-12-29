@@ -56,6 +56,9 @@
 (autoload 'vellumory-dispatch-settings "vellumory-dispatch" nil t)
 (autoload 'vellumory-reflow "vellumory-reflow" nil t)
 (declare-function vellumory-reflow--reloaded "vellumory-reflow" ())
+(autoload 'vellumory-terminal "vellumory-terminal")
+(autoload 'vellumory-terminal--draws-p "vellumory-terminal")
+(declare-function vellumory-terminal--reloaded "vellumory-terminal" ())
 (autoload 'vellumory-features "vellumory-features" nil t)
 (require 'vellumory-thumbnails)
 (require 'vellumory-search)
@@ -1905,13 +1908,17 @@ columns."
 
 (defun vellumory--narrow-window-reflow (window)
   "Show the document reflowed in WINDOW if `vellumory--reads-as-text-p'.
+A text terminal that draws images gets the pages, as `vellumory-terminal'.
 Before the worker has named its pages there is nothing to show yet; the
 reply to opening it calls this again."
   (when (and vellumory--pages (window-live-p window) (vellumory--reads-as-text-p window))
     (let ((buffer (current-buffer)))
       (run-at-time 0 nil (lambda ()
                            (when (and (window-live-p window) (eq (window-buffer window) buffer))
-                             (with-current-buffer buffer (vellumory-reflow window t))))))))
+                             (with-current-buffer buffer
+                               (if (and (not (vellumory--shows-pages-p window)) (vellumory-terminal--draws-p window))
+                                   (vellumory-terminal window)
+                                 (vellumory-reflow window t)))))))))
 
 (defun vellumory--note-windows ()
   "Place windows newly showing the document, and remember where all show it.
@@ -3012,6 +3019,7 @@ They stand in as previews do, so the sharp render replaces each."
                         (vellumory--show-former former)
                         (vellumory--load-navigation)
                         (when (and (not first) (featurep 'vellumory-reflow)) (vellumory-reflow--reloaded))
+                        (when (and (not first) (featurep 'vellumory-terminal)) (vellumory-terminal--reloaded))
                         (mapc #'vellumory--narrow-window-reflow (get-buffer-window-list nil nil t))))))
   (setq vellumory--opening vellumory--worker-serial))
 

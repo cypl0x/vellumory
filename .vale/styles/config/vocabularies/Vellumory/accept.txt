@@ -221,3 +221,5 @@ Schematron
 (?i)zopfli
 XObjects
 submenus?
+tmux
+Ghostty

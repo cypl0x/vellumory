@@ -290,6 +290,10 @@ opaque pageLinks (doc : @& Document) (page : UInt32) : IO (Array Link)
 @[extern "vellumory_native_labels"]
 opaque pageLabels (doc : @& Document) : IO (Array String)
 
+/-- A PNM raster as PNG in base64: what a terminal is sent. -/
+@[extern "vellumory_native_png"]
+opaque png (raster : @& ByteArray) : IO String
+
 @[extern "vellumory_native_sha256"]
 opaque sha256 (bytes : @& ByteArray) : IO String
 
