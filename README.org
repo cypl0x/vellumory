@@ -51,8 +51,8 @@ has run it on Apple silicon so far (2026-12-24).
 :PROPERTIES:
 :CUSTOM_ID: try-it
 :END:
-It needs a graphical Emacs 29.1 or newer, on Linux or an Apple-silicon
-Mac.  In Emacs 30 or newer, with nothing to compile (the worker is
+It needs Emacs 29.1 or newer, graphical for the pages themselves (a text
+terminal shows their text), on Linux or an Apple-silicon Mac.  In Emacs 30 or newer, with nothing to compile (the worker is
 downloaded and unpacked with =tar=):
 
 #+begin_src emacs-lisp
@@ -180,7 +180,8 @@ state a document has been in.
 - Not a page-layout editor: you cannot change the text printed on a page.
   Edits work on structure (pages, metadata, attachments, annotations, form
   values, stamps, encryption, OCR) and, for experts, the raw PDF syntax.
-- Not for text terminals: pages are images, so it needs a graphical Emacs.
+- Not a page viewer for text terminals: pages are images, so =emacs -nw=
+  shows a document's text in place of them (on =main=; not in 0.1.8).
 - Not in a package archive yet.  The worker comes prebuilt for x86_64
   Linux (from 0.1.3), aarch64 Linux (from 0.1.4) and Apple silicon (from
   0.1.3; 0.1.4 has no archive for it), or is built from
@@ -307,6 +308,8 @@ at the place you reached.
 - With =vellumory-reflow-narrow-width= set, a window too narrow for the
   pages switches to reading mode by itself, and back once it is wide
   enough.
+- In a text terminal (=emacs -nw=) a document opens in reading mode by
+  itself, figures as their text, and =q= leaves it.
 
 How well a page reflows depends on the document: a tagged PDF carries its
 own structure and reading order; an untagged one is only as good as the
@@ -1152,7 +1155,10 @@ two.
 
 What updates what: =doom upgrade= (or =doom sync -u=) updates the Lisp, as
 for any package.  The module is a link into your clone, so =git pull= there
-updates it.  The worker is a separate program and neither of them touches
+updates it.  To have =doom upgrade= update both, link to the clone Doom
+made after the first =doom sync=, as one reader does:
+=~/.config/emacs/.local/straight/repos/vellumory/doom/tools/vellumory= (your
+own clone can go then, unless you built the worker there).  The worker is a separate program and neither of them touches
 it: a downloaded one belongs to a release and keeps being used after the
 Lisp has moved on (a command that needs the newer one says so), until
 =M-x vellumory-download-worker= fetches this version's; one you built you
@@ -1478,8 +1484,9 @@ can fix it, offers a button.
 - *The document opens in another mode*: =vellumory-install= has not run,
   another reader was installed after it, or your package manager did not
   load the autoloads (add =(require 'vellumory-autoloads)=).
-- *"Vellumory needs a graphical Emacs with image support"*: start Emacs on
-  a graphical display; =emacs -nw= cannot show pages.
+- *"Vellumory needs a graphical Emacs with image support"*: up to 0.1.8,
+  start Emacs on a graphical display; later versions show the text of the
+  document in =emacs -nw=.
 - *The header line says "Worker stopped"*: a worker that ends is replaced by
   itself and the documents are opened again; this stays only after three
   ends within a minute.  The worker's messages are in
@@ -1529,13 +1536,15 @@ can fix it, offers a button.
 - *Can I print or sign?*  Print, yes: =M-x vellumory-print= (or the File
   menu's Print Buffer) sends the pages you choose to a CUPS printer.
   Signing, not yet: Vellumory verifies signatures but does not create them.
-- *Why Lean for the worker, and not C?*  The work on pixels is C already:
-  MuPDF draws the pages.  The worker around it decides what is drawn when,
-  records edits and runs qpdf and veraPDF.  A mistake there loses a request
-  or an edit.  Lean 4 is a compiled language with automatic memory
-  management (reference counting, so no collector pauses) and also a proof
-  assistant: it can rule some of these mistakes out in the code that runs,
-  not in a model of it:
+- *Why Lean for the worker, and not C?*  In short: so that the compiler
+  checks that no edit of yours gets lost.  Lean does not draw the pages;
+  MuPDF, a C library, does.  The worker around it decides what is drawn when,
+  records edits and runs qpdf and veraPDF, and a mistake there loses a
+  request or an edit.  In C only tests would find it.  Lean 4 compiles to
+  native code, frees memory by itself (by reference counting, so without
+  collector pauses), and lets you state a rule about a function and prove
+  it; if a change breaks the rule, the program no longer builds.  The rules
+  proved here, about the code that runs and not a model of it:
   - the render queue never loses or repeats a request, always gives out the
     most urgent, and cancelling removes only the ones named;
   - undoing an edit leads back to the version before it, and a new edit
@@ -1556,7 +1565,7 @@ can fix it, offers a button.
 :PROPERTIES:
 :CUSTOM_ID: known-limitations
 :END:
-- Needs a graphical Emacs; no text terminal.
+- Pages need a graphical Emacs; a text terminal shows only their text.
 - Used daily by a person on x86_64 Linux only, with Emacs 31.1 and 32
   (development).  On Emacs 29 and 30 only the batch tests have run (they
   pass); on macOS (Apple silicon) CI runs the batch and the graphical tests

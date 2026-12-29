@@ -6,6 +6,12 @@ where the prebuilt archives are.
 
 * Not yet released (on main)
 
+- Documents open in a text terminal (~emacs -nw~) as text: reading mode, with
+  headings, paragraphs, page numbers, the contents and the place you left.  Up
+  to 0.1.8 Vellumory refused to start there.
+- Reading mode follows a document that changes on disk; it kept the old text.
+- Corrected: with ~vellumory-reflow-narrow-width~ set, a document opened in a
+  narrow window could stay on its pages until the window changed its size.
 - Under Wayland a jump or page turn shows the sharp page at once where an empty
   one came first: after 18 ms in place of 26 (medians of twenty runs, headless).
   A page that is not ready within 20 ms is still drawn empty first.
@@ -27,6 +33,10 @@ where the prebuilt archives are.
   a document 50 times Emacs held 147 MiB in place of 309.
 - Corrected: searching left the pictures of pages without the matches marked
   in memory: up to 357 MiB during twelve searches, now 226.
+- Corrected: zooming, or a window that changed its size, left the pictures of
+  the size before in memory for five minutes.
+- Corrected: titles in the contents and page labels that a program had padded
+  with NUL characters ended in replacement characters (~����~).
 
 * 0.1.8 (2026-12-27)
 

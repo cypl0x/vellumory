@@ -32,6 +32,7 @@
 ;; direction, and leaving returns the document to the place you reached.
 ;; With `vellumory-reflow-narrow-width', windows too narrow for the pages
 ;; show them reflowed by themselves, and the pages again once wide enough.
+;; A text terminal, which cannot show pages, always shows them this way.
 
 ;;; Code:
 (require 'cl-lib)
@@ -50,6 +51,7 @@
 (declare-function vellumory--rpc "vellumory" (method params callback &optional id))
 (declare-function vellumory--reading-position "vellumory" (&optional window))
 (declare-function vellumory--window-size "vellumory" (window))
+(declare-function vellumory--shows-pages-p "vellumory" (window))
 (declare-function vellumory--theme "vellumory" ())
 (declare-function vellumory--this-document "vellumory" ())
 (declare-function vellumory--choose "vellumory-install" (prompt collection))
@@ -276,9 +278,7 @@ render pages, figures and running text.")
         (source vellumory-reflow--source)
         (rendering (list :page page :width vellumory-reflow--width
                          :height (window-body-height (get-buffer-window nil t) t)
-                         :scale (if (bound-and-true-p text-scale-mode)
-                                    (expt text-scale-mode-step text-scale-mode-amount)
-                                  1))))
+                         :scale (vellumory-reflow--scale (or (get-buffer-window nil t) (selected-window))))))
     (if (string-empty-p (or html ""))
         (propertize (format "[Page %d could not be read]\n" (1+ page)) 'face 'shadow 'vellumory-page page)
       (with-temp-buffer
@@ -292,8 +292,11 @@ render pages, figures and running text.")
           (let ((vellumory-reflow--rendering rendering)
                 (shr-external-rendering-functions
                  (append vellumory-reflow--renderers shr-external-rendering-functions))
-                (shr-use-fonts vellumory-reflow-variable-pitch)
-                (shr-width (max 20 (/ (or vellumory-reflow--width 600) (frame-char-width))))
+                (shr-use-fonts (and vellumory-reflow-variable-pitch (display-graphic-p)))
+                ;; A terminal's last column is for the sign that a line goes on:
+                ;; one that fills it is wrapped (Emacs 29, where shr fills lines).
+                (shr-width (max 20 (- (/ (or vellumory-reflow--width 600) (frame-char-width))
+                                      (if (display-graphic-p) 0 1))))
                 (shr-max-width nil)
                 (shr-fill-text nil)
                 (shr-inhibit-images (not vellumory-reflow-images)))
@@ -476,12 +479,16 @@ That is the block starting nearest above Y (the page's start if none)."
 
 ;;;; Width, size and colours
 
+(defun vellumory-reflow--scale (window)
+  "How much larger than the default the text in WINDOW is.
+A text terminal has one size, whatever `text-scale-mode' says."
+  (if (and (bound-and-true-p text-scale-mode) (display-graphic-p (window-frame window)))
+      (expt text-scale-mode-step text-scale-mode-amount)
+    1))
+
 (defun vellumory-reflow--text-width (window)
   "Pixels of text in a line in WINDOW: the measure, or less if WINDOW is narrow."
-  (let* ((character (* (frame-char-width (window-frame window))
-                       (if (bound-and-true-p text-scale-mode)
-                           (expt text-scale-mode-step text-scale-mode-amount)
-                         1)))
+  (let* ((character (* (frame-char-width (window-frame window)) (vellumory-reflow--scale window)))
          (margins (window-margins window))
          (whole (+ (window-body-width window t)
                    (* (frame-char-width (window-frame window)) (+ (or (car margins) 0) (or (cdr margins) 0)))))
@@ -504,7 +511,7 @@ That is the block starting nearest above Y (the page's start if none)."
 
 (defun vellumory-reflow--resized (window)
   "Fit WINDOW, or give it back to the pages when it grew out of being narrow."
-  (if (and vellumory-reflow--automatic vellumory-reflow-narrow-width
+  (if (and vellumory-reflow--automatic vellumory-reflow-narrow-width (vellumory--shows-pages-p window)
            (>= (window-body-width window) (+ vellumory-reflow-narrow-width 8)))
       (run-at-time 0 nil (lambda ()
                            (when (and (window-live-p window) (buffer-live-p (window-buffer window)))
@@ -517,12 +524,13 @@ That is the block starting nearest above Y (the page's start if none)."
   (when (buffer-live-p buffer)
     (with-current-buffer buffer (vellumory-reflow--rerender))))
 
-(defun vellumory-reflow--rerender (&optional refetch)
+(defun vellumory-reflow--rerender (&optional refetch place)
   "Render the pages again for the width and options now, at the same place.
-With REFETCH, ask the worker for them again (their pictures changed)."
+With REFETCH, ask the worker for them again (their pictures changed).
+PLACE, (PAGE . Y), is the place to show instead."
   (let ((window (or (get-buffer-window nil t) (selected-window))))
     (setq vellumory-reflow--width (vellumory-reflow--text-width window))
-    (let ((here (or (vellumory-reflow--here (get-buffer-window nil t)) vellumory-reflow--target))
+    (let ((here (or place (vellumory-reflow--here (get-buffer-window nil t)) vellumory-reflow--target))
           (inhibit-read-only t))
       (when refetch
         (cl-incf vellumory-reflow--generation)
@@ -533,6 +541,20 @@ With REFETCH, ask the worker for them again (their pictures changed)."
       (if refetch
           (when here (vellumory-reflow--fetch (number-sequence (car here) (+ (car here) 2))))
         (when here (vellumory-reflow--grow))))))
+
+(defun vellumory-reflow--reloaded ()
+  "Read the reflowed text of this document again: its file has changed.
+Shown, it stays at the place; not shown, it is made anew when it is next."
+  (when (buffer-live-p vellumory-reflow--buffer)
+    (with-current-buffer vellumory-reflow--buffer
+      (let ((last (1- (vellumory-reflow--count))) (window (get-buffer-window nil t)))
+        (if window
+            (let ((here (or (vellumory-reflow--here window) vellumory-reflow--target '(0 . 0.0))))
+              ;; Fewer pages now: the last one.
+              (vellumory-reflow--rerender t (cons (min (car here) last) (cdr here))))
+          (cl-incf vellumory-reflow--generation)
+          (setq vellumory-reflow--pending nil vellumory-reflow--first nil vellumory-reflow--last nil)
+          (clrhash vellumory-reflow--html))))))
 
 (defun vellumory-reflow--dark-p ()
   "Whether reflowed text reads dark.
@@ -569,7 +591,6 @@ That is with the night colours, or `auto' while the pages are inverted."
                   (lambda () (when (buffer-live-p buffer) (kill-buffer buffer))) nil t)))
     buffer))
 
-;;;###autoload
 (defun vellumory-reflow--show-in (window buffer)
   "Show BUFFER in WINDOW, which stays dedicated if it was.
 The pages and their reflowed text are one document in two views; a window
@@ -579,6 +600,7 @@ kept for the document, as org-noter keeps one, shows either."
     (set-window-buffer window buffer)
     (set-window-dedicated-p window dedicated)))
 
+;;;###autoload
 (defun vellumory-reflow (&optional window automatic)
   "Read this document reflowed to the window, or return to its pages.
 The text flows in one column at `vellumory-reflow-measure' characters, in
@@ -593,11 +615,12 @@ for being narrow, to give it back to the pages when it widens."
     (let* ((window (or window (selected-window)))
            (source (vellumory--this-document))
            (position (with-current-buffer source
-                       (or (vellumory--reading-position window) vellumory--last-position
+                       (or (and (vellumory--shows-pages-p window) (vellumory--reading-position window))
+                           vellumory--last-position
                            '((page . 0) (y . 0)))))
            (page (alist-get 'page position))
            (height (with-current-buffer source (alist-get 'height (aref vellumory--pages page))))
-           (target (cons page (/ (alist-get 'y position) (max 1 height))))
+           (target (cons page (/ (or (alist-get 'y position) 0) (max 1 height))))
            (buffer (vellumory-reflow--buffer-for source)))
       (vellumory-reflow--show-in window buffer)
       (with-current-buffer buffer
@@ -625,7 +648,8 @@ for being narrow, to give it back to the pages when it widens."
           (when (gethash page vellumory-reflow--html) (vellumory-reflow--grow)))))))
 
 (defun vellumory-reflow-quit ()
-  "Show the document's pages in this window, at the place read here."
+  "Show the document's pages in this window, at the place read here.
+In a text terminal, which cannot show them, leave the document."
   (interactive)
   (let* ((window (selected-window))
          (source vellumory-reflow--source)
@@ -638,7 +662,13 @@ for being narrow, to give it back to the pages when it widens."
           (setf (alist-get window vellumory--window-positions)
                 (cons position (vellumory--window-size window))))))
     (set-window-margins window nil nil)
-    (vellumory-reflow--show-in window source)))
+    (vellumory-reflow--show-in window source)
+    (unless (vellumory--shows-pages-p window)
+      ;; Up to Emacs 30 the window would go back to the text, shown last.
+      (let ((text (buffer-local-value 'vellumory-reflow--buffer source)))
+        (set-window-prev-buffers window (assq-delete-all text (window-prev-buffers window)))
+        (set-window-next-buffers window (delq text (window-next-buffers window))))
+      (quit-window nil window))))
 
 (defun vellumory-reflow-goto-page (page)
   "Read from one-based PAGE on."
@@ -771,7 +801,9 @@ for being narrow, to give it back to the pages when it widens."
             (if (buffer-live-p vellumory-reflow--source)
                 (concat "  · " (buffer-name vellumory-reflow--source)) "")
             (propertize (substitute-command-keys
-                         "   \\<vellumory-reflow-mode-map>\\[vellumory-reflow-quit] pages  \\[vellumory-reflow-menu] menu")
+                         (if (vellumory--shows-pages-p (selected-window))
+                             "   \\<vellumory-reflow-mode-map>\\[vellumory-reflow-quit] pages  \\[vellumory-reflow-menu] menu"
+                           "   \\<vellumory-reflow-mode-map>\\[vellumory-reflow-quit] quit  \\[vellumory-reflow-menu] menu"))
                         'face 'shadow))))
 
 (defvar vellumory-reflow-mode-map

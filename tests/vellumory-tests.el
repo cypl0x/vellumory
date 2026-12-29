@@ -214,7 +214,8 @@ runs is whole; those that arrive complete meanwhile are handled in order."
       (delete-process process))))
 
 (ert-deftest vellumory-text-terminals-do-not-lay-out-pages ()
-  "A window in a text terminal's frame is none that shows pages, and says so."
+  "A window in a text terminal's frame is none that shows pages.
+Until the text is there, its header line has the status."
   (with-temp-buffer
     (save-window-excursion
       (set-window-buffer (selected-window) (current-buffer))
@@ -225,7 +226,8 @@ runs is whole; those that arrive complete meanwhile are handled in order."
         (should-not (vellumory--windows))
         (should-not (vellumory--window))
         (should (= (vellumory--body-width) 800))
-        (should (string-match-p "text terminal" (vellumory--header-line)))))))
+        (let ((vellumory--status "Opening…"))
+          (should (equal (vellumory--header-line) " Opening…")))))))
 
 (ert-deftest vellumory-long-runs-are-shown-and-stopped ()
   "A run is in the mode line once it is long, and an interrupt ends all of it."
@@ -5232,6 +5234,49 @@ rendered once into the content-addressed cache, then found there."
             (should (equal (alist-get 'set operation) '((author . "AB"))))
             (should (equal (alist-get 'remove operation) []))))
       (kill-buffer source))))
+
+(ert-deftest vellumory-text-terminals-show-the-text ()
+  "A window that cannot show pages shows the document's text instead, without
+the sidebar of pictures, at the place left; it follows the file, and leaving
+it leaves the document."
+  (let* ((dir (make-temp-file "vellumory-tty-" t))
+         (file (expand-file-name "paper.pdf" dir))
+         (vellumory-state-directory (expand-file-name "state" dir))
+         (program (getenv "VELLUMORY_TEST_PROGRAM")) (fixture (getenv "VELLUMORY_TEST_PDF"))
+         (vellumory-program program)
+         (vellumory-show-thumbnails t)
+         (text (lambda () (let ((buffer (window-buffer)))
+                            (and (eq (buffer-local-value 'major-mode buffer) 'vellumory-reflow-mode)
+                                 (buffer-local-value 'vellumory-reflow--first buffer))))))
+    (skip-unless (and program fixture))
+    (copy-file fixture file)
+    (unwind-protect
+        (cl-letf (((symbol-function 'vellumory--shows-pages-p) #'ignore))
+          (save-window-excursion
+            (delete-other-windows)
+            (switch-to-buffer "*scratch*")
+            (dolist (page '(0 2))
+              (switch-to-buffer (find-file-noselect file))
+              ;; Batch Emacs has no redisplay to run the window hooks.
+              (when vellumory--pages (vellumory--narrow-window-reflow (selected-window)))
+              (should (vellumory-test--wait text))
+              (should (one-window-p))
+              (should (vellumory-test--wait
+                       (lambda () (with-current-buffer (window-buffer)
+                                    (equal page (car (vellumory-reflow--here)))))))
+              (with-current-buffer (window-buffer)
+                (vellumory-reflow-goto-page 3)
+                (with-current-buffer vellumory-reflow--source
+                  (setq vellumory--last-position '((page . 2) (y . 0) (zoom . 1.0))))
+                (let ((generation vellumory-reflow--generation))
+                  (with-current-buffer vellumory-reflow--source (vellumory-reload))
+                  (should (vellumory-test--wait (lambda () (and (> vellumory-reflow--generation generation)
+                                                                vellumory-reflow--first)))))
+                (vellumory-reflow-quit))
+              (should-not (memq (buffer-local-value 'major-mode (window-buffer))
+                                '(vellumory-mode vellumory-reflow-mode))))))
+      (when-let* ((buffer (get-file-buffer file))) (kill-buffer buffer))
+      (delete-directory dir t))))
 
 (ert-deftest vellumory-reflow-shows-held-pages-again-and-renders-each-once ()
   "Reading on renders only the pages that arrive; a jump back to a page

@@ -142,6 +142,7 @@ Reading mode
 * Keys in reading mode::
 * Colours@comma{} size and line length: Colours size and line length. 
 * Narrow windows::
+* Text terminals::
 * What reading mode cannot do::
 
 Other formats
@@ -264,7 +265,7 @@ Troubleshooting
 
 * The document opens in another mode::
 * Emacs is too old::
-* Emacs says it needs a graphical display::
+* Emacs says it needs image support::
 * The header line says the worker stopped::
 * An edit says the file is read-only::
 * Other edit refusals::
@@ -402,9 +403,8 @@ structure: pages@comma{} metadata@comma{} attachments@comma{} annotations on sel
 notes@comma{} form values@comma{} stamps@comma{} encryption@comma{} text recognition and@comma{} for
 experts@comma{} the raw PDF syntax.
 @item
-It needs a graphical Emacs.  Pages are images@comma{} so a text terminal cannot
-show them.  When an Emacs server has frames of both kinds@comma{} a document
-open in a graphical one is empty in the terminal@comma{} which says so.
+Pages need a graphical Emacs.  They are images@comma{} so a text terminal shows
+the document's text in place of them (see @ref{Text terminals}).
 @item
 It is not yet in a package archive such as MELPA@.  The worker is a
 separate program: prebuilt for Linux (x86@math{_64}@comma{} aarch64) and Apple silicon
@@ -528,9 +528,8 @@ You need:
 @itemize
 @item
 GNU Emacs 29.1 or newer@comma{} running on a graphical display (X@comma{} Wayland or
-the pgtk build) with image support.  In a text terminal the reader
-refuses to start with the message "Vellumory needs a graphical Emacs
-with image support".  Vellumory was developed on Emacs 31.1 and the
+the pgtk build) with image support.  In a text terminal it shows the text
+of documents only (see @ref{Text terminals}).  Vellumory was developed on Emacs 31.1 and the
 development version@comma{} Emacs 32@comma{} where its graphical tests run too.  Its
 Emacs test suite also passes in batch mode on Emacs 29.4 and 30.2@comma{} and
 the project's continuous integration is set up to run it on 29.4@comma{} 30.2@comma{}
@@ -2027,6 +2026,7 @@ line names the page you are on.
 * Keys in reading mode::
 * Colours@comma{} size and line length: Colours size and line length. 
 * Narrow windows::
+* Text terminals::
 * What reading mode cannot do::
 @end menu
 
@@ -2189,6 +2189,18 @@ narrower than that shows its document in reading mode by itself@comma{} for
 example when you split the frame side by side.  Once the window is wide
 enough again (eight columns more)@comma{} it shows the pages.  The default@comma{} @code{nil}@comma{}
 never does this.
+
+@node Text terminals
+@subsection Text terminals
+
+@cindex text terminal
+@cindex terminal, reading in a
+A text terminal (@code{emacs -nw}@comma{} or a terminal frame of an Emacs server) cannot
+show pages@comma{} so a document opens in reading mode there by itself.  Figures
+and formulas appear as their text or as @code{[figure]}@comma{} there is no sidebar@comma{} and
+@code{q} leaves the document@comma{} as there are no pages to go back to.  The place you
+read is kept@comma{} for graphical frames too.  Selecting on the page@comma{} annotations
+and everything else that points at a place on it need a graphical frame.
 
 @node What reading mode cannot do
 @subsection What reading mode cannot do
@@ -6706,7 +6718,7 @@ you are most likely to meet.
 @menu
 * The document opens in another mode::
 * Emacs is too old::
-* Emacs says it needs a graphical display::
+* Emacs says it needs image support::
 * The header line says the worker stopped::
 * An edit says the file is read-only::
 * Other edit refusals::
@@ -6744,12 +6756,13 @@ Vellumory needs Emacs 29.1 or newer@comma{} and the doctor says so.  Exporting
 Org to accessible PDF also needs Org 9.7 or newer; the export names the
 version it found (see @ref{Requirements}).
 
-@node Emacs says it needs a graphical display
-@section Emacs says it needs a graphical display
+@node Emacs says it needs image support
+@section Emacs says it needs image support
 
-The message reads "Vellumory needs a graphical Emacs with image support".
-Pages are images@comma{} so start Emacs on a graphical display; @code{emacs -nw} and
-text terminals cannot show them.
+The message reads "Vellumory needs an Emacs with image support": this Emacs
+runs on a graphical display but was built without images.  Pages are images@comma{}
+so use another build.  Up to 0.1.8 a text terminal gave a similar message;
+now it shows the text (see @ref{Text terminals}).
 
 @node The header line says the worker stopped
 @section The header line says the worker stopped

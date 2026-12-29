@@ -45,6 +45,7 @@
 (declare-function vellumory--spread-pages "vellumory" (page))
 (declare-function vellumory--rpc "vellumory" (method params callback &optional id))
 (declare-function vellumory--theme-params "vellumory" ())
+(declare-function vellumory--windows "vellumory" ())
 (declare-function vellumory--confidential-p "vellumory" ())
 (declare-function vellumory-sidebar-switch "vellumory-navigation" (&optional event))
 (declare-function vellumory-sidebar-toggle "vellumory-navigation" ())
@@ -359,7 +360,8 @@ Those on the screen stay until the new ones are rendered, as the pages do."
               ;; Without a state: its own render is still asked for.
               (when (equal place (vellumory--thumbnail-place item))
                 (vellumory--thumbnail-display item image nil))))))
-    (when (and (not vellumory--thumbnail-initialized) (get-buffer-window (current-buffer) t))
+    ;; None in a text terminal: it shows no pictures, and the text wants the width.
+    (when (and (not vellumory--thumbnail-initialized) (vellumory--windows))
       ;; A document that asks for its outline (/PageMode /UseOutlines) gets it.
       (if (equal vellumory--page-mode "UseOutlines") (vellumory--show-outline)
         (when (or vellumory-show-thumbnails (equal vellumory--page-mode "UseThumbs"))

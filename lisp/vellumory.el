@@ -55,6 +55,7 @@
 (autoload 'vellumory-dispatch-book "vellumory-dispatch" nil t)
 (autoload 'vellumory-dispatch-settings "vellumory-dispatch" nil t)
 (autoload 'vellumory-reflow "vellumory-reflow" nil t)
+(declare-function vellumory-reflow--reloaded "vellumory-reflow" ())
 (autoload 'vellumory-features "vellumory-features" nil t)
 (require 'vellumory-thumbnails)
 (require 'vellumory-search)
@@ -1895,11 +1896,18 @@ that left and returned before that got neither its place nor its sidebar."
                  (memq window (buffer-local-value 'vellumory--placed old)))
         (with-current-buffer old (setq vellumory--placed (delq window vellumory--placed)))))))
 
+(defun vellumory--reads-as-text-p (window)
+  "Non-nil if WINDOW is to show this document as text, not as pages.
+It is in a text terminal, or narrower than `vellumory-reflow-narrow-width'
+columns."
+  (or (not (vellumory--shows-pages-p window))
+      (and vellumory-reflow-narrow-width (< (window-body-width window) vellumory-reflow-narrow-width))))
+
 (defun vellumory--narrow-window-reflow (window)
-  "Show the document reflowed in WINDOW if narrow.
-That is narrower than `vellumory-reflow-narrow-width' columns."
-  (when (and vellumory-reflow-narrow-width (window-live-p window)
-             (< (window-body-width window) vellumory-reflow-narrow-width))
+  "Show the document reflowed in WINDOW if `vellumory--reads-as-text-p'.
+Before the worker has named its pages there is nothing to show yet; the
+reply to opening it calls this again."
+  (when (and vellumory--pages (window-live-p window) (vellumory--reads-as-text-p window))
     (let ((buffer (current-buffer)))
       (run-at-time 0 nil (lambda ()
                            (when (and (window-live-p window) (eq (window-buffer window) buffer))
@@ -2279,10 +2287,13 @@ buffer's window."
 (defun vellumory--restore-position (position &optional window)
   "Scroll WINDOW to POSITION, as `vellumory--reading-position' returns it.
 A page outside the document is clamped to it.  WINDOW defaults to this
-buffer's window."
+buffer's window; without one, as in a text terminal, POSITION is kept for
+the window or the text that shows the document next."
   (when (and position vellumory--pages (> (length vellumory--page-rows) 0))
     (let* ((page (max 0 (min (1- (length vellumory--pages)) (or (alist-get 'page position) 0))))
            (offset (vellumory--offset-of page (or (alist-get 'y position) 0))))
+      (unless (or window (vellumory--window))
+        (setq vellumory--last-position `((page . ,page) ,@(assq-delete-all 'page (copy-alist position)))))
       ;; The top of a spread the book view centres is shown from above it.
       (when-let* ((vellumory--book-view)
                   (window (or window (vellumory--window)))
@@ -2999,7 +3010,9 @@ They stand in as previews do, so the sharp render replaces each."
                           (set-visited-file-modtime))
                         (vellumory--refresh t)
                         (vellumory--show-former former)
-                        (vellumory--load-navigation)))))
+                        (vellumory--load-navigation)
+                        (when (and (not first) (featurep 'vellumory-reflow)) (vellumory-reflow--reloaded))
+                        (mapc #'vellumory--narrow-window-reflow (get-buffer-window-list nil nil t))))))
   (setq vellumory--opening vellumory--worker-serial))
 
 (defun vellumory--file-stamp (file)
@@ -3416,11 +3429,12 @@ the one in view in the window being drawn."
 
 (defun vellumory--header-line ()
   "Return the header line: page, zoom, status, search status and caret.
-In a text terminal, say why the window is empty."
+In a text terminal, which shows the document as text, only the status until
+that is there."
   (replace-regexp-in-string
    "%" "%%"
    (if (not (vellumory--shows-pages-p (selected-window)))
-       " A text terminal cannot show pages; open this in a graphical frame"
+       (concat " " vellumory--status)
      (format " Page %s   %d%%   %s%s%s"
              (vellumory--page-string) (round (* 100 vellumory--zoom)) vellumory--status
              (if (string-empty-p vellumory--search-status) "" (concat " | " vellumory--search-status))
@@ -3442,10 +3456,11 @@ old entry is dropped when it is next closed."
 ;;;###autoload
 (define-derived-mode vellumory-mode special-mode "Vellumory"
   "Read documents with continuous scrolling and incremental raster refinement.
+A window in a text terminal shows the document as text (`vellumory-reflow').
 \\{vellumory-mode-map}"
   ;; Batch sessions may drive the mode headlessly for tests and automation.
-  (unless (or noninteractive (and (display-graphic-p) (image-type-available-p 'pbm)))
-    (user-error "Vellumory needs a graphical Emacs with image support"))
+  (unless (or noninteractive (not (display-graphic-p)) (image-type-available-p 'pbm))
+    (user-error "Vellumory needs an Emacs with image support"))
   ;; Missing, it can be downloaded (`vellumory-worker-auto-download'), or else it
   ;; is said plainly, rather than as Emacs's "Searching for program" error.
   (unless (or (and (file-name-absolute-p vellumory-program) (file-executable-p vellumory-program))
