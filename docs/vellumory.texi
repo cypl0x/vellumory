@@ -404,7 +404,7 @@ notes@comma{} form values@comma{} stamps@comma{} encryption@comma{} text recogni
 experts@comma{} the raw PDF syntax.
 @item
 Pages are images@comma{} so most text terminals show the document's text in place
-of them; kitty shows the pages (see @ref{Text terminals}).
+of them; kitty and Ghostty show the pages (see @ref{Text terminals}).
 @item
 It is not yet in a package archive such as MELPA@.  The worker is a
 separate program: prebuilt for Linux (x86@math{_64}@comma{} aarch64) and Apple silicon
@@ -2199,14 +2199,14 @@ never does this.
 @cindex tmux, pages in
 @vindex vellumory-terminal-images
 Emacs draws no images in a text terminal (@code{emacs -nw}@comma{} or a terminal frame
-of an Emacs server)@comma{} but some terminals can.  In kitty a document opens with
+of an Emacs server)@comma{} but some terminals can.  In kitty and Ghostty a document opens with
 its pages there@comma{} also inside tmux and over SSH@.  Three things are needed:
 
 @itemize
 @item
 a terminal with kitty's graphics protocol and its Unicode placeholders.
 Vellumory knows kitty and Ghostty by their names; it has been tried in
-kitty 0.51 only.  With @code{vellumory-terminal-images} set to @code{t} it takes any
+kitty 0.51 and Ghostty 1.4.  With @code{vellumory-terminal-images} set to @code{t} it takes any
 terminal to be one@comma{} with @code{nil} none;
 @item
 24-bit colour in Emacs: @code{M-: (display-color-cells)} says 16777216.  Where

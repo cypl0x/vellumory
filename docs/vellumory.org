@@ -119,7 +119,7 @@ not surprised later.
   notes, form values, stamps, encryption, text recognition and, for
   experts, the raw PDF syntax.
 - Pages are images, so most text terminals show the document's text in place
-  of them; kitty shows the pages (see [[*Text terminals]]).
+  of them; kitty and Ghostty show the pages (see [[*Text terminals]]).
 - It is not yet in a package archive such as MELPA.  The worker is a
   separate program: prebuilt for Linux (x86_64, aarch64) and Apple silicon
   and downloaded when first needed, or built from source (see
@@ -1428,12 +1428,12 @@ never does this.
 #+cindex: tmux, pages in
 #+vindex: vellumory-terminal-images
 Emacs draws no images in a text terminal (~emacs -nw~, or a terminal frame
-of an Emacs server), but some terminals can.  In kitty a document opens with
+of an Emacs server), but some terminals can.  In kitty and Ghostty a document opens with
 its pages there, also inside tmux and over SSH.  Three things are needed:
 
 - a terminal with kitty's graphics protocol and its Unicode placeholders.
   Vellumory knows kitty and Ghostty by their names; it has been tried in
-  kitty 0.51 only.  With ~vellumory-terminal-images~ set to ~t~ it takes any
+  kitty 0.51 and Ghostty 1.4.  With ~vellumory-terminal-images~ set to ~t~ it takes any
   terminal to be one, with ~nil~ none;
 - 24-bit colour in Emacs: ~M-: (display-color-cells)~ says 16777216.  Where
   it says less, start Emacs with ~COLORTERM=truecolor~ in its environment;

@@ -1296,6 +1296,22 @@ lean_obj_res vellumory_native_version(lean_obj_arg world) {
     return lean_io_result_mk_ok(lean_mk_string(FZ_VERSION));
 }
 
+#include <sys/ioctl.h>
+/* The size in pixels of a cell of the terminal at PATH, width * 65536 + height;
+   0 if the terminal does not say.  The kernel keeps it, over SSH too. */
+lean_obj_res vellumory_native_cell(b_lean_obj_arg path, lean_obj_arg world) {
+    (void)world;
+    struct winsize size = {0};
+    int fd = open(lean_string_cstr(path), O_RDONLY | O_NOCTTY | O_NONBLOCK | O_CLOEXEC);
+    if (fd < 0) return failure("Cannot open the terminal");
+    int ok = isatty(fd) && ioctl(fd, TIOCGWINSZ, &size) == 0;
+    close(fd);
+    if (!ok) return failure("Not a terminal");
+    if (!size.ws_col || !size.ws_row) return lean_io_result_mk_ok(lean_box_uint32(0));
+    uint32_t width = size.ws_xpixel / size.ws_col, height = size.ws_ypixel / size.ws_row;
+    return lean_io_result_mk_ok(lean_box_uint32(width && height ? width << 16 | height : 0));
+}
+
 #include <unistd.h>
 lean_obj_res vellumory_native_cores(lean_obj_arg world) {
     (void)world;

@@ -101,9 +101,9 @@ Return its reply, an alist, or a string saying what went wrong."
    (if (or (display-graphic-p) (seq-some #'display-graphic-p (frame-list)) noninteractive)
        (vellumory-doctor--check "A graphical frame" (if (display-graphic-p) 'ok 'info)
                                 (if (display-graphic-p) "Pages are drawn as images."
-                                  "This frame is a terminal: it shows text, or pages in kitty; graphical frames show pages."))
+                                  "This frame is a terminal: it shows text, in kitty and Ghostty pages."))
      (vellumory-doctor--check "A graphical frame" 'info
-                              "None: a text terminal shows documents as text, or in kitty their pages."))
+                              "None: a text terminal shows documents as text, kitty and Ghostty their pages."))
    (if (image-type-available-p 'pbm)
        (vellumory-doctor--check "Image support" 'ok "PBM images, as the worker sends them.")
      (vellumory-doctor--check "Image support" (if (display-graphic-p) 'error 'info)

@@ -5317,7 +5317,8 @@ gives the images back that are far away, and leaves at the place reached."
     (unwind-protect
         (cl-letf (((symbol-function 'vellumory--shows-pages-p) #'ignore)
                   ((symbol-function 'vellumory-terminal--draws-p) #'always)
-                  ((symbol-function 'vellumory-terminal--facts) (lambda (_) '(:draws t :cell (10 . 20))))
+                  ((symbol-function 'vellumory-terminal--facts) (lambda (_) '(:draws t)))
+                  ((symbol-function 'vellumory-terminal--measure-cell) (lambda (_) '(10 . 20)))
                   ((symbol-function 'vellumory-terminal--send)
                    (lambda (commands) (setq sent (append sent commands)))))
           (save-window-excursion

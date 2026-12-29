@@ -108,6 +108,18 @@ def qpdfCmd : Cmd := `[Cli|
 ]
 
 def runQpdfOptions (_ : Parsed) : IO UInt32 := jsonCommand Edit.qpdfOptions
+def runCell (p : Parsed) : IO UInt32 := do
+  let cell ← Native.cell (p.positionalArg! "terminal" |>.as! String)
+  IO.println s!"{cell >>> 16} {cell &&& 0xffff}"
+  return 0
+
+def cellCmd : Cmd := `[Cli|
+  cell VIA runCell;
+  "Print the width and height in pixels of a cell of a terminal; 0 0 if it does not say."
+  ARGS:
+    terminal : String; "The terminal's device, as tty prints it"
+]
+
 def qpdfOptionsCmd : Cmd := `[Cli|
   "qpdf-options" VIA runQpdfOptions;
   "List qpdf's options as JSON, each with what it does, whether it reports, and whether an edit takes it."
@@ -573,6 +585,7 @@ def rootCmd : Cmd := `[Cli|
     preflightCmd;
     qpdfCmd;
     qpdfOptionsCmd;
+    cellCmd;
     validateCmd;
     batchValidateCmd;
     featuresCmd;

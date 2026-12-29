@@ -40,6 +40,7 @@
 (defvar vellumory--outline)
 (defvar vellumory--last-position)
 (defvar vellumory--status)
+(defvar vellumory-program)
 (declare-function vellumory--rpc "vellumory" (method params callback &optional id))
 (declare-function vellumory--theme-params "vellumory" ())
 (declare-function vellumory-cycle-theme "vellumory" ())
@@ -98,6 +99,7 @@ kitty publishes them as rowcolumn-diacritics.txt.")
 (defvar-local vellumory-terminal--asked nil "Pages asked of the worker.")
 (defvar-local vellumory-terminal--generation 0 "Bumped when replies in flight no longer apply.")
 (defvar-local vellumory-terminal--columns nil "Cells across a page.")
+(defvar-local vellumory-terminal--cell nil "Size of a cell in pixels, (WIDTH . HEIGHT), at the last layout.")
 (defvar-local vellumory-terminal--window-width nil "Columns of the window it was laid out for.")
 (defvar-local vellumory-terminal--zoom 1.0 "Width of a page, as a share of the window's.")
 (defvar vellumory-terminal--serial nil
@@ -120,7 +122,7 @@ the same terminal.")
 (defun vellumory-terminal--facts (frame)
   "What is known of FRAME's terminal, a plist, asked once per terminal.
 :tmux is non-nil inside tmux, :draws if it draws images, :cell is the size
-of a cell in pixels, (WIDTH . HEIGHT)."
+of a cell in pixels, (WIDTH . HEIGHT), if tmux knows it."
   (or (terminal-parameter frame 'vellumory-terminal)
       (let* ((said (vellumory-terminal--tmux
                     frame "#{client_termname} #{client_cell_width} #{client_cell_height} #{allow-passthrough}"))
@@ -135,8 +137,7 @@ of a cell in pixels, (WIDTH . HEIGHT)."
                                                    (equal (getenv "TERM_PROGRAM" frame) "ghostty"))))
                                       (or (not said) (member (nth 3 words) '("on" "all")))
                                       t)
-                          ;; Only their ratio and the sharpness depend on it.
-                          :cell (if (and (> width 0) (> height 0)) (cons width height) '(10 . 20)))))
+                          :cell (and (> width 0) (> height 0) (cons width height)))))
         (set-terminal-parameter frame 'vellumory-terminal facts)
         facts)))
 
@@ -202,9 +203,24 @@ as wide as ROWS whole lines allow, so the terminal need not scale it."
                            (floor (/ (* columns (car cell) height) width (cdr cell)))))))
     (list rows (max 1 (min (* columns (car cell)) (floor (/ (* rows (cdr cell) width) height)))))))
 
-(defun vellumory-terminal--cell ()
-  "The size of a cell in the terminal that shows this buffer."
-  (plist-get (vellumory-terminal--facts (window-frame (or (get-buffer-window nil t) (selected-window)))) :cell))
+(defun vellumory-terminal--measure-cell (frame)
+  "The size of a cell of FRAME's terminal in pixels, (WIDTH . HEIGHT).
+tmux knows it of the terminal it runs in; otherwise the kernel does, which
+the worker asks.  Where neither does, cells are half as wide as high."
+  (or (plist-get (vellumory-terminal--facts frame) :cell)
+      (when-let* ((name (terminal-name (frame-terminal frame)))
+                  ;; The terminal Emacs was started in goes by a name that
+                  ;; means another one, or none, to other processes.
+                  (input (format "/proc/%d/fd/0" (emacs-pid)))
+                  (name (cond ((not (equal name "/dev/tty")) name)
+                              ((file-exists-p input) input)
+                              (t (alist-get 'ttname (process-attributes (emacs-pid))))))
+                  (said (with-temp-buffer
+                          (and (eq 0 (ignore-errors (call-process vellumory-program nil '(t nil) nil "cell" name)))
+                               (mapcar #'string-to-number (split-string (buffer-string))))))
+                  ((and (= 2 (length said)) (> (car said) 0) (> (cadr said) 0))))
+        (cons (car said) (cadr said)))
+      '(10 . 20)))
 
 (defun vellumory-terminal--layout ()
   "Lay the pages out as blank lines, for the window's width and the zoom."
@@ -213,7 +229,7 @@ as wide as ROWS whole lines allow, so the terminal need not scale it."
          (whole (+ (window-body-width window) (or (car margins) 0) (or (cdr margins) 0)))
          (columns (max 8 (min (length vellumory-terminal--marks)
                               (round (* vellumory-terminal--zoom (- whole 2))))))
-         (cell (vellumory-terminal--cell))
+         (cell (setq vellumory-terminal--cell (vellumory-terminal--measure-cell (window-frame window))))
          (pages (buffer-local-value 'vellumory--pages vellumory-terminal--source))
          (inhibit-read-only t))
     (vellumory-terminal--forget)
@@ -286,7 +302,7 @@ as wide as ROWS whole lines allow, so the terminal need not scale it."
   "Ask the worker for the picture of PAGE, the RANKth wanted."
   (push page vellumory-terminal--asked)
   (let* ((buffer (current-buffer)) (generation vellumory-terminal--generation)
-         (columns vellumory-terminal--columns) (cell (vellumory-terminal--cell)))
+         (columns vellumory-terminal--columns) (cell vellumory-terminal--cell))
     (with-current-buffer vellumory-terminal--source
       (let* ((size (aref vellumory--pages page)) (theme (vellumory--theme-params))
              (width (cadr (vellumory-terminal--geometry size columns cell))))
@@ -350,6 +366,15 @@ as wide as ROWS whole lines allow, so the terminal need not scale it."
         (setq vellumory--last-position
               `((page . ,page) (y . ,(* y (alist-get 'height (aref vellumory--pages page))))
                 (zoom . ,(or (alist-get 'zoom vellumory--last-position) 1.0))))))))
+
+(defun vellumory-terminal--cursor (&optional frame)
+  "Hide the cursor in windows of FRAME that show pages, and only there.
+A text terminal draws one whatever `cursor-type' says."
+  (dolist (window (window-list frame 'never))
+    (let ((pages (eq (buffer-local-value 'major-mode (window-buffer window)) 'vellumory-terminal-mode)))
+      (unless (eq pages (window-parameter window 'vellumory-terminal-cursor))
+        (set-window-parameter window 'vellumory-terminal-cursor pages)
+        (internal-show-cursor window (not pages))))))
 
 (defun vellumory-terminal--after-command ()
   "Ask for what a command brought into view, and remember the place."
@@ -574,6 +599,8 @@ as wide as ROWS whole lines allow, so the terminal need not scale it."
   (setq buffer-display-table (make-display-table))
   (set-display-table-slot buffer-display-table 'truncation ?\s)
   (when (bound-and-true-p hl-line-mode) (hl-line-mode -1))
+  ;; Not only in this buffer: a window that shows another one gets it back.
+  (add-hook 'window-buffer-change-functions #'vellumory-terminal--cursor)
   (add-hook 'post-command-hook #'vellumory-terminal--after-command nil t)
   (add-hook 'window-size-change-functions #'vellumory-terminal--resized nil t)
   (add-hook 'kill-buffer-hook #'vellumory-terminal--close nil t))

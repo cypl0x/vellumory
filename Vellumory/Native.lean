@@ -427,6 +427,11 @@ opaque synctexForward (pdf : @& String) (source : @& String) (line column : UInt
 @[extern "vellumory_native_synctex_backward"]
 opaque synctexBackward (pdf : @& String) (page : UInt32) (x y : Float) : IO (Array SyncSource)
 
+/-- The size in pixels of a cell of the terminal at PATH, as
+    width * 65536 + height, or 0 if the terminal does not say. -/
+@[extern "vellumory_native_cell"]
+opaque cell (path : @& String) : IO UInt32
+
 @[extern "vellumory_native_cores"]
 opaque cores : IO UInt32
 
