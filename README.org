@@ -341,6 +341,15 @@ reading order MuPDF finds in its layout.
 /A page of the book in reading mode: its heading, links and text, the
 figure as a picture and its caption below, in the Emacs theme's colours./
 
+*In a text terminal* that draws images, kitty or Ghostty, =emacs -nw= shows the
+pages themselves, with search matches marked on them (on =main=; not in
+0.1.8).
+
+[[file:docs/screenshots/terminal-pages.png]]
+
+/Page 2 of a paper in Doom Emacs in kitty, =emacs -nw=, after a search for the
+word trace./
+
 ** Finding your way
 :PROPERTIES:
 :CUSTOM_ID: finding-your-way
