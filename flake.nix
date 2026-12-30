@@ -381,6 +381,9 @@
       # is redistributed; fetchurl verifies each file against its fixed hash.
       # EMuReader (MuPDF dynamic module, EmacsConf 2025; until 0.4.0 the Emacs
       # Reader), pinned for the comparative benchmark; it is not in nixpkgs.
+      # Its master (302b500 of 2026-12-17, sixteen commits on) draws on the
+      # canvas image type of Emacs's master, which no Emacs built here has:
+      # "Invalid image specification" in 31.1 and in 32.0.50 of 2026-08-08.
       emacsReaderFor =
         pkgs:
         pkgs.stdenv.mkDerivation {

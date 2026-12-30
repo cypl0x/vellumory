@@ -803,6 +803,28 @@ whose lines were kept, Vellumory in one.  A reading step: 8.6–11.5 against
 8.8–12.9 ms, the worst of thirty 13.8–22.2 against 22.8–38.1 ms.  Opening:
 all in view sharp after 70–94 against 491–555 ms.
 
+Beside EMuReader 0.4.1 again the same evening, which on 2026-12-27 took less
+processor time over the steps (170–190 ms against 290–310): ISO 32000-1 under
+X, four runs of each in turn, keys and wheel through the X server, load 3 to 5.
+
+| Measure                     | Vellumory 0.1.9 | EMuReader 0.4.1 (5b03231) |
+|-----------------------------+-----------------+---------------------------|
+| Open: all in view sharp     | 91–158 ms       | 194–208 ms                |
+| Jump: sharp                 | 22.4–23.3 ms    | 37.5–45.1 ms              |
+| Key: median, worst          | 3.7–5.1, 6.5–10.1 ms | 3.6–4.4, 20.9–23.5 ms |
+| Wheel: median, worst        | 3.8–5.0, 6.2–8.4 ms  | 3.6–4.6, 23.5–29.2 ms |
+| CPU, 60 steps               | 210–240 ms      | 210–220 ms                |
+| Resident memory (peak)      | 163 (184–186) MiB | 242–246 (246–250) MiB   |
+
+The processor time is level now, and so is a step's median.  Not measured:
+EMuReader's master (302b500 of 2026-12-17).  It draws on the canvas image type
+that Emacs's master has had since August 2026 (commit d5f515e, for Emacs 32) and
+does not open a document without it: "Invalid image specification" in Emacs
+31.1 and in the 32.0.50 of 2026-08-08 used here.  A canvas takes ARGB pixels
+from Lisp or from a module and is decoded by nobody, so what it does for
+EMuReader, and what it would do for Vellumory's strips, is to be measured in an
+Emacs built from master.
+
 The wait for the sharp tiles was measured again on 2026-12-27, as they come
 sooner since those in view are asked for first: 20 ms at most, on and off
 in turn, the order swapped each time, ten pairs of runs and then twenty,
