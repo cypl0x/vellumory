@@ -6362,8 +6362,10 @@ only, and a batch Emacs never downloads one."
            (process-environment (cons (concat "XDG_CACHE_HOME=" (expand-file-name "cache" directory)) process-environment))
            (vellumory-cache-directory (expand-file-name "vellumory" directory))
            (magic-mode-alist (cons (cons vellumory-virtual-magic #'vellumory-virtual-mode) magic-mode-alist))
-           (list-file (expand-file-name "all.vpdf" directory)) (inhibit-message t))
-      (call-process "gzip" nil nil nil "-k" file)
+           (list-file (expand-file-name "all.vpdf" directory)) (inhibit-message t)
+           ;; A compressed source where there is a program to make one.
+           (gzip (executable-find "gzip")) (name (if gzip "doc.pdf.gz" "doc.pdf")))
+      (when gzip (call-process gzip nil nil nil "-k" file))
       (cl-flet ((show (text)
                   (with-temp-file list-file (insert ";; %VPDF 1.0\n" text))
                   ;; ERT of Emacs 29 turns this on: a mode's error would end
@@ -6379,14 +6381,14 @@ only, and a batch Emacs never downloads one."
             (should (eq major-mode 'vellumory-mode)))
           (done shown))
         ;; A mistake made while editing leaves what was typed.
-        (let ((shown (show "((\"doc.pdf.gz\" 1))")))
+        (let ((shown (show (format "((%S 1))" name))))
           (with-current-buffer shown
             (should (eq major-mode 'vellumory-mode))
-            (should (string-match-p "doc\\.pdf\\.gz p\\. 1" (vellumory-virtual--header)))
+            (should (string-search (concat name " p. 1") (vellumory-virtual--header)))
             (vellumory-virtual-edit)
             (goto-char (point-min)) (search-forward " 1)") (replace-match " 99)")
             (let ((typed (buffer-string)))
-              (should (string-match-p "99–99 are not within .*doc\\.pdf\\.gz"
+              (should (string-match-p (concat "99–99 are not within .*" (regexp-quote name))
                                       (cadr (should-error (vellumory-virtual-mode) :type 'user-error))))
               (should (equal typed (buffer-string)))
               (should (buffer-modified-p))))
