@@ -12,6 +12,9 @@ where the prebuilt archives are.
 - In other text terminals (~emacs -nw~) documents open as text: reading mode, with
   headings, paragraphs, page numbers, the contents and the place you left.  Up
   to 0.1.8 Vellumory refused to start there.
+- Corrected: words with accents in documents made with TeX's older fonts, such
+  as "für" or "naïve", are found, copied and read as they look; the accent
+  stood beside its letter in the text.
 - Reading mode follows a document that changes on disk; it kept the old text.
 - Corrected: with ~vellumory-reflow-narrow-width~ set, a document opened in a
   narrow window could stay on its pages until the window changed its size.

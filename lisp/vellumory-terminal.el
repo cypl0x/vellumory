@@ -270,6 +270,8 @@ the worker asks.  Where neither does, cells are half as wide as high."
             (aset vellumory-terminal--starts page start)
             (aset vellumory-terminal--spreads page spread)
             (aset vellumory-terminal--rows page rows)))
+        ;; A book's next pages do not look in from below.
+        (when (vellumory-terminal--book-p) (setq most (max most (1- (window-body-height window)))))
         (insert (propertize (make-string (1+ most) ?\n) 'vellumory-page (apply #'min shown)))))))
 
 (defun vellumory-terminal--book-p ()

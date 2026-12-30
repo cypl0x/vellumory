@@ -2240,6 +2240,11 @@ Go to an entry of the contents.
 @item @kbd{+@comma{} -@comma{} 0@comma{} P}
 @kindex +@comma{} -@comma{} 0@comma{} P
 Larger@comma{} smaller@comma{} as wide or as high as the window.
+@item @kbd{b} (@code{vellumory-terminal-toggle-book-view})
+@kindex b
+@findex vellumory-terminal-toggle-book-view
+Two pages side by side@comma{}
+  like an open book@comma{} or as before again.
 @item @kbd{h@comma{} l}
 @kindex h@comma{} l
 Show more of the page's left or right.
@@ -2258,7 +2263,7 @@ Leave the document.
 @end table
 
 With evil the keys are those of the document in graphical frames@comma{} such as
-@code{J}@comma{} @code{K}@comma{} @code{gg}@comma{} @code{G}@comma{} @code{zi}@comma{} @code{zo} and @code{zr}.
+@code{J}@comma{} @code{K}@comma{} @code{gg}@comma{} @code{G}@comma{} @code{zi}@comma{} @code{zo}@comma{} @code{zb} and @code{zr}.
 
 In every other terminal a document opens in reading mode.  Figures and
 formulas appear as their text or as @code{[figure]}@comma{} and @code{q} leaves the document@comma{}

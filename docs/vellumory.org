@@ -1450,13 +1450,15 @@ once, compressed, when it comes near the window.
 - Key: g (vellumory-terminal-goto-page) :: Go to a page by its number.
 - Key: o (vellumory-terminal-outline) :: Go to an entry of the contents.
 - Key: +, -, 0, P :: Larger, smaller, as wide or as high as the window.
+- Key: b (vellumory-terminal-toggle-book-view) :: Two pages side by side,
+  like an open book, or as before again.
 - Key: h, l :: Show more of the page's left or right.
 - Key: C (vellumory-terminal-cycle-theme) :: Change the page's colours.
 - Key: t (vellumory-terminal-text) :: Read the text; ~q~ there comes back.
 - Key: q (vellumory-terminal-quit) :: Leave the document.
 
 With evil the keys are those of the document in graphical frames, such as
-~J~, ~K~, ~gg~, ~G~, ~zi~, ~zo~ and ~zr~.
+~J~, ~K~, ~gg~, ~G~, ~zi~, ~zo~, ~zb~ and ~zr~.
 
 In every other terminal a document opens in reading mode.  Figures and
 formulas appear as their text or as ~[figure]~, and ~q~ leaves the document,

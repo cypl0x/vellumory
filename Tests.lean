@@ -1826,6 +1826,18 @@ def testSearch : IO Unit := do
     Fixtures.stream "BT /F1 18 Tf 30 200 Td (caf\\351 CAF\\311) Tj ET\n"]).toUTF8 ""
   ensure ((← Native.searchPage unicode 0 "café" false 1000).hits.size == 2) "Unicode search case folding"
   ensure ((← Native.searchPage unicode 0 "café" true 1000).hits.size == 1) "Unicode case-sensitive search"
+  -- TeX's older fonts draw an accent and its letter one over the other.
+  let tex ← Native.openDocument (Fixtures.document #[
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+    Fixtures.stream ("BT /F1 18 Tf 30 200 Td [(f) -111 (\\250) 444 (ur M) -111 (\\250) 444 (unchen)] TJ ET\n"
+      ++ "BT /F1 18 Tf 30 150 Td [(gar) 0 (c) 416 (\\270) 84 (on, a \\250 u, 20 \\260C)] TJ ET\n")]).toUTF8 ""
+  let read ← Native.pageText tex 0
+  ensure (read.startsWith "für München") s!"accents over their letters: {read}"
+  ensure (read.contains 'ç' && (read.splitOn "a ¨ u, 20 °C").length == 2) s!"accents by themselves stay: {read}"
+  ensure ((← Native.searchPage tex 0 "münchen" false 10).hits.size == 1) "a word with an accent is found"
   for (page, query, limit) in #[(3, "text", 1000), (0, "", 1000), (0, "a\x00b", 1000), (0, "a", 0)] do
     let rejected ← try
       let _ ← Native.searchPage doc page query false limit

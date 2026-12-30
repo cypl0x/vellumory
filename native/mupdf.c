@@ -9,6 +9,7 @@
 #include <lean/lean.h>
 #include <mupdf/fitz.h>
 #include <mupdf/pdf.h>
+#include <mupdf/ucdn.h>
 #include <math.h>
 #include <pthread.h>
 #include <stdbool.h>
@@ -796,6 +797,7 @@ lean_obj_res vellumory_native_render(b_lean_obj_arg handle, b_lean_obj_arg cooki
         listed - started, rastered - listed));
 }
 
+static fz_stext_page *join_accents(fz_stext_page *text);
 lean_obj_res vellumory_native_text(b_lean_obj_arg handle, uint32_t number, lean_obj_arg world) {
     (void)world;
     v_document *d = lean_get_external_data(handle);
@@ -809,7 +811,7 @@ lean_obj_res vellumory_native_text(b_lean_obj_arg handle, uint32_t number, lean_
     fz_var(text); fz_var(buffer); fz_var(result);
     pthread_mutex_lock(&d->doc_lock);
     fz_try(ctx) {
-        text = fz_new_stext_page_from_page_number(ctx, d->doc, number, NULL);
+        text = join_accents(fz_new_stext_page_from_page_number(ctx, d->doc, number, NULL));
         buffer = fz_new_buffer_from_stext_page(ctx, text);
         unsigned char *data;
         size_t length = fz_buffer_storage(ctx, buffer, &data);
@@ -855,11 +857,62 @@ lean_obj_res vellumory_native_forget_caches(b_lean_obj_arg handle, lean_obj_arg 
     return lean_io_result_mk_ok(lean_box(0));
 }
 
+/* The combining mark of an accent that stands by itself, or 0. */
+static int accent_mark(int c) {
+    switch (c) {
+    case '`': return 0x300; case 0xB4: return 0x301; case '^': case 0x2C6: return 0x302;
+    case '~': case 0x2DC: return 0x303; case 0xAF: case 0x2C9: return 0x304; case 0x2D8: return 0x306;
+    case 0x2D9: return 0x307; case 0xA8: return 0x308; case 0x2DA: case 0xB0: return 0x30A;
+    case 0x2DD: return 0x30B; case 0x2C7: return 0x30C; case 0xB8: return 0x327; case 0x2DB: return 0x328;
+    default: return c >= 0x300 && c < 0x370 ? c : 0;
+    }
+}
+/* The letter with ACCENT drawn on LETTER, or 0: both stand at the same place. */
+static int accented(const fz_stext_char *accent, const fz_stext_char *letter, fz_point dir) {
+    int mark = accent_mark(accent->c), base = letter->c == 0x131 ? 'i' : letter->c == 0x237 ? 'j' : letter->c;
+    if (!mark || base < 'A' || accent_mark(base)) return 0;
+    double from[2], to[2];
+    const fz_quad *quads[2] = {&accent->quad, &letter->quad};
+    for (int i = 0; i < 2; ++i) {
+        from[i] = quads[i]->ll.x * dir.x + quads[i]->ll.y * dir.y;
+        to[i] = quads[i]->lr.x * dir.x + quads[i]->lr.y * dir.y;
+    }
+    double apart = fabs((from[0] + to[0]) - (from[1] + to[1])) / 2;
+    uint32_t composed;
+    if (apart > 0.35 * fmax(to[0] - from[0], to[1] - from[1])) return 0;
+    return ucdn_compose(&composed, (uint32_t)base, (uint32_t)mark) ? (int)composed : 0;
+}
+/* TeX's older fonts have no accented letters: an ü is drawn as ¨ and u at one
+   place, and read so, nothing finds "für".  Make each such pair one letter. */
+static fz_stext_page *join_accents(fz_stext_page *text) {
+    for (fz_stext_page_block_iterator at = fz_stext_page_block_iterator_begin_dfs(text); at.block;
+         at = fz_stext_page_block_iterator_next_dfs(at)) {
+        if (at.block->type != FZ_STEXT_BLOCK_TEXT) continue;
+        for (fz_stext_line *line = at.block->u.t.first_line; line; line = line->next)
+            for (fz_stext_char *ch = line->first_char, *before = NULL; ch && ch->next; ch = ch->next) {
+                fz_stext_char *next = ch->next;
+                int c = accented(ch, next, line->dir);
+                if (c) { /* the accent goes, the letter stays */
+                    next->c = c;
+                    if (before) before->next = next; else line->first_char = next;
+                    continue;
+                }
+                if ((c = accented(next, ch, line->dir))) {
+                    ch->c = c;
+                    ch->next = next->next;
+                    if (!ch->next) { line->last_char = ch; break; }
+                }
+                before = ch;
+            }
+    }
+    return text;
+}
+
 /* Caller holds doc_lock. */
 static fz_stext_page *cached_text(fz_context *ctx, v_document *d, uint32_t number) {
     for (int i = 0; i < TEXTS_MAX; ++i)
         if (d->text_pages[i] == (int)number) return d->texts[i];
-    fz_stext_page *text = fz_new_stext_page_from_page_number(ctx, d->doc, number, NULL);
+    fz_stext_page *text = join_accents(fz_new_stext_page_from_page_number(ctx, d->doc, number, NULL));
     unsigned slot = d->next_text++ % TEXTS_MAX;
     fz_drop_stext_page(ctx, d->texts[slot]);
     d->texts[slot] = text; d->text_pages[slot] = number;
@@ -2740,6 +2793,7 @@ lean_obj_res vellumory_native_page_reflow(b_lean_obj_arg handle, uint32_t number
             | FZ_STEXT_SEGMENT | FZ_STEXT_PRESERVE_IMAGES | FZ_STEXT_COLLECT_VECTORS | FZ_STEXT_LAZY_VECTORS;
         text = d->reflowable ? rf_book_text(ctx, r.list, &options)
             : fz_new_stext_page_from_display_list(ctx, r.list, &options);
+        join_accents(text);
         r.structured = rf_tagged(text->first_block);
         r.first = text->first_block;
         int histogram[400] = {0}, best = 0;
