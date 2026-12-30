@@ -848,6 +848,16 @@ canvas 2.7 and 3.1 ms.  So the 4 to 6 ms a strip, taken for Emacs's floor above,
 is its floor up to Emacs 31; from 32 on canvases that are kept and used again
 go below half of it.  Vellumory does not use them yet.
 
+Nearer to how Vellumory shows a page: strips of 1500 by 256 pixels read from
+files, four lines in view, one of them given another strip at each step and
+drawn (medians of 120, two runs).  A PPM file as a new image, the one before
+flushed: 3.8 and 4.3 ms.  A file of ARGB pixels as a new canvas, the one before
+flushed: 3.1 and 3.2 ms (the 9 ms above were new canvases with none flushed).
+The line's canvas kept and given the other file: 1.4 ms.  A canvas taken to
+another line and given the other file: 2.2 and 2.3 ms.  Scrolling by one such
+line over strips already loaded: 2.3 and 2.9 ms with images, 1.7 and 2.2 ms with
+canvases.
+
 The wait for the sharp tiles was measured again on 2026-12-27, as they come
 sooner since those in view are asked for first: 20 ms at most, on and off
 in turn, the order swapped each time, ten pairs of runs and then twenty,
