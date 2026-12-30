@@ -255,6 +255,45 @@
                 (lambda (answer) (puthash id (alist-get 'path answer) vellumory-dashboard--covers))))
              nil)))))
 
+(defvar vellumory-dashboard--notes (make-hash-table :test #'equal)
+  "Document id → its annotations as the worker lists them, or `none'.")
+
+(defun vellumory-dashboard--notes (document)
+  "DOCUMENT's annotations, a list, or nil; they are fetched then.
+Read from its file as it is now: what another program wrote into it shows too."
+  (let* ((id (vellumory-doc-id document)) (known (gethash id vellumory-dashboard--notes)))
+    (cond ((eq known 'none) nil)
+          (known)
+          ((and (not (gethash (list 'notes id) vellumory-dashboard--asked))
+                (vellumory-dashboard--readable-p document))
+           (vellumory-dashboard--fetch
+            (list 'notes id) (list "annotations" (vellumory-doc-file document))
+            (lambda (answer)
+              (puthash id (or (append (alist-get 'annotations answer) nil) 'none) vellumory-dashboard--notes)))
+           nil))))
+
+(defun vellumory-dashboard--forget-notes ()
+  "Have the annotations of every document read again when they are next shown."
+  (clrhash vellumory-dashboard--notes)
+  (maphash (lambda (key _) (when (eq (car-safe key) 'notes) (remhash key vellumory-dashboard--asked)))
+           (copy-hash-table vellumory-dashboard--asked)))
+
+(defun vellumory-dashboard--draw-notes (document notes width)
+  "Insert a line for each of NOTES, the annotations of DOCUMENT.
+The lines are WIDTH columns wide; each stands for its annotation's page."
+  (dolist (note notes)
+    (let ((page (alist-get 'page note)) (author (alist-get 'author note))
+          (text (replace-regexp-in-string "[\n\r\t ]+" " " (or (alist-get 'contents note) ""))))
+      (vellumory-dashboard--line
+       document
+       (truncate-string-to-width
+        (concat "  " (vellumory-dashboard--fit (format "page %d" page) 10)
+                (vellumory-dashboard--fit (or (alist-get 'type note) "") 12)
+                (if (string-empty-p text) (propertize "no text" 'face 'shadow) text)
+                (if (and author (not (string-empty-p author))) (propertize (concat "  " author) 'face 'shadow) ""))
+        width nil nil "…")
+       page))))
+
 ;;;; Drawing
 
 (defun vellumory-dashboard--line (document text &optional page)
@@ -649,6 +688,10 @@
         (when (and sittings (> count 0))
           (insert "\n" (propertize "Time on each page" 'face 'vellumory-dashboard-heading) "\n")
           (vellumory-dashboard--pages document width))
+        (when-let* ((notes (vellumory-dashboard--notes document)))
+          (insert "\n" (propertize "Notes and highlights" 'face 'vellumory-dashboard-heading)
+                  (propertize (format "  %d" (length notes)) 'face 'shadow) "\n")
+          (vellumory-dashboard--draw-notes document notes width))
         (when sittings
           (insert "\n" (propertize "Sittings" 'face 'vellumory-dashboard-heading) "\n")
           (dolist (sitting sittings) (vellumory-dashboard--sitting document sitting width)))))))
@@ -932,6 +975,7 @@ default."
   (interactive)
   ;; Asked for: also directories that were slow to answer are looked at again.
   (setq vellumory-reading--slow nil)
+  (vellumory-dashboard--forget-notes)
   (vellumory-reading-look)
   (vellumory-reading--write)
   (vellumory-dashboard--draw))

@@ -1588,7 +1588,9 @@ Open it in another window.
 @findex vellumory-dashboard-details
 Show all that is known of the
   document: how long each page took@comma{} every sitting@comma{} and when you will be done
-  at this pace.  RET on a page opens the document there.
+  at this pace.  RET on a page opens the document there.  Its notes and
+  highlights are listed too@comma{} with page@comma{} kind@comma{} text and author@comma{} read from the
+  file as it is now; RET on one opens its page@comma{} and @code{g} reads them again.
 @item @kbd{c} (@code{vellumory-dashboard-day})
 @kindex c
 @findex vellumory-dashboard-day

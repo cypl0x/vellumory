@@ -1037,7 +1037,9 @@ It has five sections; ~vellumory-dashboard-sections~ says which, in which order:
 - Key: o (vellumory-dashboard-visit-other-window) :: Open it in another window.
 - Key: i (vellumory-dashboard-details) :: Show all that is known of the
   document: how long each page took, every sitting, and when you will be done
-  at this pace.  RET on a page opens the document there.
+  at this pace.  RET on a page opens the document there.  Its notes and
+  highlights are listed too, with page, kind, text and author, read from the
+  file as it is now; RET on one opens its page, and ~g~ reads them again.
 - Key: c (vellumory-dashboard-day) :: Show what you read on the day at point, or
   today.  ~[~ and ~]~ go to the day before and after.
 - Key: f (vellumory-dashboard-finish) :: Mark the document as finished, or no

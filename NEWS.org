@@ -6,6 +6,10 @@ where the prebuilt archives are.
 
 * Not yet released (on main)
 
+- The dashboard's view of one document (~i~) lists its notes and highlights:
+  page, kind, text and author, read from the file as it is, so those made in
+  another program show too.  ~RET~ on a line opens the document at that page.
+
 - Corrected, for Emacs 32 (in development): the leaf of the book view and
   the transitions of a presentation stood still and jumped to their end, as
   Emacs's canvas images no longer take a frame written anew.  They are drawn as
