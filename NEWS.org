@@ -30,6 +30,9 @@ where the prebuilt archives are.
   A page that is not ready within 20 ms is still drawn empty first.
   ~vellumory-jump-wait~ is on by default for this; what it did in 0.1.8 was
   mostly not to wait.
+- Emacs takes about a quarter less time to turn a sharp strip into its image:
+  5.5 ms in place of 7.6 for 1500 by 768 pixels (Emacs 32; medians of 140).  The
+  worker hands it over as uncompressed TIFF, where Emacs reads that.
 - Jumps in documents whose pages take long to draw: once nothing in view is
   missing, the pages a jump may go to are rendered ahead (eight before and
   after, the targets of links in view, the place to return to, the first and
