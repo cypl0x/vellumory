@@ -558,6 +558,9 @@ def testValidateAndOcr : IO Unit := do
       try let _ ← action; pure "" catch e => pure (toString e)
     let broken ← refusal (Validate.run file.toString "2b" (policy := some (dir / "broken.sch").toString))
     ensure ((broken.splitOn "could not use the policy").length == 2) s!"a broken policy is named: {broken}"
+    ensure (Validate.noReport "# Not enough memory\n" "" == some "# Not enough memory"
+      && Validate.noReport "# Out\n" "Caused by: a prefix\n" == some "a prefix"
+      && Validate.noReport "<?xml version=\"1.0\"?>\n<report>" "a warning" == none) "output that is no report is a refusal"
     let absent ← refusal (Validate.run file.toString "2b" (profile := some (dir / "none.xml").toString))
     ensure ((absent.splitOn "no such validation profile").length == 2) s!"a missing profile is named: {absent}"
     let unread ← refusal (Validate.run file.toString "2b" (profile := some (dir / "broken.sch").toString))

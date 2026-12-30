@@ -202,6 +202,13 @@ def policyChecks (xml : String) : Array (String × Array Json) := Id.run do
         checks := none
   return found
 
+/-- Why veraPDF gave no report, by what it wrote to STDOUT and STDERR; `none` if
+    STDOUT is a report. A Java machine that cannot start says so on STDOUT. -/
+def noReport (stdout stderr : String) : Option String :=
+  if (stdout.splitOn "<report").length > 1 then none
+  else if stderr.trimAscii.isEmpty then some stdout.trimAscii.toString
+  else some (cause stderr)
+
 /-- Check FILES against the policy file POLICY, validating as TARGET says: a
     policy may ask for the verdict. -/
 def runPolicy (files : Array String) (target : Array String) (policy : String) :
@@ -210,8 +217,8 @@ def runPolicy (files : Array String) (target : Array String) (policy : String) :
   let args := #["--format", "xml", anyName] ++ target ++ #["--policyfile", policy] ++ files
   let result ← Shell.run <| Shell.capture { program := ← Shell.locate Tools.verapdf, args }
   -- A policy that cannot be read ends veraPDF with 1, as an invalid document does.
-  if result.stdout.trimAscii.isEmpty then
-    throw <| IO.userError s!"veraPDF could not use the policy {policy}: {cause result.stderr}"
+  if let some why := noReport result.stdout result.stderr then
+    throw <| IO.userError s!"veraPDF could not use the policy {policy}: {why}"
   return policyChecks result.stdout
 
 /-- A policy's result for one file as the report has it, failed checks first;
