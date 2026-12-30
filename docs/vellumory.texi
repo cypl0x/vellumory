@@ -2741,7 +2741,11 @@ document.
 Vellumory composes the pages into one real PDF with MuPDF@comma{} cached by the
 list and by every source's content@comma{} and reads that.  So everything works
 on it: search@comma{} occur@comma{} selection@comma{} links@comma{} saved places.  The header line
-names each page's source.
+names each page's source.  A source may also be a gzip-compressed PDF@comma{} a
+remote file@comma{} or a file Vellumory converts@comma{} such as DjVu; one that needs a
+password cannot be a source@comma{} as the composition is kept unprotected.  A
+dollar sign in a file name is written twice@comma{} since @code{$NAME} stands for an
+environment variable.
 
 @table @asis
 @item @kbd{M-x vellumory-virtual-create}

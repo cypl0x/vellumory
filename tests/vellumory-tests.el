@@ -6354,3 +6354,55 @@ only, and a batch Emacs never downloads one."
         (vellumory--annotation-change '((page . 0) (object . 7)) "annotation-delete")
         (vellumory--annotation-change '((page . 0) (object . 7) (state . "then")) "annotation-delete"))
       (should (equal '("then" "now") (mapcar (lambda (operation) (alist-get 'state operation)) sent))))))
+
+(ert-deftest vellumory-virtual-lists-with-mistakes-stay-as-typed ()
+  (require 'vellumory-virtual)
+  (vellumory-test--with-document _buffer file
+    (let* ((directory (file-name-directory file))
+           (process-environment (cons (concat "XDG_CACHE_HOME=" (expand-file-name "cache" directory)) process-environment))
+           (vellumory-cache-directory (expand-file-name "vellumory" directory))
+           (magic-mode-alist (cons (cons vellumory-virtual-magic #'vellumory-virtual-mode) magic-mode-alist))
+           (list-file (expand-file-name "all.vpdf" directory)) (inhibit-message t))
+      (call-process "gzip" nil nil nil "-k" file)
+      (cl-flet ((show (text)
+                  (with-temp-file list-file (insert ";; %VPDF 1.0\n" text))
+                  (find-file-noselect list-file))
+                (done (buffer) (with-current-buffer buffer (set-buffer-modified-p nil)) (kill-buffer buffer)))
+        ;; A list that is none can be corrected at once.
+        (let ((shown (show "((\"doc.pdf\" 1)")))
+          (with-current-buffer shown
+            (should (eq major-mode 'vellumory-virtual-edit-mode))
+            (goto-char (point-max)) (insert ")")
+            (vellumory-virtual-mode)
+            (should (eq major-mode 'vellumory-mode)))
+          (done shown))
+        ;; A mistake made while editing leaves what was typed.
+        (let ((shown (show "((\"doc.pdf.gz\" 1))")))
+          (with-current-buffer shown
+            (should (eq major-mode 'vellumory-mode))
+            (should (string-match-p "doc\\.pdf\\.gz p\\. 1" (vellumory-virtual--header)))
+            (vellumory-virtual-edit)
+            (goto-char (point-min)) (search-forward " 1)") (replace-match " 99)")
+            (let ((typed (buffer-string)))
+              (should (string-match-p "99–99 are not within .*doc\\.pdf\\.gz"
+                                      (cadr (should-error (vellumory-virtual-mode) :type 'user-error))))
+              (should (equal typed (buffer-string)))
+              (should (buffer-modified-p))))
+          (done shown))
+        ;; A source is converted as if visited, and named as in the list.
+        (with-temp-file (expand-file-name "a.odd" directory))
+        (let ((vellumory-converters `((("odd") "cp" ,file output))))
+          (let ((shown (show "((\"a.odd\"))")))
+            (with-current-buffer shown
+              (should (eq major-mode 'vellumory-mode))
+              (should (string-match-p "a\\.odd p\\. 1" (vellumory-virtual--header))))
+            (done shown)))
+        ;; A dollar sign in a name is no variable.
+        (let ((default-directory directory) made)
+          (cl-letf (((symbol-function 'pop-to-buffer) (lambda (buffer &rest _) (setq made buffer))))
+            (vellumory-virtual-create (list (expand-file-name "a$HOME.pdf" directory)) "x.vpdf"))
+          (with-current-buffer made
+            (copy-file file (expand-file-name "a$HOME.pdf" directory))
+            (vellumory-virtual-mode)
+            (should (eq major-mode 'vellumory-mode)))
+          (done made))))))

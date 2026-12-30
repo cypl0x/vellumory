@@ -1791,7 +1791,11 @@ document.
 Vellumory composes the pages into one real PDF with MuPDF, cached by the
 list and by every source's content, and reads that.  So everything works
 on it: search, occur, selection, links, saved places.  The header line
-names each page's source.
+names each page's source.  A source may also be a gzip-compressed PDF, a
+remote file, or a file Vellumory converts, such as DjVu; one that needs a
+password cannot be a source, as the composition is kept unprotected.  A
+dollar sign in a file name is written twice, since ~$NAME~ stands for an
+environment variable.
 
 #+attr_texinfo: :compact t
 - Key: M-x vellumory-virtual-create :: Start a new list: in Dired, of the

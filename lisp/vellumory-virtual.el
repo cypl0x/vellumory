@@ -48,6 +48,11 @@
 (defvar vellumory--pages)
 (defvar vellumory--current-page)
 (declare-function dired-get-marked-files "dired" (&optional localp arg filter distinguish-one-marked error))
+(declare-function vellumory--cached-copy "vellumory" (name))
+(declare-function vellumory--converter "vellumory-convert" (file))
+(declare-function vellumory--converted-file "vellumory-convert" (file entry))
+(declare-function vellumory--converted-p "vellumory-convert" (target))
+(declare-function vellumory--convert "vellumory-convert" (file entry target callback &optional progress))
 (declare-function vellumory-mode "vellumory" ())
 (declare-function vellumory--header-line "vellumory" ())
 (declare-function vellumory-goto-page "vellumory" (page))
@@ -107,8 +112,47 @@ The buffer holds the composition's pages then, which are never written."
                                      `((file . ,path) (first . ,first) (last . ,last)
                                        ,@(and region `((region . ,(vconcat region)))))))))
 
+(defun vellumory-virtual--source (file)
+  "A local file the composer reads for FILE.
+A remote file is copied to the cache, and one that some converter reads,
+such as a DjVu file, is converted as if it was visited."
+  (require 'vellumory-convert)
+  (let* ((local (if (not (file-remote-p file)) file
+                  (message "Reading %s…" (abbreviate-file-name file))
+                  (with-temp-buffer
+                    (set-buffer-multibyte nil)
+                    (let ((coding-system-for-read 'no-conversion)) (insert-file-contents-literally file))
+                    (vellumory--cached-copy file))))
+         (entry (vellumory--converter local)))
+    (if (not entry) local
+      (let ((target (vellumory--converted-file local entry)) (failure 'pending))
+        (unless (vellumory--converted-p target)
+          (message "Converting %s with %s…" (file-name-nondirectory file) (cadr entry))
+          (vellumory--convert local entry target (lambda (what) (setq failure what)))
+          (while (eq failure 'pending) (accept-process-output nil 0.05))
+          (when failure (user-error "%s: %s" (file-name-nondirectory file) failure)))
+        target))))
+
 (defun vellumory-virtual--compose (parts)
-  "Compose PARTS with the worker's composer; its reply (path, pages, parts)."
+  "Compose PARTS with the worker's composer; its reply (path, pages, parts).
+The files in the reply are those of PARTS, not the copies that were read."
+  (let* ((names (mapcar (lambda (part) (alist-get 'file part)) parts))
+         (sources (mapcar (lambda (name) (cons name (vellumory-virtual--source name))) (seq-uniq names)))
+         (reply (condition-case err
+                    (vellumory-virtual--run-composer
+                     (mapcar (lambda (part)
+                               (cons (cons 'file (cdr (assoc (alist-get 'file part) sources)))
+                                     (assq-delete-all 'file (copy-sequence part))))
+                             parts))
+                  (user-error
+                   (let ((text (error-message-string err)))
+                     (dolist (source sources) (setq text (string-replace (cdr source) (car source) text)))
+                     (user-error "%s" text))))))
+    (cl-mapc (lambda (part name) (setf (alist-get 'file part) name)) (alist-get 'parts reply) names)
+    reply))
+
+(defun vellumory-virtual--run-composer (parts)
+  "Run the worker's composer on PARTS and return its reply."
   (with-temp-buffer
     (let ((input (json-serialize (vconcat parts))) (errors (make-temp-file "vellumory-compose-")))
       (unwind-protect
@@ -120,10 +164,22 @@ The buffer holds the composition's pages then, which are never written."
               (unless (zerop status)
                 (user-error "Composing failed: %s"
                             (let ((text (with-temp-buffer (insert-file-contents errors) (buffer-string))))
-                              (or (ignore-errors (alist-get 'error (json-parse-string text :object-type 'alist)))
+                              ;; MuPDF's own warnings may come before it.
+                              (or (ignore-errors
+                                    (alist-get 'error (json-parse-string
+                                                       (car (last (split-string text "\n" t))) :object-type 'alist)))
                                   (string-trim text)))))
               (json-parse-string (buffer-string) :object-type 'alist :array-type 'list)))
         (delete-file errors)))))
+
+(defun vellumory-virtual--read (text)
+  "The list in TEXT."
+  (with-temp-buffer
+    (insert text)
+    (goto-char (point-min))
+    (condition-case err (read (current-buffer))
+      (end-of-file (user-error "Not a virtual document: the list does not end, or there is none"))
+      (error (user-error "Not a virtual document: %s" (error-message-string err))))))
 
 ;;;###autoload
 (defun vellumory-virtual-mode ()
@@ -134,15 +190,15 @@ The buffer holds the composition's pages then, which are never written."
   (let* ((text (buffer-substring-no-properties (point-min) (point-max)))
          ;; An edited list stays unsaved while its composition is shown.
          (unsaved (or (buffer-modified-p) vellumory-virtual--unsaved))
-         (list (with-temp-buffer
-                 (insert text)
-                 (goto-char (point-min))
-                 (condition-case err (read (current-buffer))
-                   (error (user-error "Not a virtual document: %s" (error-message-string err))))))
-         (reply (condition-case err (vellumory-virtual--compose
-                                     (vellumory-virtual--parts-of list default-directory))
-                  (user-error (vellumory-virtual-edit-mode)
-                              (signal (car err) (cdr err))))))
+         (reply (condition-case err
+                    (vellumory-virtual--compose
+                     (vellumory-virtual--parts-of (vellumory-virtual--read text) default-directory))
+                  (error
+                   ;; To be corrected: the list as it is, not the one shown before.
+                   (unless (derived-mode-p 'vellumory-virtual-edit-mode)
+                     (setq vellumory-virtual--text nil)
+                     (vellumory-virtual-edit-mode))
+                   (signal (car err) (cdr err))))))
     (let ((vellumory--materialized (alist-get 'path reply)))
       (vellumory-mode))
     (setq vellumory-virtual--text text
@@ -155,9 +211,14 @@ The buffer holds the composition's pages then, which are never written."
     (set-buffer-modified-p vellumory--unsaved)
     (setq-local header-line-format '((:eval (vellumory--header-line)) (:eval (vellumory-virtual--header))))
     (vellumory-virtual-view-mode 1)
-    (message "%d pages from %d documents%s" (alist-get 'pages reply)
-             (length (delete-dups (mapcar (lambda (p) (alist-get 'file p)) vellumory-virtual--parts)))
+    (message "%s from %s%s" (vellumory-virtual--count (alist-get 'pages reply) "page")
+             (vellumory-virtual--count
+              (length (seq-uniq (mapcar (lambda (p) (alist-get 'file p)) vellumory-virtual--parts))) "document")
              (if (eq (alist-get 'cached reply) t) "" " (composed)"))))
+
+(defun vellumory-virtual--count (number noun)
+  "NUMBER with NOUN, in the plural unless it is one."
+  (format "%d %s%s" number noun (if (= number 1) "" "s")))
 
 (defun vellumory-virtual--part (&optional page)
   "The part showing zero-based PAGE (the current page by default)."
@@ -241,7 +302,9 @@ In Dired, the marked files (`; V'); otherwise the PDFs of this directory."
               ";; (FILE PAGE-SPEC…): a page, (FIRST . LAST), either followed by a region\n"
               ";; LEFT TOP RIGHT BOTTOM in fractions of the page, or (nil . REGION) for all.\n"
               ";; C-c C-c reads it; save it as a .vpdf file to keep it.\n\n"
-              "(" (mapconcat (lambda (file) (format "(%S)" (file-relative-name file directory))) files "\n ")
+              "(" ;; Names may hold variables, so a dollar sign of a name's own is doubled.
+              (mapconcat (lambda (file) (format "(%S)" (string-replace "$" "$$" (file-relative-name file directory))))
+                         files "\n ")
               ")\n")
       (vellumory-virtual-edit-mode)
       (pop-to-buffer (current-buffer)))))

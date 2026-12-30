@@ -3129,6 +3129,24 @@ def testTextLayer : IO Unit := do
   ensure (words[1]!.left == 320 && words[1]!.right == 700 && words[1]!.bottom == 900 && words[1]!.height == 40)
     "box of a word"
   ensure pages[1]!.2.words.isEmpty "a page with empty text has no words"
+  -- Letters with boxes of their own make words, which end at blanks; a text
+  -- of several lines in one box has them one above the other.
+  let read (text : String) := ((TextLayer.parse text.toUTF8 0).bind (TextLayer.pageOf ·.1)).elim #[] (·.words)
+  let spelled := read "(page 0 0 400 200 (line 10 100 200 130 (word 10 101 42 129 (char 10 101 26 129 \"H\") (char 26 101 42 129 \"i\"))
+    (char 50 100 60 130 \"y\") (char 60 100 70 130 \" \")))"
+  ensure (spelled.map (fun w => (w.text, w.left, w.right, w.bottom, w.height)) == #[("Hi", 10, 42, 100, 30), ("y", 50, 60, 100, 30)])
+    s!"letters: {spelled.map (·.text)}"
+  let spelled := read "(page 0 0 400 200 (line 0 0 90 30 (char 0 0 9 30 \"a\") (char 9 0 18 30 \"b\") (char 18 0 27 30 \" \") (char 27 0 36 30 \"c\")))"
+  ensure (spelled.map (fun w => (w.text, w.left, w.right)) == #[("ab", 0, 18), ("c", 27, 36)]) "letters of a line"
+  let whole := read "(page 0 0 400 200 \"One\\nTwo\\n\")"
+  ensure (whole.map (fun w => (w.text, w.bottom, w.height)) == #[("One", 100, 100), ("Two", 0, 100)]) "lines of a page's text"
+  -- Characters beyond the basic plane, and a word that begins off the page.
+  let far := TextLayer.document #[(400, 200)] #[(1, { width := 400, height := 200, words := #[
+    { left := -3.25, right := 90, bottom := 100, height := 30, text := "a𝔸𝕏" }] })]
+  ensure (((← Native.pageText (← Native.openDocument far "") 0).splitOn "a𝔸𝕏").length == 2) "mathematical letters read back"
+  ensure (((TextLayer.content { width := 400, height := 200, words := #[
+    { left := -3.25, right := 90, bottom := 100, height := 30, text := "a" }] } 400 200).splitOn " -3.25 100.00 Tm").length == 2)
+    "a place left of the page"
   -- The parts of a conversion: every page once, in order.
   for (count, size) in [(0, 4), (1, 4), (4, 4), (557, 18), (9, 0)] do
     let covered := (TextLayer.ranges count size).flatMap fun (first, last) =>

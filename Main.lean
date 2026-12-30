@@ -551,25 +551,32 @@ def runCompose (_ : Parsed) : IO UInt32 := jsonCommand do
     | .arr parts => pure parts
     | _ => throw <| IO.userError "the parts are a JSON array"
   if parts.isEmpty then throw <| IO.userError "no pages to compose"
+  let named ← parts.mapM fun part => do IO.ofExcept (part.getObjValAs? String "file")
+  let paths ← named.mapM fun (name : String) => do
+    try return (← IO.FS.realPath name).toString catch _ => throw <| IO.userError s!"{name} cannot be read"
+  let unique := paths.toList.eraseDups
+  Edit.withAllUnpacked unique fun plains => do
+  let plain := Std.HashMap.ofList (unique.zip plains)
   let mut files : Array String := #[]
   let mut numbers : Array Float := #[]
   let mut key := "vellumory-virtual-1\n"
   let mut known : Std.HashMap String (String × Nat) := {}
   let mut placed : Array Json := #[]
   let mut start := 0
-  for part in parts do
-    let file := (← IO.FS.realPath (← IO.ofExcept (part.getObjValAs? String "file"))).toString
+  for part in parts, file in paths, name in named do
     unless known.contains file do
-      let bytes ← IO.FS.readBinFile file
-      known := known.insert file (← Native.sha256 bytes, (← Native.pageSizes (← Native.openDocument bytes "")).size)
+      let bytes ← IO.FS.readBinFile (plain.getD file file)
+      let count ← try pure (← Native.pageSizes (← Native.openDocument bytes "")).size
+        catch e => throw <| IO.userError s!"{name} cannot be read: {e}"
+      known := known.insert file (← Native.sha256 bytes, count)
     let (digest, count) := known.getD file ("", 0)
     let first := (part.getObjValAs? Nat "first").toOption.getD 1
     let last := match (part.getObjValAs? Nat "last").toOption.getD 0 with | 0 => count | n => n
     unless 1 ≤ first && first ≤ last && last ≤ count do
-      throw <| IO.userError s!"pages {first}–{last} are not within the {count} of {file}"
+      throw <| IO.userError s!"pages {first}–{last} are not within the {count} of {name}"
     let region := (part.getObjValAs? (Array Float) "region").toOption.getD #[-1, 0, 0, 0]
     unless region.size == 4 do throw <| IO.userError "a region is four fractions: left top right bottom"
-    files := files.push file
+    files := files.push (plain.getD file file)
     numbers := numbers ++ #[first.toFloat, last.toFloat] ++ region
     key := key ++ s!"{digest} {first} {last} {region}\n"
     placed := placed.push (.mkObj [("file", .str file), ("first", toJson first), ("last", toJson last),

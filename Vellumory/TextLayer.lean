@@ -105,6 +105,21 @@ private def number (s : Sexp) : Option Float :=
   | .atom text => text.toInt?.map Float.ofInt
   | _ => none
 
+/-- A letter with its sides, from a zone `(char x0 y0 x1 y1 "…")`. -/
+private def letter (zone : Sexp) : Option (Float × Float × String) :=
+  match zone with
+  | .list #[.atom "char", x0, _, x1, _, .str text] => return (← number x0, ← number x1, text)
+  | _ => none
+
+/-- The words that letters in a row make: they end at blanks. -/
+private def spelled (letters : Array (Float × Float × String)) (bottom height : Float) : Array Word :=
+  let (done, last) := letters.foldl (init := (#[], none)) fun (done, (word : Option Word)) (left, right, text) =>
+    if text.trimAscii.isEmpty then (done ++ word.toArray, none)
+    else match word with
+      | some w => (done, some { w with left := min w.left left, right := max w.right right, text := w.text ++ text })
+      | none => (done, some { left, right, bottom, height, text })
+  (done ++ last.toArray).filter fun w => w.right > w.left
+
 /-- The text zones of a page expression `(page x0 y0 x1 y1 …)`: a zone holds
     either a string or smaller zones (column, region, para, line, word, char). -/
 partial def words (zone : Sexp) (line : Option (Float × Float)) (found : Array Word) : Array Word :=
@@ -116,11 +131,23 @@ partial def words (zone : Sexp) (line : Option (Float × Float)) (found : Array 
       let rest := items.extract 5 items.size
       match rest with
       | #[.str text] =>
-        if text.trimAscii.isEmpty || x1 <= x0 || y1 <= y0 then found
-        else
+        let lines := ((text.splitOn "\n").map (·.trimAscii.toString)).filter (!·.isEmpty)
+        if lines.isEmpty || x1 <= x0 || y1 <= y0 then found
+        else if let [text] := lines then
           let (bottom, height) := line.getD (y0, y1 - y0)
-          found.push { left := x0, right := x1, bottom, height, text := text.trimAscii.toString }
-      | _ => rest.foldl (fun found item => words item line found) found
+          found.push { left := x0, right := x1, bottom, height, text }
+        else
+          -- Several lines in one box, as of a page recognized as a whole: each
+          -- has its share of the height, from the top.
+          let height := (y1 - y0) / lines.length.toFloat
+          found ++ lines.toArray.mapIdx fun i text =>
+            { left := x0, right := x1, bottom := y1 - (i + 1).toFloat * height, height, text }
+      | _ =>
+        let letters := rest.filterMap letter
+        if (kind == "word" || kind == "line") && y1 > y0 && !rest.isEmpty && letters.size == rest.size then
+          let (bottom, height) := line.getD (y0, y1 - y0)
+          found ++ spelled letters bottom height
+        else rest.foldl (fun found item => words item line found) found
     | _, _, _, _, _ => found
   | _ => found
 
@@ -177,18 +204,24 @@ private def hex4 (n : Nat) : String :=
   let digit (d : Nat) : Char := if d < 10 then Char.ofNat (48 + d) else Char.ofNat (55 + d)
   String.ofList [digit (n / 4096 % 16), digit (n / 256 % 16), digit (n / 16 % 16), digit (n % 16)]
 
-/-- The codes of a text: its characters in the basic plane, others as the
-    replacement character (the font's map to Unicode is one code, one
-    character). -/
-private def codes (text : String) : Array Nat :=
-  text.toList.toArray.map fun c => if c.toNat < 0x10000 then c.toNat else 0xFFFD
+/-- The characters of the texts beyond the basic plane, such as mathematical
+    letters. A code has two bytes, so they take the codes no character has,
+    those of the surrogates: room for 2048 of them. -/
+private def beyondOf (texts : Array (Nat × Page)) : Array Char :=
+  texts.foldl (init := #[]) fun found (_, page) => page.words.foldl (init := found) fun found word =>
+    word.text.foldl (init := found) fun found c =>
+      if c.toNat ≥ 0x10000 && found.size < 2048 && !found.contains c then found.push c else found
+
+/-- The codes of a text: its characters' own in the basic plane, those of
+    `beyond` by their place there, any other the replacement character's. -/
+private def codes (beyond : Array Char) (text : String) : Array Nat :=
+  text.toList.toArray.map fun c =>
+    if c.toNat < 0x10000 then c.toNat else ((beyond.idxOf? c).map (0xD800 + ·)).getD 0xFFFD
 
 private def decimal (x : Float) : String :=
-  let scaled := (x * 100).round
-  let whole := (scaled / 100).floor
-  let cents := (scaled - whole * 100).toUInt64.toNat
-  let sign := if scaled < 0 && whole >= 0 then "-" else ""
-  s!"{sign}{whole.toInt64}.{if cents < 10 then "0" else ""}{cents}"
+  let scaled := (x.abs * 100).round.toUInt64.toNat
+  let cents := scaled % 100
+  s!"{if x < 0 && scaled > 0 then "-" else ""}{scaled / 100}.{if cents < 10 then "0" else ""}{cents}"
 
 /-- Where (x, y) of a page `width` by `height` is once the page is turned
     `turns` quarters counterclockwise, from its new lower left corner. -/
@@ -202,7 +235,7 @@ def turned (turns : Nat) (width height x y : Float) : Float × Float :=
 /-- The content stream of one page: every word at its place, stretched to
     its box, drawn in no way. `width` and `height` are the PDF page's; a page
     shown turned has its text turned with it. -/
-def content (page : Page) (width height : Float) : String := Id.run do
+def content (page : Page) (width height : Float) (beyond : Array Char := #[]) : String := Id.run do
   let across := page.turns % 2 == 1
   let toX := width / (if across then page.height else page.width)
   let toY := height / (if across then page.width else page.height)
@@ -212,7 +245,7 @@ def content (page : Page) (width height : Float) : String := Id.run do
     | 1 => "0 1 -1 0" | 2 => "-1 0 0 -1" | 3 => "0 -1 1 0" | _ => "1 0 0 1"
   let mut out := "BT 3 Tr\n"
   for word in page.words do
-    let units := codes word.text
+    let units := codes beyond word.text
     if units.isEmpty then continue
     let size := word.height * sy
     let natural := units.size.toFloat * 0.5 * size
@@ -226,17 +259,25 @@ def content (page : Page) (width height : Float) : String := Id.run do
     out := out ++ s!"/F {decimal size} Tf {decimal stretch} Tz {direction} {decimal (x * toX)} {decimal (y * toY)} Tm <{hex}> Tj\n"
   return out ++ "ET\n"
 
-private def toUnicode : String := Id.run do
+private def toUnicode (beyond : Array Char) : String := Id.run do
   let mut out := "/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n" ++
     "/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n" ++
     "/CMapName /Adobe-Identity-UCS def\n/CMapType 2 def\n" ++
     "1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n"
   -- A range may not cross the first byte, and a section holds a hundred.
   for block in [0:256:64] do
-    out := out ++ "64 beginbfrange\n"
-    for high in [block:block + 64] do
+    let highs := (List.range' block 64).filter fun high => high < 0xD8 || high > 0xDF
+    out := out ++ s!"{highs.length} beginbfrange\n"
+    for high in highs do
       out := out ++ s!"<{hex4 (high * 256)}> <{hex4 (high * 256 + 255)}> <{hex4 (high * 256)}>\n"
     out := out ++ "endbfrange\n"
+  for start in [0:beyond.size:100] do
+    let some_ := beyond.extract start (start + 100)
+    out := out ++ s!"{some_.size} beginbfchar\n"
+    for c in some_, i in [start:start + 100] do
+      let v := c.toNat - 0x10000
+      out := out ++ s!"<{hex4 (0xD800 + i)}> <{hex4 (0xD800 + v / 0x400)}{hex4 (0xDC00 + v % 0x400)}>\n"
+    out := out ++ "endbfchar\n"
   return out ++ "endcmap\nCMapName currentdict /CMap defineresource pop\nend\nend\n"
 
 /-- A PDF of invisible text: page `i` has the size `sizes[i]` and the text
@@ -244,6 +285,7 @@ private def toUnicode : String := Id.run do
 def document (sizes : Array (Float × Float)) (texts : Array (Nat × Page)) : ByteArray := Id.run do
   let stream (dictionary body : String) : String :=
     s!"<< {dictionary} /Length {body.utf8ByteSize} >>\nstream\n{body}endstream"
+  let beyond := beyondOf texts
   let mut objects : Array String := #[
     "<< /Type /Catalog /Pages 2 0 R >>",
     "",
@@ -254,11 +296,11 @@ def document (sizes : Array (Float × Float)) (texts : Array (Nat × Page)) : By
       "/FontDescriptor 5 0 R /DW 500 /CIDToGIDMap /Identity >>",
     "<< /Type /FontDescriptor /FontName /GlyphLessFont /Flags 5 /FontBBox [0 0 500 1000] " ++
       "/ItalicAngle 0 /Ascent 1000 /Descent 0 /CapHeight 1000 /StemV 80 >>",
-    stream "" toUnicode]
+    stream "" (toUnicode beyond)]
   let mut kids := ""
   for (width, height) in sizes, index in [0:sizes.size] do
     let body := match texts.find? (·.1 == index + 1) with
-      | some (_, page) => content page width height
+      | some (_, page) => content page width height beyond
       | none => ""
     let number := objects.size + 1
     kids := kids ++ s!"{number} 0 R "

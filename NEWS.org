@@ -49,6 +49,12 @@ where the prebuilt archives are.
   keep their height when they open the document.  Colours: no black pages
   when a text terminal is the selected frame; cleared colours and views stay
   cleared.  A presentation is sharp on a projector of another scale.
+- Virtual documents take compressed, remote and converted sources, such as DjVu.
+  Corrected: a mistake in an edited list no longer brings back the list from
+  before the edit.
+- Corrected: the text of DjVu files whose letters have boxes of their own had
+  blanks between the letters, so search did not find it; mathematical letters
+  are kept too.  Such files are converted again when next opened.
 - Exporting, extracting, splitting and merging ask before they replace a file,
   and a PDF they replace stays in its history; the command line wants
   =--overwrite=.  They wrote over it without a word, and merging into one of the

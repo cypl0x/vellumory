@@ -82,9 +82,10 @@ flows it into pages, as it does an e-book, leaving pictures out."
                     (secure-hash 'sha256 (current-buffer))))
          ;; A DjVu file's conversion with its text is another than one without,
          ;; or than those of 0.1.5 to 0.1.7 (+text), whose words were misplaced
-         ;; and which lack the outline and the links.
+         ;; and which lack the outline and the links, or of 0.1.8 (+text3), with
+         ;; blanks between letters that have boxes of their own.
          (hash (secure-hash 'sha256 (concat content (prin1-to-string (cdr entry))
-                                            (if (vellumory--djvu-text-p file) "+text3" "")))))
+                                            (if (vellumory--djvu-text-p file) "+text4" "")))))
     (expand-file-name (format "converted/%s/%s.pdf" (substring hash 0 2) hash) vellumory-cache-directory)))
 
 (defcustom vellumory-conversion-cache-limit 1024
