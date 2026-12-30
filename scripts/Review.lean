@@ -122,15 +122,20 @@ def margins : String :=
 def bookReader : String :=
   Fixtures.reader (catalog := "/PageLayout /TwoColumnRight /PageMode /UseOutlines ")
 
-def startReview (p : Parsed) : IO UInt32 := do
-  let root ← IO.currentDir
-  let output := root / "target/review"
-  IO.FS.createDirAll output
+/-- Write the documents that tests/gui-tests.el reads into OUTPUT: all of them
+    for every command that runs it. -/
+def writeGuiFixtures (output : System.FilePath) : IO Unit := do
   IO.FS.writeFile (output / "reader.pdf") Fixtures.reader
   IO.FS.writeFile (output / "long-reader.pdf") Fixtures.longReader
   IO.FS.writeFile (output / "book-reader.pdf") bookReader
   IO.FS.writeFile (output / "slides.pdf") slides
   IO.FS.writeFile (output / "margins.pdf") margins
+
+def startReview (p : Parsed) : IO UInt32 := do
+  let root ← IO.currentDir
+  let output := root / "target/review"
+  IO.FS.createDirAll output
+  writeGuiFixtures output
   let emacs := p.positionalArg! "emacs" |>.as! String
   let display := p.positionalArg! "display" |>.as! String
   -- GTK's integer scale: 2 renders the review as on a HiDPI display.
@@ -240,11 +245,7 @@ def guiDirect (p : Parsed) : IO UInt32 := do
   let root ← IO.currentDir
   let output := root / "target/review"
   IO.FS.createDirAll output
-  IO.FS.writeFile (output / "reader.pdf") Fixtures.reader
-  IO.FS.writeFile (output / "long-reader.pdf") Fixtures.longReader
-  IO.FS.writeFile (output / "book-reader.pdf") bookReader
-  IO.FS.writeFile (output / "slides.pdf") slides
-  IO.FS.writeFile (output / "margins.pdf") margins
+  writeGuiFixtures output
   let report := output / "gui-direct.txt"
   if ← report.pathExists then IO.FS.removeFile report
   -- Positions saved by an earlier run would open the reader elsewhere than
@@ -738,10 +739,7 @@ def tourCmd : Cmd := `[Cli|
 def doomSuite (root : System.FilePath) (display socket : String) : IO UInt32 := do
   IO.FS.createDirAll (root / "target/review")
   let report := (root / "target/review/gui-doom.txt").toString
-  IO.FS.writeFile (root / "target/review/reader.pdf") Fixtures.reader
-  IO.FS.writeFile (root / "target/review/long-reader.pdf") Fixtures.longReader
-  IO.FS.writeFile (root / "target/review/book-reader.pdf") bookReader
-  IO.FS.writeFile (root / "target/review/slides.pdf") slides
+  writeGuiFixtures (root / "target/review")
   let client := (root / "target/doom-review/bin/emacsclient").toString
   let reader := (root / "target/review/reader.pdf").toString
   let tests := (root / "tests/gui-tests.el").toString

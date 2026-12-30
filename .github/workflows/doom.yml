@@ -28,7 +28,9 @@ jobs:
       - uses: cachix/cachix-action@982fc1dcbd6f7b2fc2fffb14df5755bd482f4a1d # v18.0.0
         with:
           name: vellumory
-      - uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7
+      - name: Restore Emacs, if built before
+        id: cache
+        uses: nix-community/cache-nix-action/restore@7df957e333c1e5da7721f60227dbba6d06080569 # v7
         with:
           primary-key: doom-${{ runner.os }}-${{ hashFiles('flake.lock') }}
       - name: Fetch the source of Emacs 32 (GNU's server often breaks off)
@@ -40,6 +42,12 @@ jobs:
           exit 1
       - name: Build Doom with Vellumory
         run: nix build .#doom-review --out-link target/doom-review --print-build-logs
+      # Before the tests: what took half an hour is kept also when one fails.
+      - name: Keep the built Emacs
+        if: ${{ steps.cache.outputs.hit-primary-key != 'true' }}
+        uses: nix-community/cache-nix-action/save@7df957e333c1e5da7721f60227dbba6d06080569 # v7
+        with:
+          primary-key: doom-${{ runner.os }}-${{ hashFiles('flake.lock') }}
       - name: Build the worker
         run: |
           nix develop .#doom --command lean --run scripts/Build.lean prepare
