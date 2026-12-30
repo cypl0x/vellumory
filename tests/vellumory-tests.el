@@ -1875,6 +1875,31 @@ password is still veraPDF's error, and nothing of the copy stays."
               (should (<= 1 waits 4))))
         (delete-process vellumory--process)))))
 
+(ert-deftest vellumory-reading-record-waits-for-the-pages ()
+  "Input at rest while a document opens does not bring in the reading record.
+The next refresh at rest does, once, when the pages are known; after that
+only input that comes to rest does."
+  (with-temp-buffer
+    (let ((looks 0) (buffer (current-buffer)) (vellumory--pages nil))
+      (cl-letf (((symbol-function 'vellumory--refresh) #'ignore)
+                ((symbol-function 'vellumory--save-position-rested) #'ignore)
+                ((symbol-function 'vellumory--tick-again) #'ignore)
+                ((symbol-function 'vellumory-reading-look) (lambda () (cl-incf looks))))
+        (vellumory--rested buffer)
+        (vellumory--tick buffer)
+        (should (= looks 0))
+        (setq vellumory--pages [t])
+        (vellumory--tick buffer)
+        (should (= looks 1))
+        (vellumory--tick buffer)
+        (should (= looks 1))
+        (vellumory--rested buffer)
+        (should (= looks 2))
+        ;; Its pages unknown again, as it is read anew: the time still counts.
+        (setq vellumory--pages nil)
+        (vellumory--rested buffer)
+        (should (= looks 3))))))
+
 (ert-deftest vellumory-refresh-only-while-emacs-rests ()
   "The repeated refresh is an idle timer a second past the rest so far, or none."
   (with-temp-buffer

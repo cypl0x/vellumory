@@ -33,9 +33,12 @@
 ;; then.  A pause longer than a page takes counts only up to that.
 
 ;;; Code:
-(require 'calendar)
 (require 'cl-lib)
 (require 'subr-x)
+
+;; Loaded by the two functions that need it, not when a document opens.
+(declare-function calendar-absolute-from-gregorian "calendar" (date))
+(declare-function calendar-gregorian-from-absolute "calendar" (date))
 
 (defvar vellumory-state-directory)
 (defvar vellumory--pages)
@@ -381,6 +384,7 @@ what was read under the old name counts for the file that is there."
 
 (defun vellumory-reading-day (time)
   "The day TIME falls on, a number; see `vellumory-reading-day-start'."
+  (require 'calendar)
   ;; By the clock, not by the hours passed: they differ when the clock is changed.
   (let ((clock (decode-time time)))
     (- (calendar-absolute-from-gregorian
@@ -391,6 +395,7 @@ what was read under the old name counts for the file that is there."
 
 (defun vellumory-reading-day-time (day)
   "A time on DAY, its noon: for `format-time-string'."
+  (require 'calendar)
   (pcase-let ((`(,month ,date ,year) (calendar-gregorian-from-absolute day)))
     (encode-time (list 0 0 12 date month year nil -1 nil))))
 

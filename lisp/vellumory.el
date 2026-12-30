@@ -1833,6 +1833,19 @@ apart at every tenth of them."
         (and-let* ((idle (current-idle-time)))
           (run-with-idle-timer (time-add idle 1.0) nil #'vellumory--tick buffer))))
 
+(defvar-local vellumory--looked nil
+  "Non-nil once the reading record was told of this document's pages.")
+
+(defun vellumory--look ()
+  "Tell the reading record what is read, once the document's pages are known.
+Where Emacs has rested before a document opens, as when emacsclient brings
+it, the timer of `vellumory--rested' is due within the first redisplay:
+loading the record there kept the document off the screen for 20 ms, and
+nothing could be noted yet.  The next `vellumory--tick' does it then."
+  (when (or vellumory--looked vellumory--pages)
+    (setq vellumory--looked t)
+    (vellumory-reading-look)))
+
 (defun vellumory--tick (buffer)
   "Refresh BUFFER, and again after every further second Emacs rests.
 Hooks report most changes of the view at once; this catches the rest, and
@@ -1840,14 +1853,15 @@ so does a refresh 0.5 s after input stopped (`vellumory--idle-timer'),
 which starts these."
   (when (buffer-live-p buffer)
     (with-current-buffer buffer
-      (unwind-protect (progn (vellumory--refresh) (vellumory--save-position-rested))
+      (unwind-protect (progn (vellumory--refresh) (vellumory--save-position-rested)
+                             (unless vellumory--looked (vellumory--look)))
         (when (buffer-live-p buffer) (vellumory--tick-again buffer))))))
 
 (defun vellumory--rested (buffer)
   "Refresh BUFFER, as input has stopped for a moment."
   (when (buffer-live-p buffer)
     (with-current-buffer buffer
-      (unwind-protect (progn (vellumory--refresh) (vellumory-reading-look))
+      (unwind-protect (progn (vellumory--refresh) (vellumory--look))
         (when (buffer-live-p buffer) (vellumory--tick-again buffer))))))
 
 (defvar-local vellumory--scroll-refresh nil "A refresh is due after a window scrolled.")
