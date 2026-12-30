@@ -858,6 +858,21 @@ another line and given the other file: 2.2 and 2.3 ms.  Scrolling by one such
 line over strips already loaded: 2.3 and 2.9 ms with images, 1.7 and 2.2 ms with
 canvases.
 
+Those times were taken without looking at the pixels, and the pixels were
+wrong.  Tried in the reader the same night, strips on canvases came out black
+here and there, and small cases in that Emacs showed why (screenshots of a
+red canvas given a green file).  A canvas whose file was written anew, or
+whose vector or string was changed in place as the manual has it, showed the
+old pixels or black after =canvas-refresh= with the data reloaded; one whose
+=:file= was changed and then refreshed went black; one refreshed before it
+was ever shown held what was in memory.  Right were only a canvas shown once
+and left alone, and one flushed and shown again, which is a new canvas (3.1 ms
+above, what a TIFF image costs).  So the kept canvas of 1.4 ms cannot be had
+from Lisp in that Emacs, and Vellumory shows strips as images as before.
+EMuReader writes into the canvas's memory from its module.  For the same
+reason the leaf of the book view and composed transitions stood still there,
+which is corrected: =vellumory-present-canvas= is off by default.
+
 The wait for the sharp tiles was measured again on 2026-12-27, as they come
 sooner since those in view are asked for first: 20 ms at most, on and off
 in turn, the order swapped each time, ten pairs of runs and then twenty,
