@@ -457,7 +457,7 @@ An inner loop becomes a trace of its own; the outer loop calls it.
 /-- The scenes of tests/screenshots.el, in order. -/
 def screenshotScenes : List String :=
   ["reading", "search", "contents", "spread", "info", "validation", "history", "diff", "syntax", "menu",
-   "reflow", "preview", "book", "turn",
+   "reflow", "preview", "book", "turn", "dashboard",
    -- Before the menus on keys: one left open would take the click's keys.
    "context", "book-menu", "settings",
    -- Last: its question is left open, unanswered, when the review Emacs ends.

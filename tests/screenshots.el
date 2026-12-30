@@ -180,6 +180,8 @@
        (vellumory-shot--wait (lambda () (and (frame-live-p vellumory--link-preview-frame)
                                              (frame-visible-p vellumory--link-preview-frame))))
        (sit-for 0.5)))
+    ('dashboard
+     (vellumory-shot--dashboard))
     ('download
      ;; A paper opened from Dired with no worker anywhere: the offer to
      ;; download it.  The question waits for a key, so the paper opens from a
@@ -197,6 +199,42 @@
                                                                process-environment)))
                                 (ignore-errors (find-file copy)))))))
     (_ (error "Unknown scene %s" scene))))
+
+(defun vellumory-shot--dashboard ()
+  "Show the dashboard on an invented record: eleven weeks of four documents."
+  (require 'vellumory-dashboard)
+  (setq vellumory-state-directory (file-name-as-directory (make-temp-file "vellumory-shot-state-" t)))
+  (random "vellumory")                  ; The same record each time.
+  (let ((noon (vellumory-reading-day-time (vellumory-reading-today))) (now (float-time)))
+    ;; NAME, first day and last day before today, pages, pages read by then.
+    (pcase-dolist (`(,name ,from ,to ,count ,read) '(("pdf32000" 76 1 756 310) ("tracemonkey" 40 31 14 14)
+                                                    ("editable" 9 2 14 9) ("draft" 5 5 1 1)))
+      (let* ((file (vellumory-shot--file name)) (id (vellumory-reading-id file)) (page 0)
+             (days (number-sequence from to -1)) (share (/ (float read) (length days))) (due 0.0))
+        (vellumory-reading--append `((d . ,id) (o . ,(floor (- noon (* from 86400)))) (f . ,file) (n . ,count)))
+        (dolist (day days)
+          (setq due (+ due share))
+          (let ((start (+ (- noon (* day 86400)) (* 3600 (- (random 12) 4)))) pages (seconds 0))
+            ;; Not every day, and never later than now.
+            (when (and (< page (floor (+ due 0.001))) (or (= day to) (< (random 10) 7)))
+              (while (< page (floor (+ due 0.001)))
+                (let ((time (+ 40 (random 110))))
+                  ;; The record counts pages from 1.
+                  (setq page (1+ page) seconds (+ seconds time))
+                  (push (vector page time) pages)))
+              (setq start (min start (- now seconds 60)))
+              (vellumory-reading--append `((d . ,id) (t . ,(floor start)) (e . ,(floor (+ start seconds)))
+                                           (n . ,count) (r . ,(vconcat (nreverse pages))))))))))
+    (vellumory-shot--open "pdf32000")
+    (vellumory-goto-page 311)
+    (vellumory-shot--settle-on (current-buffer))
+    (vellumory-dashboard)
+    (delete-other-windows)
+    ;; Titles and covers come from the worker one after another.
+    (vellumory-shot--wait (lambda () (and (null vellumory-dashboard--queue) (not (process-live-p vellumory-dashboard--process)))) 60)
+    (sit-for 1.5)
+    (goto-char (point-min))
+    (redisplay t)))
 
 (defvar vellumory-shot-book-page 200 "The page the book scenes open at.")
 

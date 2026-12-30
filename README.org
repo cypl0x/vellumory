@@ -220,6 +220,10 @@ you do not need to learn the keys first.
 :PROPERTIES:
 :CUSTOM_ID: dashboard
 :END:
+[[file:docs/screenshots/doom-dashboard.png]]
+
+/The dashboard in Doom Emacs.  The reading record in the picture is invented./
+
 =M-x vellumory-dashboard= (Doom: =SPC o v=) shows what you read and how far you are:
 
 - the documents to go on with, with their covers, progress and time left
