@@ -123,6 +123,12 @@ kitty publishes them as rowcolumn-diacritics.txt.")
 
 (defconst vellumory-terminal--keep 9 "Pages whose images the terminal keeps.")
 
+(defconst vellumory-terminal--band 8
+  "Lines of a page in one image.
+A page is several: when the caret moves or another match is the current one,
+only the images that differ are made and sent again.  Each is called a part
+and has a number, see `vellumory-terminal--part'.")
+
 (defvar-local vellumory-terminal--source nil "The document this buffer shows.")
 (defvar-local vellumory-terminal--buffer nil "In a document: the buffer with its pages for terminals.")
 (defvar-local vellumory-terminal--starts nil "Vector: the marker where each page begins.")
@@ -130,11 +136,11 @@ kitty publishes them as rowcolumn-diacritics.txt.")
 (defvar-local vellumory-terminal--spreads nil
   "Vector: for each page the pages shown side by side with it, from the left.
 nil stands for an empty place, as beside a book's cover.")
-(defvar-local vellumory-terminal--errors nil "Alist (PAGE . TEXT): what is shown in place of a page.")
-(defvar-local vellumory-terminal--shown nil "Alist (PAGE . IMAGE NUMBER), last shown first.")
-(defvar-local vellumory-terminal--asked nil "Pages asked of the worker.")
+(defvar-local vellumory-terminal--errors nil "Alist (PART . TEXT): what is shown in place of a page.")
+(defvar-local vellumory-terminal--shown nil "Alist (PART . IMAGE NUMBER), last shown first.")
+(defvar-local vellumory-terminal--asked nil "Parts asked of the worker.")
 (defvar-local vellumory-terminal--marked nil
-  "Alist (PAGE . OVERLAY): what is marked on the pages shown, as drawn.")
+  "Alist (PART . OVERLAY): what is marked on the parts shown, as drawn.")
 (defvar-local vellumory-terminal--generation 0 "Bumped when replies in flight no longer apply.")
 (defvar-local vellumory-terminal--columns nil "Cells across a page.")
 (defvar-local vellumory-terminal--cell nil "Size of a cell in pixels, (WIDTH . HEIGHT), at the last layout.")
@@ -235,11 +241,25 @@ the window."
 (defun vellumory-terminal--geometry (size columns cell)
   "(ROWS WIDTH) of a page of SIZE, an alist, COLUMNS cells wide.
 CELL is a cell's size in pixels.  WIDTH is that of the picture, in pixels:
-as wide as ROWS whole lines allow, so the terminal need not scale it."
+so wide that it fills ROWS whole lines, and the terminal need not scale it."
   (let* ((width (alist-get 'width size)) (height (alist-get 'height size))
          (rows (max 1 (min (length vellumory-terminal--marks)
                            (floor (/ (* columns (car cell) height) width (cdr cell)))))))
-    (list rows (max 1 (min (* columns (car cell)) (floor (/ (* rows (cdr cell) width) height)))))))
+    (list rows (max 1 (min (* columns (car cell)) (ceiling (/ (* rows (cdr cell) width) (float height))))))))
+
+(defun vellumory-terminal--part (page band) "The number of BAND, counted from 0, of PAGE." (+ (* 64 page) band))
+(defun vellumory-terminal--part-page (part) "The page PART is of." (/ part 64))
+(defun vellumory-terminal--part-top (part) "The line of its page PART begins at." (* vellumory-terminal--band (% part 64)))
+
+(defun vellumory-terminal--part-rows (part)
+  "The lines of PART: fewer in a page's last one."
+  (min vellumory-terminal--band
+       (- (aref vellumory-terminal--rows (vellumory-terminal--part-page part)) (vellumory-terminal--part-top part))))
+
+(defun vellumory-terminal--parts (page)
+  "The parts of PAGE, from the top."
+  (cl-loop for band from 0 below (ceiling (aref vellumory-terminal--rows page) vellumory-terminal--band)
+           collect (vellumory-terminal--part page band)))
 
 (defun vellumory-terminal--measure-cell (frame)
   "The size of a cell of FRAME's terminal in pixels, (WIDTH . HEIGHT).
@@ -278,7 +298,7 @@ the worker asks.  Where neither does, cells are half as wide as high."
          (inhibit-read-only t))
     (vellumory-terminal--forget)
     (cl-incf vellumory-terminal--generation)
-    (setq vellumory-terminal--asked nil vellumory-terminal--errors nil
+    (setq vellumory-terminal--asked nil vellumory-terminal--errors nil vellumory-terminal--marked nil
           vellumory-terminal--spreads (make-vector (length pages) nil)
           vellumory-terminal--columns columns vellumory-terminal--window-width whole
           vellumory-terminal--starts (make-vector (length pages) nil)
@@ -321,15 +341,19 @@ CELL is a cell's size in pixels."
     (min (/ width places)
          (floor (/ (* height (cdr cell) shape) (car cell))))))
 
-(defun vellumory-terminal--draw (page)
-  "Fill the lines of PAGE, and of the page beside it, with what there is."
+(defun vellumory-terminal--draw (page &optional top count)
+  "Fill the lines of PAGE, and of the page beside it, with what there is.
+With TOP and COUNT, only COUNT lines from TOP on."
   (let* ((inhibit-read-only t) (columns vellumory-terminal--columns)
          (spread (aref vellumory-terminal--spreads page)) (shown (delq nil (copy-sequence spread)))
          (window (get-buffer-window nil t))
          (each (and window (> (* columns (length spread)) (window-body-width window)))))
     (save-excursion
       (goto-char (aref vellumory-terminal--starts page))
-      (dotimes (row (apply #'max (mapcar (lambda (page) (aref vellumory-terminal--rows page)) shown)))
+      (forward-line (or top 0))
+      (cl-loop
+       with rows = (apply #'max (mapcar (lambda (page) (aref vellumory-terminal--rows page)) shown))
+       for row from (or top 0) below (if count (min rows (+ top count)) rows) do
         (let ((start (point)))
           ;; Insert, then delete: a marker of the page stays before its text.
           (goto-char (line-end-position))
@@ -342,22 +366,41 @@ CELL is a cell's size in pixels."
 (defun vellumory-terminal--piece (page row columns each)
   "What stands in ROW of PAGE, COLUMNS wide: cells of its image, text or blanks.
 EACH is as in `vellumory-terminal--line'."
-  (let ((number (cdr (assq page vellumory-terminal--shown)))
-        (text (cdr (assq page vellumory-terminal--errors))))
+  (let* ((part (and page (vellumory-terminal--part page (/ row vellumory-terminal--band))))
+         (row-there (% row vellumory-terminal--band))
+         (number (and part (cdr (assq part vellumory-terminal--shown))))
+         (text (and part (cdr (assq part vellumory-terminal--errors)))))
     (cond ((and number (< row (aref vellumory-terminal--rows page)))
-           (vellumory-terminal--line number row columns each))
-          ((and text (= row 0)) (truncate-string-to-width text columns nil ?\s))
+           (vellumory-terminal--line number row-there columns each))
+          ((and text (= row-there 0)) (truncate-string-to-width text columns nil ?\s))
           (t (make-string columns ?\s)))))
 
 (defun vellumory-terminal--forget (&optional pages)
   "Delete the images of PAGES, or all, from the terminal."
-  (let ((gone (if pages (seq-filter (lambda (entry) (memq (car entry) pages)) vellumory-terminal--shown)
+  (let ((gone (if pages (seq-filter (lambda (entry) (memq (vellumory-terminal--part-page (car entry)) pages))
+                                    vellumory-terminal--shown)
                 vellumory-terminal--shown)))
     (when gone
       (vellumory-terminal--send (mapcar (lambda (entry) (format "a=d,d=I,q=2,i=%d;" (cdr entry))) gone))
       (setq vellumory-terminal--shown (seq-difference vellumory-terminal--shown gone)))))
 
 (defun vellumory-terminal--visible ()
+  "The parts in the windows that show this buffer, then those near them."
+  (let ((parts (seq-mapcat #'vellumory-terminal--parts (vellumory-terminal--visible-pages)))
+        (views (mapcar (lambda (window) (cons (line-number-at-pos (window-start window)) (window-body-height window)))
+                       (get-buffer-window-list nil nil t)))
+        (starts (make-hash-table)))
+    (cl-flet ((in-view-p (part)
+                (let* ((page (vellumory-terminal--part-page part))
+                       (top (+ (or (gethash page starts)
+                                   (puthash page (line-number-at-pos (aref vellumory-terminal--starts page)) starts))
+                               (vellumory-terminal--part-top part))))
+                  (seq-some (pcase-lambda (`(,from . ,height))
+                              (and (< top (+ from height)) (> (+ top (vellumory-terminal--part-rows part)) from)))
+                            views))))
+      (append (seq-filter #'in-view-p parts) (seq-remove #'in-view-p parts)))))
+
+(defun vellumory-terminal--visible-pages ()
   "The pages in the windows that show this buffer, then their neighbours."
   (let (visible (count (length vellumory-terminal--starts)))
     (dolist (window (get-buffer-window-list nil nil t))
@@ -380,56 +423,80 @@ EACH is as in `vellumory-terminal--line'."
   (delq nil (copy-sequence (aref vellumory-terminal--spreads page))))
 
 (defun vellumory-terminal--refresh (&rest _)
-  "Ask for the pages in view that have no image yet; drop those far away."
+  "Ask for what is in view and has no image yet; drop pages far away."
   (when (and vellumory-terminal--starts (buffer-live-p vellumory-terminal--source))
-    (let ((wanted (vellumory-terminal--visible)) (rank -1))
-      (dolist (page wanted)
+    (let ((wanted (vellumory-terminal--visible)) (rank -1) (overlays (make-hash-table)))
+      (dolist (part wanted)
         (cl-incf rank)
-        (let ((entry (assq page vellumory-terminal--shown)))
+        (let* ((entry (assq part vellumory-terminal--shown)) (page (vellumory-terminal--part-page part))
+               (overlay (with-memoization (gethash page overlays) (list (vellumory-terminal--overlay page))))
+               (marks (vellumory-terminal--marks-of part (car overlay))))
           (when entry (setq vellumory-terminal--shown (cons entry (delq entry vellumory-terminal--shown))))
           ;; The picture there stays until the one with other marks comes.
-          (unless (or (memq page vellumory-terminal--asked)
-                      (and entry (equal (vellumory-terminal--marks-of page)
-                                        (alist-get page vellumory-terminal--marked))))
-            (vellumory-terminal--ask page rank))))
-      (when-let* ((far (seq-remove (lambda (page) (memq page wanted))
-                                   (mapcar #'car (nthcdr vellumory-terminal--keep vellumory-terminal--shown)))))
-        (vellumory-terminal--forget far)
-        (mapc #'vellumory-terminal--draw far)))))
+          (unless (or (memq part vellumory-terminal--asked)
+                      (and entry (equal marks (alist-get part vellumory-terminal--marked))))
+            (vellumory-terminal--ask part rank marks))))
+      (let ((near (mapcar #'vellumory-terminal--part-page wanted))
+            (recent (delete-dups (mapcar (lambda (entry) (vellumory-terminal--part-page (car entry)))
+                                         vellumory-terminal--shown))))
+        (when-let* ((far (seq-remove (lambda (page) (memq page near)) (nthcdr vellumory-terminal--keep recent))))
+          (vellumory-terminal--forget far)
+          (mapc #'vellumory-terminal--draw far))))))
 
-(defun vellumory-terminal--marks-of (page)
+(defun vellumory-terminal--overlay (page)
   "What is marked on PAGE: matches, the selection, link hints, the caret."
   (with-current-buffer vellumory-terminal--source (vellumory--page-overlay page)))
 
-(defun vellumory-terminal--ask (page rank)
-  "Ask the worker for the picture of PAGE, the RANKth wanted."
-  (push page vellumory-terminal--asked)
+(defun vellumory-terminal--marks-of (part overlay)
+  "What of OVERLAY, that of its page, is on PART, or nil."
+  (when overlay
+    (let* ((page (vellumory-terminal--part-page part)) (top (vellumory-terminal--part-top part))
+           (line (/ (float (alist-get 'height (aref (buffer-local-value 'vellumory--pages vellumory-terminal--source) page)))
+                    (aref vellumory-terminal--rows page)))
+           ;; With a little of the lines around, for what is smoothed there.
+           (from (* line (- top 0.1))) (to (* line (+ top (vellumory-terminal--part-rows part) 0.1)))
+           quads kinds)
+      (cl-loop for quad across (alist-get 'quads overlay) for kind across (alist-get 'kinds overlay)
+               for ys = (list (aref quad 1) (aref quad 3) (aref quad 5) (aref quad 7))
+               when (and (< (apply #'min ys) to) (> (apply #'max ys) from))
+               do (push quad quads) (push kind kinds))
+      (when quads
+        `((quads . ,(vconcat (nreverse quads))) (kinds . ,(vconcat (nreverse kinds)))
+          ,@(seq-remove (lambda (entry) (memq (car entry) '(quads kinds))) overlay))))))
+
+(defun vellumory-terminal--ask (part rank marks)
+  "Ask the worker for the picture of PART with MARKS, the RANKth wanted."
+  (push part vellumory-terminal--asked)
   (let* ((buffer (current-buffer)) (generation vellumory-terminal--generation)
          (columns vellumory-terminal--columns) (cell vellumory-terminal--cell)
-         (marks (vellumory-terminal--marks-of page)))
+         (page (vellumory-terminal--part-page part))
+         (top (* (cdr cell) (vellumory-terminal--part-top part)))
+         (bottom (+ top (* (cdr cell) (vellumory-terminal--part-rows part)))))
     (with-current-buffer vellumory-terminal--source
       ;; Known by the time one of them is clicked.
       (vellumory--ensure-links page)
       (let* ((size (aref vellumory--pages page)) (theme (vellumory--theme-params))
              (width (cadr (vellumory-terminal--geometry size columns cell))))
         (vellumory--rpc
-         "render" `((page . ,page) (width . ,width) (top . 0)
-                    (bottom . ,(ceiling (/ (* width (alist-get 'height size)) (alist-get 'width size))))
+         "render" `((page . ,page) (width . ,width) (top . ,top) (bottom . ,bottom)
                     (priority . ,rank) (png . t) ,@(and theme `((theme . ,theme)))
                     ,@(and marks `((overlay . ,marks))))
          (lambda (reply)
            (when (buffer-live-p buffer)
              (with-current-buffer buffer
                (when (= generation vellumory-terminal--generation)
-                 (setq vellumory-terminal--asked (delq page vellumory-terminal--asked))
-                 (setf (alist-get page vellumory-terminal--marked) marks)
-                 (vellumory-terminal--arrived page reply)
+                 (setq vellumory-terminal--asked (delq part vellumory-terminal--asked))
+                 (setf (alist-get part vellumory-terminal--marked nil t) marks)
+                 (vellumory-terminal--arrived part reply)
                  ;; The marks may have moved on meanwhile: one picture at a time.
-                 (unless (equal marks (vellumory-terminal--marks-of page)) (vellumory-terminal--refresh)))))))))))
+                 (unless (equal marks (vellumory-terminal--marks-of part (vellumory-terminal--overlay page)))
+                   (vellumory-terminal--refresh)))))))))))
 
-(defun vellumory-terminal--arrived (page reply)
-  "Show PAGE's picture from the worker's REPLY."
-  (let ((png (alist-get 'png (alist-get 'result reply))))
+(defun vellumory-terminal--arrived (part reply)
+  "Show PART's picture from the worker's REPLY."
+  (let ((page (vellumory-terminal--part-page part)) (top (vellumory-terminal--part-top part))
+        (rows (vellumory-terminal--part-rows part))
+        (png (alist-get 'png (alist-get 'result reply))))
     (cond
      ((not (get-buffer-window nil t)))
      (png
@@ -438,20 +505,23 @@ EACH is as in `vellumory-terminal--line'."
               (+ #x10000 (random #xe00000))))
       (let ((number vellumory-terminal--serial) (columns vellumory-terminal--columns))
         (vellumory-terminal--send
-         (vellumory-terminal--commands number png columns (aref vellumory-terminal--rows page)))
-        (let ((old (assq page vellumory-terminal--shown)))
-          (setq vellumory-terminal--shown (cons (cons page number) (delq old vellumory-terminal--shown)))
-          (vellumory-terminal--draw page)
+         (vellumory-terminal--commands number png columns rows))
+        (let ((old (assq part vellumory-terminal--shown)))
+          (setq vellumory-terminal--shown (cons (cons part number) (delq old vellumory-terminal--shown)))
+          (vellumory-terminal--draw page top rows)
           (when old
             ;; First the new one is on the screen, then the old one goes.
             (redisplay)
             (vellumory-terminal--send (list (format "a=d,d=I,q=2,i=%d;" (cdr old))))))))
-     (t (push (cons page (format "[Page %d could not be drawn: %s]" (1+ page)
+     (t
+      ;; Said once for the page.
+      (unless (seq-some (lambda (entry) (= page (vellumory-terminal--part-page (car entry)))) vellumory-terminal--errors)
+        (push (cons part (format "[Page %d could not be drawn: %s]" (1+ page)
                                  (or (alist-get 'error reply) "this worker is too old")))
               vellumory-terminal--errors)
-        (vellumory-terminal--draw page)
-        ;; Shown as it is: not asked for again and again.
-        (push page vellumory-terminal--asked)))))
+        (vellumory-terminal--draw page top rows))
+      ;; Shown as it is: not asked for again and again.
+      (push part vellumory-terminal--asked)))))
 
 ;;;; Places
 

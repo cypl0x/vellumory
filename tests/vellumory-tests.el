@@ -5297,11 +5297,16 @@ for tmux when in tmux, and its cells name their row and column."
     (should (get-text-property 0 'composition line))
     (should-not (get-text-property 1 'composition line)))
   (should (get-text-property 69 'composition (vellumory-terminal--line 66051 1 70 t)))
-  ;; An A4 page 100 cells of 10x20 pixels wide: 70 lines, not wider than they allow.
+  ;; An A4 page 100 cells of 10x20 pixels wide: 70 lines, filled by the picture.
   (pcase-let ((`(,rows ,width) (vellumory-terminal--geometry '((width . 595.0) (height . 842.0)) 100 '(10 . 20))))
     (should (= rows 70))
-    (should (<= (* width (/ 842.0 595)) (* rows 20)))
-    (should (> width 980))))
+    (should (<= (* rows 20) (* width (/ 842.0 595)) (+ (* rows 20) 2)))
+    (should (<= width 1000))))
+
+(defun vellumory-test--terminal-page (page)
+  "The image numbers of PAGE, from the top, if all of it is shown in a terminal."
+  (let ((numbers (mapcar (lambda (part) (cdr (assq part vellumory-terminal--shown))) (vellumory-terminal--parts page))))
+    (and (not (memq nil numbers)) numbers)))
 
 (ert-deftest vellumory-terminals-that-draw-images-show-pages ()
   "In such a terminal a document shows its pages, sends each near one once,
@@ -5331,7 +5336,7 @@ gives the images back that are far away, and leaves at the place reached."
             (should (vellumory-test--wait
                      (lambda () (with-current-buffer (window-buffer)
                                   (and (eq major-mode 'vellumory-terminal-mode)
-                                       (assq 0 vellumory-terminal--shown) (assq 1 vellumory-terminal--shown))))))
+                                       (vellumory-test--terminal-page 0) (vellumory-test--terminal-page 1))))))
             (with-current-buffer (window-buffer)
               (goto-char (point-min))
               (should (eq vellumory-terminal--placeholder (char-after)))
@@ -5340,9 +5345,10 @@ gives the images back that are far away, and leaves at the place reached."
                 (vellumory-terminal--refresh)
                 (should (= count (length sent))))
               (vellumory-terminal-goto-page 3)
-              (should (vellumory-test--wait (lambda () (assq 2 vellumory-terminal--shown))))
+              (should (vellumory-test--wait (lambda () (vellumory-test--terminal-page 2))))
               (vellumory-terminal--refresh)
-              (should-not (assq 0 vellumory-terminal--shown))
+              (should-not (memq 0 (mapcar (lambda (entry) (vellumory-terminal--part-page (car entry)))
+                                          vellumory-terminal--shown)))
               (should (seq-some (lambda (command) (string-prefix-p "a=d,d=I" command)) sent))
               ;; A graphical command leaves these pages alone.
               (let ((size (buffer-size)))
@@ -5353,12 +5359,20 @@ gives the images back that are far away, and leaves at the place reached."
               (should (equal '(nil 0) (aref vellumory-terminal--spreads 0)))
               (should (equal '(1 2) (aref vellumory-terminal--spreads 2)))
               (should (= 1 (car (vellumory-terminal--here))))
-              (should (vellumory-test--wait (lambda () (and (assq 1 vellumory-terminal--shown)
-                                                            (assq 2 vellumory-terminal--shown)))))
+              (should (vellumory-test--wait (lambda () (and (vellumory-test--terminal-page 1)
+                                                            (vellumory-test--terminal-page 2)))))
               (goto-char (aref vellumory-terminal--starts 1))
               (should (= (- (line-end-position) (point)) (* 2 vellumory-terminal--columns)))
               (vellumory-terminal-up 1)
               (should (= 0 (car (vellumory-terminal--here))))
+              ;; The cover is drawn to its last line, beside an empty place.
+              (should (vellumory-test--wait (lambda () (vellumory-test--terminal-page 0))))
+              (goto-char (aref vellumory-terminal--starts 0))
+              (dotimes (_ (aref vellumory-terminal--rows 0))
+                (should (equal (string ?\s vellumory-terminal--placeholder)
+                               (buffer-substring-no-properties (+ (point) vellumory-terminal--columns -1)
+                                                               (+ (point) vellumory-terminal--columns 1))))
+                (forward-line 1))
               (vellumory-toggle-book-view)
               (should (equal '(2) (aref vellumory-terminal--spreads 2)))
               ;; Found text is marked in the page's picture, and gone to.
@@ -5366,9 +5380,12 @@ gives the images back that are far away, and leaves at the place reached."
               (let ((source vellumory-terminal--source))
                 (cl-flet ((marked (page kind)
                             (vellumory-test--wait
-                             (lambda () (and (assq page vellumory-terminal--shown)
-                                             (seq-contains-p (alist-get 'kinds (alist-get page vellumory-terminal--marked))
-                                                             kind))))))
+                             (lambda ()
+                               (and (vellumory-test--terminal-page page)
+                                    (seq-some (lambda (part)
+                                                (seq-contains-p
+                                                 (alist-get 'kinds (alist-get part vellumory-terminal--marked)) kind))
+                                              (vellumory-terminal--parts page)))))))
                   (with-current-buffer source
                     (vellumory--search-begin "vellumory" nil (vellumory--place)))
                   (should (marked 0 1))
@@ -5378,13 +5395,21 @@ gives the images back that are far away, and leaves at the place reached."
                   (vellumory-terminal-history-back)
                   (should (= 0 (car (vellumory-terminal--here))))
                   (vellumory-terminal-escape)
-                  (should (vellumory-test--wait (lambda () (null (alist-get 0 vellumory-terminal--marked)))))
+                  (should (vellumory-test--wait (lambda () (null vellumory-terminal--marked))))
                   ;; The caret selects; its keys are here while it is on.
                   (vellumory-terminal-visual)
                   (should vellumory-terminal-caret-mode)
                   (call-interactively (key-binding (kbd "w")))
                   (should (marked 0 2))
                   (should (marked 0 5))
+                  ;; Only what a step changes is sent again.
+                  (should (vellumory-test--wait (lambda () (null vellumory-terminal--asked))))
+                  (let ((before (vellumory-test--terminal-page 0)))
+                    (should (> (length before) 3))
+                    (call-interactively (key-binding (kbd "l")))
+                    (should (vellumory-test--wait (lambda () (and (null vellumory-terminal--asked)
+                                                                  (not (equal before (vellumory-test--terminal-page 0)))))))
+                    (should (>= 2 (length (seq-difference (vellumory-test--terminal-page 0) before)))))
                   (let (kill-ring)
                     (call-interactively (key-binding (kbd "y")))
                     (should (string-prefix-p "Vellumory" (car kill-ring))))
@@ -5397,12 +5422,12 @@ gives the images back that are far away, and leaves at the place reached."
                     (call-interactively (key-binding (kbd "a h")))
                     (should (vellumory-test--wait
                              (lambda () (and (not (equal hash (buffer-local-value 'vellumory--hash source)))
-                                             (assq 0 vellumory-terminal--shown)))))
+                                             (vellumory-test--terminal-page 0)))))
                     (when vellumory-terminal-caret-mode (vellumory-terminal--caret #'vellumory-caret-quit))
                     (vellumory-terminal-undo)
                     (should (vellumory-test--wait
                              (lambda () (and (equal hash (buffer-local-value 'vellumory--hash source))
-                                             (assq 0 vellumory-terminal--shown))))))))
+                                             (vellumory-test--terminal-page 0))))))))
               (vellumory-terminal-goto-page 3)
               (let ((source vellumory-terminal--source))
                 (vellumory-terminal-quit)
