@@ -248,6 +248,7 @@ state."
                    ("-" . vellumory-terminal-zoom-out) ("z0" . vellumory-terminal-fit-width)
                    ("zw" . vellumory-terminal-fit-width) ("W" . vellumory-terminal-fit-width)
                    ("zp" . vellumory-terminal-fit-page) ("P" . vellumory-terminal-fit-page)
+                   ("zb" . vellumory-terminal-toggle-book-view)
                    ("zm" . vellumory-terminal-cycle-theme) ("o" . vellumory-terminal-outline)
                    ("zr" . vellumory-terminal-text) ("t" . vellumory-terminal-text)
                    ("q" . vellumory-terminal-quit)))))

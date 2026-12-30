@@ -58,6 +58,7 @@
 (declare-function vellumory-reflow--reloaded "vellumory-reflow" ())
 (autoload 'vellumory-terminal "vellumory-terminal")
 (autoload 'vellumory-terminal--draws-p "vellumory-terminal")
+(declare-function vellumory-terminal-toggle-book-view "vellumory-terminal" ())
 (declare-function vellumory-terminal--reloaded "vellumory-terminal" ())
 (autoload 'vellumory-features "vellumory-features" nil t)
 (require 'vellumory-thumbnails)
@@ -904,6 +905,9 @@ effect, darkest in the middle."
 
 (defun vellumory--layout ()
   "Lay out every page as placeholder tiles.  No raster work is requested."
+  ;; It empties the buffer first: never that of another view, or a file's.
+  (unless (derived-mode-p 'vellumory-mode)
+    (user-error "This works in a document's own buffer, in a graphical frame"))
   (vellumory--update-paper)
   (vellumory--deferring-gc (vellumory--layout-1)))
 
@@ -2561,6 +2565,11 @@ alone, as a cover; \\[vellumory-cycle-spread] pairs it with the second.  In a wi
 than wide one page is shown.  The choice is remembered for the document;
 `vellumory-open-as-book' makes it the default."
   (interactive)
+  (if (derived-mode-p 'vellumory-terminal-mode) (vellumory-terminal-toggle-book-view)
+    (vellumory--toggle-book-view)))
+
+(defun vellumory--toggle-book-view ()
+  "Do the work of `vellumory-toggle-book-view' in a graphical frame."
   (when (and vellumory-follow-mode (not vellumory--book-view))
     (user-error "Windows that follow each other show one continuous strip"))
   (vellumory--stop-animation)

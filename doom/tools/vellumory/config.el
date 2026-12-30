@@ -30,6 +30,16 @@
     (require 'vellumory-evil)
     (vellumory-evil-setup))
 
+  (map! :map vellumory-terminal-mode-map
+        :localleader
+        :desc "Contents"           "o" #'vellumory-terminal-outline
+        :desc "Go to page"         "g" #'vellumory-terminal-goto-page
+        :desc "Book view"          "b" #'vellumory-terminal-toggle-book-view
+        :desc "Cycle page colours" "c" #'vellumory-terminal-cycle-theme
+        :desc "Fit width"          "w" #'vellumory-terminal-fit-width
+        :desc "Fit page"           "p" #'vellumory-terminal-fit-page
+        :desc "Read the text"      "T" #'vellumory-terminal-text)
+
   (map! :map vellumory-mode-map
         :localleader
         :desc "Contents"           "o" #'vellumory-outline
