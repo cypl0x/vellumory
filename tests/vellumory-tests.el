@@ -6366,7 +6366,9 @@ only, and a batch Emacs never downloads one."
       (call-process "gzip" nil nil nil "-k" file)
       (cl-flet ((show (text)
                   (with-temp-file list-file (insert ";; %VPDF 1.0\n" text))
-                  (find-file-noselect list-file))
+                  ;; ERT of Emacs 29 turns this on: a mode's error would end
+                  ;; the visit then, instead of being told.
+                  (let ((debug-on-error nil)) (find-file-noselect list-file)))
                 (done (buffer) (with-current-buffer buffer (set-buffer-modified-p nil)) (kill-buffer buffer)))
         ;; A list that is none can be corrected at once.
         (let ((shown (show "((\"doc.pdf\" 1)")))
