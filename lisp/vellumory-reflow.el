@@ -615,6 +615,7 @@ for being narrow, to give it back to the pages when it widens."
       (vellumory-reflow-quit)
     (let* ((window (or window (selected-window)))
            (source (vellumory--this-document))
+           (_ (unless (buffer-local-value 'vellumory--pages source) (user-error "The document is still opening")))
            (position (with-current-buffer source
                        (or (and (vellumory--shows-pages-p window) (vellumory--reading-position window))
                            vellumory--last-position

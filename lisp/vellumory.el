@@ -38,7 +38,6 @@
 ;; Primitives of Emacs built with image support (the only kind Vellumory runs in).
 (declare-function image-size "image.c" (spec &optional pixels frame))
 (declare-function clear-image-cache "image.c" (&optional filter animation-cache))
-(declare-function vellumory--existing-directory "vellumory-install" ())
 (declare-function vellumory--open-document "vellumory-convert" (file &optional no-select))
 (require 'cl-lib)
 (require 'subr-x)
@@ -381,6 +380,7 @@ Nil outside the book view.")
   "What the file was when the document was last asked for.
 See `vellumory--file-stamp'.")
 (defvar-local vellumory--reload-timer nil)
+(defvar-local vellumory--watch-timer nil "Waits for the file's directory to come back.")
 
 (defvar-local vellumory--unsaved nil
   "Non-nil while the buffer stands for something not yet saved.
@@ -582,7 +582,11 @@ would otherwise be kept without end."
   (let ((new (not (process-live-p vellumory--worker))))
     (when new
       (setq vellumory--worker
-            (let ((default-directory (vellumory--existing-directory)))
+            ;; It serves every document for as long as Emacs runs, and gets
+            ;; absolute names.  In the first document's directory it would keep
+            ;; a disk from being unmounted, and a removed directory alive,
+            ;; which then is never reported as gone.
+            (let ((default-directory "/"))
               (make-process :name "vellumory" :command (list vellumory-program "serve")
                             :connection-type 'pipe :coding 'utf-8-unix :noquery t
                             :stderr (get-buffer-create " *Vellumory worker diagnostics*")
@@ -648,9 +652,14 @@ the graphical windows as well.  A batch Emacs has only such a frame."
   (seq-filter #'vellumory--shows-pages-p (get-buffer-window-list (current-buffer) nil t)))
 
 (defun vellumory--window ()
-  "Return a window showing this buffer's pages on any frame, or nil."
-  (let ((window (get-buffer-window (current-buffer) t)))
-    (if (and window (not (vellumory--shows-pages-p window))) (car (vellumory--windows)) window)))
+  "Return a window showing this buffer's pages on any frame, or nil.
+Of several the selected one, or else the one used last: while a search is
+typed in the minibuffer, that is where it was begun."
+  (let ((selected (selected-window)))
+    (if (and (eq (window-buffer selected) (current-buffer)) (vellumory--shows-pages-p selected)) selected
+      (let ((windows (vellumory--windows)))
+        (if (cdr windows) (car (sort windows (lambda (a b) (> (window-use-time a) (window-use-time b)))))
+          (car windows))))))
 
 (defun vellumory--device-scale ()
   "Return device pixels per logical pixel for this buffer's windows.
@@ -914,16 +923,32 @@ effect, darkest in the middle."
   (unless (derived-mode-p 'vellumory-mode)
     (user-error "This works in a document's own buffer, in a graphical frame"))
   (vellumory--update-paper)
-  (vellumory--deferring-gc (vellumory--layout-1)))
+  (let ((places (vellumory--window-places)))
+    ;; The layout never touches the file.  After it changed on disk, changing
+    ;; the buffer would otherwise ask "changed on disk; really edit?", and for a
+    ;; remote file ask its host each time.
+    (let ((buffer-file-name nil) (buffer-file-truename nil))
+      (vellumory--deferring-gc (vellumory--layout-1)))
+    ;; The text is new: every window would be at its beginning.  The caller
+    ;; places the one it is about.
+    (pcase-dolist (`(,window . ,position) places) (vellumory--restore-position position window))))
+
+(defun vellumory--window-places ()
+  "Where each window on this document is, as (WINDOW . POSITION), if several are.
+Once the rows are gone, for a document read anew, where it was last seen."
+  (let ((windows (vellumory--windows)))
+    (when (cdr windows)
+      (delq nil (mapcar (lambda (window)
+                          (when-let* ((position (if (> (length vellumory--rows) 0) (vellumory--reading-position window)
+                                                  (car (alist-get window vellumory--window-positions)))))
+                            (cons window position)))
+                        windows)))))
 
 (defun vellumory--layout-1 ()
   "Do the work of `vellumory--layout'.
 Abandon in-flight renders, then fill the erased buffer with rows of
 placeholder tiles, at most `vellumory-strip-height' high, spread by spread,
 with a gap row between spreads."
-  ;; The layout never touches the file. After it changed on disk, modifying
-  ;; the buffer would otherwise ask "changed on disk; really edit?".
-  (when buffer-file-name (set-visited-file-modtime))
   (vellumory--abandon-jobs)
   (vellumory--release-strips)
   (cl-incf vellumory--generation)
@@ -1477,8 +1502,19 @@ no longer wanted, and is given up."
   "The page colours in effect: `vellumory-theme', with `auto' resolved.
 That is inverted while the frame's background is dark, else the original."
   (if (eq vellumory-theme 'auto)
-      (and (eq (frame-parameter nil 'background-mode) 'dark) 'invert)
+      (and (eq (frame-parameter (vellumory--colour-frame) 'background-mode) 'dark) 'invert)
     vellumory-theme))
+
+(defun vellumory--colour-frame ()
+  "The frame whose colours this document's pages take.
+Not simply the selected one: that can be a terminal's, whose colours have no
+values, while a graphical frame shows the pages."
+  (let ((window (vellumory--window)))
+    (cond (window (window-frame window))
+          ((vellumory--terminal-only-p)
+           (window-frame (get-buffer-window (symbol-value 'vellumory-terminal--buffer) t)))
+          ((display-graphic-p) (selected-frame))
+          (t (or (seq-find #'display-graphic-p (frame-list)) (selected-frame))))))
 
 (defun vellumory--theme-changed (&rest _)
   "Draw again the documents whose colours follow the Emacs theme.
@@ -1499,20 +1535,25 @@ beside a dark theme.  Turned off, the pages take `vellumory-theme' again."
       (let ((document (vellumory--this-document)))
         (setq vellumory-night-mode nil)
         (with-current-buffer document (vellumory-night-mode arg)))
-    (if vellumory-night-mode (setq-local vellumory-theme 'invert) (kill-local-variable 'vellumory-theme))
+    (cond (vellumory-night-mode (setq-local vellumory-theme 'invert))
+          ;; Where every document is inverted, off is a choice for this one.
+          ((eq (default-value 'vellumory-theme) 'invert) (setq-local vellumory-theme nil))
+          (t (kill-local-variable 'vellumory-theme)))
     (vellumory--recolour)))
 
 (defun vellumory--theme-params ()
   "Return the worker's recolouring parameter for `vellumory-theme'.
 That is \"invert\", for `tint' an alist of the default face's foreground and
-background as packed RGB integers, or nil."
+background as packed RGB integers, or nil.  A terminal that does not tell its
+colours has the original ones."
   (pcase (vellumory--theme)
     ('invert "invert")
-    ('tint (let ((fg (color-name-to-rgb (face-foreground 'default nil t)))
-                 (bg (color-name-to-rgb (face-background 'default nil t))))
+    ('tint (let* ((frame (vellumory--colour-frame))
+                  (fg (color-name-to-rgb (face-foreground 'default frame t) frame))
+                  (bg (color-name-to-rgb (face-background 'default frame t) frame)))
              (cl-flet ((pack (rgb) (apply #'logior (cl-mapcar (lambda (c s) (ash (round (* 255 c)) s))
                                                              rgb '(16 8 0)))))
-               `((fg . ,(pack fg)) (bg . ,(pack bg))))))))
+               (and fg bg `((fg . ,(pack fg)) (bg . ,(pack bg)))))))))
 
 (defun vellumory--tile-overlay (tile)
   "The part of its page's overlay that TILE shows, or nil.
@@ -2321,7 +2362,14 @@ buffer's window; without one, as in a text terminal, POSITION is kept for
 the window or the text that shows the document next."
   (when (and position vellumory--pages (> (length vellumory--page-rows) 0))
     (let* ((page (max 0 (min (1- (length vellumory--pages)) (or (alist-get 'page position) 0))))
-           (offset (vellumory--offset-of page (or (alist-get 'y position) 0))))
+           ;; A link can name the height as a share of the page, not known before.
+           (y (if-let* ((share (alist-get 'y-share position)))
+                  (* share (alist-get 'height (aref vellumory--pages page)))
+                (or (alist-get 'y position) 0)))
+           (position (if (alist-get 'y-share position)
+                         `((y . ,y) ,@(seq-remove (lambda (entry) (memq (car entry) '(y y-share))) position))
+                       position))
+           (offset (vellumory--offset-of page y)))
       (unless (or window (vellumory--window))
         (setq vellumory--last-position `((page . ,page) ,@(assq-delete-all 'page (copy-alist position))))
         (when (vellumory--terminal-only-p) (vellumory-terminal--follow) (cl-return-from vellumory--restore-position)))
@@ -2359,7 +2407,8 @@ Nil while the document follows `vellumory-theme'."
 Without them the document follows `vellumory-theme'."
   (pcase (alist-get 'theme position)
     ("original" (setq-local vellumory-theme nil))
-    ((and name (or "tint" "invert" "auto")) (setq-local vellumory-theme (intern name)))))
+    ((and name (or "tint" "invert" "auto")) (setq-local vellumory-theme (intern name))))
+  (setq vellumory-night-mode (eq vellumory-theme 'invert)))
 
 (defun vellumory--view-state ()
   "The view and page direction chosen for this one document, as an alist to save.
@@ -2398,7 +2447,11 @@ it was last saved: QUICK leaves that alone."
     (when-let* ((position (or (vellumory--reading-position) vellumory--last-position)))
       (make-directory vellumory-state-directory t)
       (set-file-modes vellumory-state-directory #o700)
-      (let ((json (json-serialize (append position (vellumory--theme-state) (vellumory--view-state)
+      (let ((json (json-serialize (append (seq-remove (lambda (entry)
+                                                        ;; As they were when the place was read.
+                                                        (memq (car entry) '(theme book direction zoom_of)))
+                                                      position)
+                                          (vellumory--theme-state) (vellumory--view-state)
                                           `((confidential . ,(if (vellumory--confidential-p) t :false))
                                             (hash . ,(or (cadr (vellumory--state-keys)) "")))))))
         (dolist (key (if quick (list nil) (vellumory--state-keys)))
@@ -2517,10 +2570,15 @@ been saved since the last movement."
   "Go forward COUNT pages, or COUNT spreads when pages are side by side." (interactive "p")
   (vellumory--turning
    (lambda () (vellumory--show-page (1+ (vellumory--step-page (or vellumory--current-page 0) (or count 1)))))))
+(defun vellumory--require-pages ()
+  "Say so if the document has no pages yet."
+  (unless (and vellumory--pages (> (length vellumory--rows) 0)) (user-error "The document is still opening")))
+
 (defun vellumory-previous-page (&optional count)
   "Go back COUNT pages (or spreads), or to the top of the current one.
 The top, when the window is below it and COUNT is 1."
   (interactive "p")
+  (vellumory--require-pages)
   (let* ((position (vellumory--reading-position))
          (page (car (vellumory--spread-pages (alist-get 'page position)))))
     (vellumory--turning
@@ -2542,6 +2600,7 @@ In the book view, choose whether the first page is alone, as a cover."
   "Lay out this document's pages as SPREAD says.
 nil is single pages, `book' the first page alone and then 2–3, 4–5, `pairs'
 1–2, 3–4.  The book view has two pages in any case: nil is `pairs' there."
+  (vellumory--require-pages)
   (setq vellumory--spread (if vellumory--book-view (or spread 'pairs) spread))
   (when vellumory--book-view (setq vellumory--view-chosen t))
   (let* ((first (lambda () (alist-get 'page (vellumory--reading-position))))
@@ -2653,6 +2712,7 @@ From a zoomed or scrolled view, fit the pages to the window width and
 remember the zoom and horizontal scroll; pressed again, return to them.
 Either way the point at the middle of the window stays in place."
   (interactive)
+  (vellumory--require-pages)
   (let* ((window (selected-window))
          (middle (/ (window-body-height window t) 2)))
     (if (and (= vellumory--zoom 1.0) (not vellumory--content-fit) (= (window-hscroll window) 0))
@@ -2673,6 +2733,7 @@ Either way the point at the middle of the window stays in place."
 (defun vellumory-fit-page ()
   "Fit the current page entirely in the window; in the book view, the spread."
   (interactive)
+  (vellumory--require-pages)
   (if (not vellumory--book-view) (vellumory--fit-single-page)
     (setq vellumory--book-view 'page)
     (vellumory--set-zoom 1.0)))
@@ -2788,11 +2849,11 @@ the Emacs theme is dark).  Interactively, choose one."
    (list (car (rassoc (vellumory--choose "Page colours: " (mapcar #'cdr vellumory--themes))
                       vellumory--themes))))
   (with-current-buffer (vellumory--this-document)
-    (when vellumory-night-mode (setq vellumory-night-mode nil))
     ;; The default's own colours are no choice for this document: it follows
     ;; the default again, and nothing is kept for it (cycling comes back here).
     (if (eq theme (default-value 'vellumory-theme)) (kill-local-variable 'vellumory-theme)
       (setq-local vellumory-theme theme))
+    (setq vellumory-night-mode (eq theme 'invert))
     (vellumory--recolour)
     (message "Page colours: %s" (alist-get theme vellumory--themes))))
 
@@ -2992,8 +3053,9 @@ They stand in as previews do, so the sharp render replaces each."
           (vellumory--put-display tile image)
           (setf (vellumory--tile-quality tile) 1))))))
 
-(defun vellumory-reload ()
-  "Reopen a fresh immutable snapshot while preserving the reading position."
+(defun vellumory-reload (&optional keep)
+  "Reopen a fresh immutable snapshot while preserving the reading position.
+KEEP the selection, too, after a change that leaves the text as it is."
   (interactive)
   (setq vellumory--pending-position (or (vellumory--reading-position) vellumory--pending-position))
   (unless (process-live-p vellumory--process) (vellumory--start))
@@ -3001,6 +3063,14 @@ They stand in as previews do, so the sharp render replaces each."
   (when (and vellumory--private-directory (not (verify-visited-file-modtime)))
     (setq vellumory--file (vellumory--unpack-privately))
     (set-visited-file-modtime))
+  ;; So is a remote one: a new copy, if its host says it changed (the host,
+  ;; not what Tramp remembers of the last ten seconds).
+  (when (and buffer-file-name (file-remote-p buffer-file-name) (not vellumory--private-directory)
+             (not vellumory--source-file)
+             (let ((remote-file-name-inhibit-cache t)) (not (verify-visited-file-modtime))))
+    (setq vellumory--file (vellumory--fetch-remote))
+    (set-visited-file-modtime))
+  (vellumory--watch-file)
   ;; Taken before the worker reads the file: a change after this differs from it.
   (setq vellumory--read-stamp (and vellumory--source-file (vellumory--file-stamp vellumory--source-file)))
   (setq vellumory--status "Opening…")
@@ -3016,6 +3086,10 @@ They stand in as previews do, so the sharp render replaces each."
                       (let ((result (alist-get 'result reply)) (first (null vellumory--hash))
                             (former (vellumory--former-images)))
                         (vellumory-search-clear)
+                        ;; What was selected is another text now, or elsewhere; after an
+                        ;; annotation of ours it is where it was.
+                        (unless (or first keep (equal vellumory--hash (alist-get 'hash result)))
+                          (vellumory-clear-selection))
                         (when first (vellumory--follow-document-display result))
                         (setq vellumory--hash (alist-get 'hash result)
                               vellumory--signed (or (alist-get 'signed result) 0)
@@ -3033,6 +3107,9 @@ They stand in as previews do, so the sharp render replaces each."
                         ;; Laid out anew: the same share of the document, as page numbers changed.
                         (when vellumory--reflow-fraction
                           (setq vellumory--pending-position (vellumory--book-position vellumory--reflow-fraction))
+                          ;; In every window: the page numbers noted for them mean nothing now.
+                          (dolist (entry vellumory--window-positions)
+                            (setcar (cdr entry) vellumory--pending-position))
                           ;; Kept while a later layout is on its way.
                           (when (eql (alist-get 'id reply) vellumory--opening) (setq vellumory--reflow-fraction nil)))
                         (setq vellumory--zoom (or (alist-get 'zoom vellumory--pending-position) vellumory--zoom)
@@ -3064,15 +3141,24 @@ the same size within the file system's time resolution."
 (defun vellumory--watch-file ()
   "Reload the document when its file changes, if `vellumory-watch-file'.
 A change reloads after 0.3 seconds without another one, unless the document
-was read anew since (after an edit of ours, which reloads by itself)."
+was read anew since (after an edit of ours, which reloads by itself).
+Does nothing while a watch is there."
   ;; Watch the directory so an atomic rename does not detach the watch.
-  (when (and vellumory-watch-file vellumory--source-file)
+  (when (and vellumory-watch-file vellumory--source-file
+             (not (and vellumory--watch (file-notify-valid-p vellumory--watch))))
     (let ((buffer (current-buffer)) (file vellumory--source-file))
       (condition-case err
           (setq vellumory--watch
                 (file-notify-add-watch
                  (file-name-directory file) '(change)
                  (lambda (event)
+                   ;; The directory went, as `rm -rf build' takes it: the watch
+                   ;; with it.  It mostly comes back.
+                   (when (and (eq (cadr event) 'stopped) (buffer-live-p buffer))
+                     (with-current-buffer buffer
+                       (when (equal (car event) vellumory--watch)
+                         (setq vellumory--watch nil)
+                         (vellumory--watch-again 1))))
                    (when (and (buffer-live-p buffer)
                               (memq (cadr event) '(changed attribute-changed created renamed))
                               (member file (cddr event)))
@@ -3088,6 +3174,29 @@ was read anew since (after an edit of ours, which reloads by itself)."
                                                (not (equal (vellumory--file-stamp file) vellumory--read-stamp)))
                                       (vellumory-reload))))))))))))
         (file-notify-error (message "Vellumory file watch: %s" (error-message-string err)))))))
+
+(defun vellumory--watch-again (seconds)
+  "Watch the file again once its directory is back, asked after SECONDS.
+Then after twice as long, up to every ten."
+  (let ((buffer (current-buffer)))
+    (when (timerp vellumory--watch-timer) (cancel-timer vellumory--watch-timer))
+    (setq vellumory--watch-timer
+          (run-with-timer
+           seconds nil
+           (lambda ()
+             (when (buffer-live-p buffer)
+               (with-current-buffer buffer
+                 (setq vellumory--watch-timer nil)
+                 ;; `r' may have been quicker.
+                 (unless (and vellumory--watch (file-notify-valid-p vellumory--watch))
+                   (if (not (file-directory-p (file-name-directory vellumory--source-file)))
+                       (vellumory--watch-again (min 10 (* 2 seconds)))
+                     (vellumory--watch-file)
+                     ;; Written before the watch was there; one still being
+                     ;; written is read when its last change comes.
+                     (when (and (file-readable-p vellumory--source-file)
+                                (not (equal (vellumory--file-stamp vellumory--source-file) vellumory--read-stamp)))
+                       (vellumory-reload)))))))))))
 
 (defun vellumory--bookmark-record ()
   "Return a bookmark record for the reading position in this document."
@@ -3107,15 +3216,22 @@ was read anew since (after an edit of ours, which reloads by itself)."
 
 (defun vellumory--cleanup ()
   "Save the reading position and release what this document holds.
-That is its timers, file watch, sidebar buffers and place in the worker."
+That is its timers, file watch, sidebar buffers and place in the worker.
+An indirect buffer made of it by other means holds nothing of its own."
+  (unless (buffer-base-buffer) (vellumory--cleanup-1)))
+
+(defun vellumory--cleanup-1 ()
+  "Do the work of `vellumory--cleanup'."
   (condition-case err (vellumory--save-position)
     (error (message "Vellumory position: %s" (error-message-string err))))
   (vellumory-reading-leave)
   (vellumory--stop-animation)
   (dolist (timer (list vellumory--timer vellumory--idle-timer vellumory--refine-timer vellumory--reload-timer
-                      vellumory--search-input-timer))
+                      vellumory--search-input-timer vellumory--watch-timer))
     (when (timerp timer) (cancel-timer timer)))
-  (when vellumory--watch (file-notify-rm-watch vellumory--watch) (setq vellumory--watch nil))
+  (when vellumory--watch
+    ;; Forgotten first: removing it is reported as if its directory had gone.
+    (let ((watch vellumory--watch)) (setq vellumory--watch nil) (file-notify-rm-watch watch)))
   (when (buffer-live-p vellumory--outline-buffer) (kill-buffer vellumory--outline-buffer))
   (when (buffer-live-p vellumory--thumbnail-buffer) (kill-buffer vellumory--thumbnail-buffer))
   (vellumory--release-images)
@@ -3234,22 +3350,34 @@ buffer, on leaving the mode and when Emacs ends."
 
 (add-hook 'kill-emacs-hook #'vellumory--forget-private-copies)
 
+(defun vellumory--fetch-remote ()
+  "Read this buffer's remote file again; return a local copy of it."
+  (let ((name buffer-file-name))
+    (message "Reading %s…" (abbreviate-file-name name))
+    (with-temp-buffer
+      (set-buffer-multibyte nil)
+      (let ((coding-system-for-read 'no-conversion)) (insert-file-contents-literally name))
+      (vellumory--cached-copy name))))
+
+(defun vellumory--cached-copy (name)
+  "A file with this buffer's bytes in the cache, by their hash, with NAME's ending."
+  (let* ((hash (secure-hash 'sha256 (current-buffer)))
+         (file (expand-file-name (format "sources/%s/%s.%s" (substring hash 0 2) hash
+                                         (or (and name (file-name-extension name)) "pdf"))
+                                 vellumory-cache-directory)))
+    (unless (file-exists-p file)
+      (make-directory (file-name-directory file) t)
+      (let ((coding-system-for-write 'no-conversion))
+        (write-region nil nil file nil 'silent)))
+    file))
+
 (defun vellumory--materialize ()
   "Return a local file with this buffer's document bytes."
   (cond
    ((vellumory--unpacked-by-emacs-p) (vellumory--unpack-privately t))
    ((and buffer-file-name (not (file-remote-p buffer-file-name)) (file-readable-p buffer-file-name))
     (file-name-unquote (file-truename buffer-file-name)))
-   (t
-    (let* ((hash (secure-hash 'sha256 (current-buffer)))
-           (extension (or (and buffer-file-name (file-name-extension buffer-file-name)) "pdf"))
-           (file (expand-file-name (format "sources/%s/%s.%s" (substring hash 0 2) hash extension)
-                                   vellumory-cache-directory)))
-      (unless (file-exists-p file)
-        (make-directory (file-name-directory file) t)
-        (let ((coding-system-for-write 'no-conversion))
-          (write-region nil nil file nil 'silent)))
-      file))))
+   (t (vellumory--cached-copy buffer-file-name))))
 
 ;;;; Mode
 
@@ -3590,6 +3718,11 @@ A window in a text terminal shows the document as text (`vellumory-reflow').
   (let ((buffer (current-buffer)))
     (vellumory--tick buffer)
     (setq vellumory--idle-timer (run-with-idle-timer 0.5 t #'vellumory--rested buffer))))
+
+;; A clone would share the document's place in the worker, its images and its
+;; watch, and take them along when it is killed.  Two windows show one buffer.
+(put 'vellumory-mode 'no-clone t)
+(put 'vellumory-mode 'no-clone-indirect t)
 
 ;;;###autoload
 (defun vellumory-open (file &optional no-select)

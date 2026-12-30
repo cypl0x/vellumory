@@ -254,6 +254,8 @@ previews in its place."
   "Display BUFFER in a left sidebar of COLUMNS and preserve its width."
   (let ((window (display-buffer-in-side-window
                  buffer `((side . left) (slot . 0) (window-width . ,columns)))))
+    (unless (window-live-p window)
+      (user-error "No sidebar: `window-sides-slots' allows no window on the left"))
     ;; A reused sidebar keeps its previous width unless explicitly resized.
     (window-preserve-size window t nil)
     (window-resize window (window-resizable window (- columns (window-total-width window)) t) t)

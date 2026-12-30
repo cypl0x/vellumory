@@ -133,8 +133,8 @@ shows its line highlighted."
          (process (vellumory--with-document-text (lambda (text) (setq pages text))))
          (patience 20))
     (unless pages (message "Extracting the document's text…"))
-    ;; While the extraction runs; then a moment for its sentinel.  A failed
-    ;; one never calls back (a document that needs a password, for one).
+    ;; While the extraction runs; then a moment for its sentinel, which has no
+    ;; text to give if it failed.
     (while (and (not pages) (processp process)
                 (or (process-live-p process) (> (cl-decf patience) 0)))
       (accept-process-output nil 0.05))

@@ -217,8 +217,10 @@ heights.  FORWARD goes on in the document, otherwise back."
         (plist-put turn :timer
                    (run-at-time 0 (/ 1.0 60)
                                 (lambda ()
-                                  (when (buffer-live-p buffer)
-                                    (with-current-buffer buffer (vellumory-book--ask turn buffer))))))))))
+                                  (if (buffer-live-p buffer)
+                                      (with-current-buffer buffer (vellumory-book--ask turn buffer))
+                                    ;; Killed in the middle of the turn, by a program.
+                                    (cancel-timer (plist-get turn :timer))))))))))
 
 (defun vellumory-book--ask (turn buffer)
   "Ask for the frame TURN is at in BUFFER, unless one is under way; end it in time."

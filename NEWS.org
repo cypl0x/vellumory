@@ -35,6 +35,20 @@ where the prebuilt archives are.
   original; long names of attachments and long addresses in reading mode are
   whole; the same bytes named =.txt= and =.html= have pictures of their own; one
   overlong page label no longer hides the contents.
+- Corrected, from a review of the reader.  Windows: with a document in several,
+  zooming, colours, the book view and reading it anew leave each at its place;
+  a search shows its matches in the window it was begun in; an indirect clone
+  (~C-x 4 c~) is refused, as killing it closed the document.  Files: ~r~ reads
+  a remote or compressed file that changed; one is watched again after its
+  directory was deleted and made anew; a text selection goes when the text
+  changes; the worker no longer keeps the first document's directory in use, and
+  with it a disk from being unmounted.  Lists of matches: ~RET~ goes to
+  the very match, not the first like it on the page; password documents
+  are searched, and one that cannot be read no longer keeps the list of several
+  from coming.  Org: exported links have a proper address, and ~pdf:~ links
+  keep their height when they open the document.  Colours: no black pages
+  when a text terminal is the selected frame; cleared colours and views stay
+  cleared.  A presentation is sharp on a projector of another scale.
 - Corrected: with ~vellumory-reflow-narrow-width~ set, a document opened in a
   narrow window could stay on its pages until the window changed its size.
 - Under Wayland a jump or page turn shows the sharp page at once where an empty

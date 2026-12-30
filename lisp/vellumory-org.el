@@ -48,6 +48,7 @@
 (declare-function vellumory--reading-position "vellumory" (&optional window))
 (declare-function vellumory--restore-position "vellumory" (position &optional window))
 (declare-function vellumory--refresh "vellumory" (&optional force))
+(declare-function xml-escape-string "xml" (string &optional noerror))
 (declare-function vellumory--page-description "vellumory-navigation" (page))
 (declare-function vellumory-selection-text "vellumory-select" ())
 (declare-function vellumory--remember-position "vellumory-select" ())
@@ -61,20 +62,22 @@
          (y (and (nth 2 parts) (string-to-number (nth 2 parts)))))
     (list file page y)))
 
-(defun vellumory-org--visit (file page y)
+(defun vellumory-org--visit (file page y &optional share)
   "Show FILE at zero-based PAGE, Y points from the page top; return its buffer.
-A nil PAGE or Y counts as 0.  A laid-out document first remembers the
+A nil PAGE or Y counts as 0; SHARE, a fraction of the page's height, comes
+before Y.  A laid-out document first remembers the
 position left for `vellumory-history-back'; one still opening goes there
 once it is laid out."
-  (let ((buffer (vellumory--open-document (expand-file-name file))))
+  (let ((buffer (vellumory--open-document (expand-file-name file)))
+        (place `((page . ,(or page 0)) (y . ,(or y 0)) ,@(and share `((y-share . ,share))))))
     (with-current-buffer buffer
       (let ((go (lambda ()
                   (vellumory--remember-position)
-                  (vellumory--restore-position `((page . ,(or page 0)) (y . ,(or y 0))))
+                  (vellumory--restore-position place)
                   (vellumory--refresh t))))
         (if vellumory--pages (funcall go)
           ;; The document is still opening: go there once it is laid out.
-          (setq-local vellumory--pending-position `((page . ,(or page 0)) (y . ,(or y 0)))))))
+          (setq-local vellumory--pending-position place))))
     buffer))
 
 (defun vellumory-org-follow (path _arg)
@@ -94,7 +97,7 @@ once it is laid out."
 (defun vellumory-org-store ()
   "Store a link to the exact reading position."
   (when (derived-mode-p 'vellumory-mode)
-    (let* ((position (vellumory--reading-position))
+    (let* ((position (or (vellumory--reading-position) (user-error "The document is still opening")))
            (page (alist-get 'page position)) (y (alist-get 'y position))
            (file (abbreviate-file-name (vellumory--document-file)))
            (selected (vellumory-selection-text))
@@ -109,17 +112,28 @@ once it is laid out."
                             :link (format "vellumory:%s::%d::%.1f" file (1+ page) y)
                             :description description))))
 
+(defun vellumory-org--address (file)
+  "FILE as an address in an exported document.
+A relative name stays one, as Org leaves its own file links."
+  (if (string-match-p "\\`[~/]" file) (concat "file://" (vellumory-org--encoded (expand-file-name file)))
+    (vellumory-org--encoded file)))
+
+(defun vellumory-org--encoded (name)
+  "NAME with what an address cannot have, and quotes and ampersands, encoded."
+  (url-hexify-string name (append "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.~/+=,@" nil)))
+
 (defun vellumory-org-export (path description backend _info)
   "Export a `vellumory:' link PATH for BACKEND as a link to its page.
 DESCRIPTION, or else PATH, is the link text.  Backends other than HTML,
 Markdown and LaTeX get the text alone."
-  (pcase-let ((`(,file ,page ,_) (vellumory-org--parse path)))
-    (let ((target (if page (format "%s#page=%d" file (1+ page)) file))
-          (text (or description path)))
-      (pcase backend
-        ((or 'html 'md) (format "<a href=\"%s\">%s</a>" target text))
-        ('latex (format "\\href{%s}{%s}" target text))
-        (_ text)))))
+  (pcase-let* ((`(,file ,page ,_) (vellumory-org--parse path))
+               (target (concat (vellumory-org--address file) (and page (format "#page=%d" (1+ page))))))
+    (pcase backend
+      ((or 'html 'md) (format "<a href=\"%s\">%s</a>" target (or description (xml-escape-string path))))
+      ;; As Org writes it: also within another command's argument.
+      ('latex (format "\\href{%s}{%s}" (replace-regexp-in-string "[%#]" "\\\\\\&" target)
+                      (or description (replace-regexp-in-string "[%#&_$]" "\\\\\\&" path))))
+      (_ (or description path)))))
 
 (defun vellumory-org-complete (&optional _arg)
   "Complete a `vellumory:' link to a document and page."
@@ -176,14 +190,8 @@ Annotation (;;) and search (??) suffixes open the page."
          (file (car parts))
          (place (or (cadr parts) ""))
          (page (and (string-match "\\`\\([0-9]+\\)" place) (1- (string-to-number (match-string 1 place)))))
-         (fraction (and (string-match "\\+\\+\\([0-9.]+\\)" place) (string-to-number (match-string 1 place))))
-         (buffer (vellumory-org--visit file page 0)))
-    (when (and fraction page)
-      (with-current-buffer buffer
-        (when vellumory--pages
-          (let ((height (alist-get 'height (aref vellumory--pages page))))
-            (vellumory--restore-position `((page . ,page) (y . ,(* fraction height))))
-            (vellumory--refresh t)))))))
+         (fraction (and (string-match "\\+\\+\\([0-9.]+\\)" place) (string-to-number (match-string 1 place)))))
+    (vellumory-org--visit file page 0 (and page fraction (min 1.0 fraction)))))
 
 (unless (assoc "pdf" org-link-parameters)
   (org-link-set-parameters "pdf" :follow #'vellumory-org-follow-pdftools))

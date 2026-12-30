@@ -104,12 +104,19 @@ the selected frame's monitor."
   (when-let* ((window (vellumory-present--window)))
     (vellumory-present--geometry page (window-body-width window t) (window-body-height window t))))
 
+(defun vellumory-present--scale ()
+  "Device pixels per pixel where this presentation is shown.
+That can be a projector beside a sharper or coarser screen with the reader."
+  (let ((window (vellumory-present--window)))
+    (if (and window (fboundp 'frame-scale-factor)) (max 1.0 (frame-scale-factor (window-frame window)))
+      (buffer-local-value 'vellumory--scale vellumory-present--source))))
+
 (defun vellumory-present--render (page width height priority callback)
   "Render PAGE to fill WIDTH × HEIGHT logical pixels, at PRIORITY.
 CALLBACK gets the path of the raster, which has exactly the device pixels
 it is drawn on: an image Emacs must rescale, even by one row, took 60 ms
 instead of 6 to draw (pgtk, 1278 × 958)."
-  (let* ((scale (buffer-local-value 'vellumory--scale vellumory-present--source))
+  (let* ((scale (vellumory-present--scale))
          (device (max 1 (round (* scale width)))) (rows (max 1 (round (* scale height)))))
     (with-current-buffer vellumory-present--source
       (vellumory--rpc "render" `((page . ,page) (width . ,device) (top . 0) (bottom . ,rows)
@@ -132,7 +139,7 @@ instead of 6 to draw (pgtk, 1278 × 958)."
 (defun vellumory-present--image (page path w h)
   "PAGE's raster at PATH as an image drawn W × H, its links clickable."
   (create-image path 'pbm nil :scale 1.0 :width w :height h :ascent 100
-                :transform-smoothing (/= (buffer-local-value 'vellumory--scale vellumory-present--source) 1.0)
+                :transform-smoothing (/= (vellumory-present--scale) 1.0)
                 :map (vellumory-present--link-map page w)))
 
 (defun vellumory-present--draw-rows (page rows images left top)
@@ -308,7 +315,7 @@ when the presentation's generation is no longer GENERATION."
                           (scale . ,(or (alist-get 'scale transition) 1.0))
                           (opaque . ,(if (eq (alist-get 'opaque transition) t) t :false))
                           (priority . 0)))
-               (scale (buffer-local-value 'vellumory--scale vellumory-present--source))
+               (scale (vellumory-present--scale))
                (canvas (and vellumory-present-canvas (image-type-available-p 'canvas)))
                (request (if canvas
                             `((format . "argb")
@@ -468,6 +475,8 @@ same size is on screen."
   (unless (buffer-live-p vellumory-present--source)
     (kill-buffer (current-buffer))
     (user-error "The presented document has been closed"))
+  ;; The document may have fewer pages than when this one was shown.
+  (setq vellumory-present--page (max 0 (min vellumory-present--page (1- (length (vellumory-present--pages))))))
   (vellumory-present--paint)
   (let ((generation (cl-incf vellumory-present--generation))
         (buffer (current-buffer)) (page vellumory-present--page)

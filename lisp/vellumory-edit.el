@@ -40,7 +40,7 @@
 (defvar vellumory--current-page)
 (defvar vellumory--password)
 (defvar vellumory--signed)
-(declare-function vellumory-reload "vellumory" ())
+(declare-function vellumory-reload "vellumory" (&optional keep))
 (declare-function vellumory--document-file "vellumory" ())
 (declare-function vellumory--choose "vellumory-install" (prompt collection))
 (declare-function vellumory-open "vellumory" (file &optional no-select))
@@ -503,7 +503,7 @@ is written to the process's standard input."
   "Reload the document and its history buffers, then report RESULT.
 RESULT says whether the edit changed the document and names the state
 it led to."
-  (vellumory-reload)
+  (vellumory-reload t)
   (vellumory--history-refresh-buffers)
   (when (fboundp (quote vellumory--details-refresh-buffers)) (vellumory--details-refresh-buffers))
   (let ((node (alist-get 'node result)))

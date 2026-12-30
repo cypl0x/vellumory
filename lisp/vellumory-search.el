@@ -143,12 +143,14 @@ is not continuous motion: the match's page renders sharp at once."
          (indices (number-sequence 0 (1- count))) index)
     (when (< direction 0) (setq indices (nreverse indices)))
     (setq index
-          (cl-find-if
+          (if (and first (plist-get job :nth) (> count 0)) (min (plist-get job :nth) (1- count))
+           (cl-find-if
            (lambda (i)
              (or (not first)
                  (if (integerp after) (if (> direction 0) (> i after) (< i after))
                    (if (> direction 0) (>= (vellumory--hit-top (aref hits i)) threshold)
-                     (<= (vellumory--hit-top (aref hits i)) threshold))))) indices))
+                     (<= (vellumory--hit-top (aref hits i)) threshold)))))
+            indices)))
     (cond
      ;; We cannot silently jump over omitted matches, particularly in reverse.
      ((and (alist-get 'truncated result) (or (null index) (< direction 0)))
@@ -282,7 +284,9 @@ page by page, wrapping around the document."
                            (if current (car current) (alist-get 'page position))))))
     (setq vellumory--search-job
           (list :page page :direction direction :first t :remaining (1+ (length vellumory--pages))
-                :after (cdr current) :y (or (alist-get 'y position) 0)))
+                :after (cdr current) :y (or (alist-get 'y position) 0)
+                ;; Which of the page's matches, for a list that knows it.
+                :nth (alist-get 'nth origin)))
     (vellumory--pump)))
 
 (defun vellumory--search-again (direction)
@@ -428,6 +432,7 @@ With prefix SENSITIVE, respect case."
 ;;;; Occur: every matching line of the document, by page
 
 (defvar vellumory-program)
+(defvar vellumory--password)
 (defvar vellumory--source-file)
 (defvar vellumory--file)
 (defvar-local vellumory--document-text nil "(HASH . vector of page texts), once fetched.")
@@ -441,45 +446,73 @@ Point then rests on the first match, which `next-error' shows first.")
 Twice as many are shown after it."
   :type 'natnum :group 'vellumory)
 
+(defun vellumory--text-process (file password callback)
+  "Read the text of FILE, which PASSWORD opens if non-nil, with the worker program.
+CALLBACK gets a vector of the pages' texts, or nil if it could not be read."
+  (let* ((default-directory (vellumory--existing-directory)) (output (generate-new-buffer " *vellumory-text*"))
+         (password (and password (not (string-empty-p password)) password))
+         (process
+          (make-process
+           :name "vellumory-text" :buffer output :noquery t :connection-type 'pipe
+           :command `(,vellumory-program "text" ,@(and password '("--password-stdin")) ,file)
+           :stderr (get-buffer-create " *vellumory-text-errors*")
+           :sentinel
+           (lambda (process _event)
+             (unless (process-live-p process)
+               (let ((pages (and (zerop (process-exit-status process)) (buffer-live-p output)
+                                 (with-current-buffer output
+                                   (vconcat (split-string (decode-coding-string (buffer-string) 'utf-8) "\f"))))))
+                 (when (buffer-live-p output) (kill-buffer output))
+                 (funcall callback pages)))))))
+    (when password
+      (process-send-string process (concat password "\n"))
+      (process-send-eof process))
+    process))
+
 (defun vellumory--with-document-text (callback)
-  "Call CALLBACK with a vector of every page's text, fetched once per content."
+  "Call CALLBACK with a vector of every page's text, fetched once per content.
+It gets nil if the text cannot be read, or the document is closed meanwhile."
   (if (equal (car vellumory--document-text) vellumory--hash)
       (funcall callback (cdr vellumory--document-text))
-    (let ((source (current-buffer)) (hash vellumory--hash)
-          (output (generate-new-buffer " *vellumory-text*")))
-      (let ((default-directory (vellumory--existing-directory)))
-        (make-process
-         :name "vellumory-text" :buffer output :noquery t :connection-type 'pipe
-         :command (list vellumory-program "text" (or vellumory--source-file vellumory--file))
-         :stderr (get-buffer-create " *vellumory-text-errors*")
-         :sentinel
-         (lambda (process _event)
-           (unless (process-live-p process)
-             (let ((pages (with-current-buffer output
-                            (vconcat (split-string (decode-coding-string (buffer-string) 'utf-8) "\f")))))
-               (kill-buffer output)
-               (if (not (zerop (process-exit-status process)))
-                   (message "Vellumory: the text could not be extracted")
-                 (when (buffer-live-p source)
-                   (with-current-buffer source
-                     (setq vellumory--document-text (cons hash pages))
-                     (funcall callback pages))))))))))))
+    (let ((source (current-buffer)) (hash vellumory--hash))
+      (vellumory--text-process
+       (or vellumory--source-file vellumory--file) vellumory--password
+       (lambda (pages)
+         (unless pages (message "Vellumory: the text could not be extracted"))
+         (if (not (buffer-live-p source)) (funcall callback nil)
+           (with-current-buffer source
+             (when pages (setq vellumory--document-text (cons hash pages)))
+             (funcall callback pages))))))))
 
 (defun vellumory--occur-matches (pages regexp)
-  "Lines of PAGES matching REGEXP: (PAGE LINE START END) each, in order.
-Case folds unless REGEXP has upper case, as `occur' decides."
+  "Lines of PAGES matching REGEXP: (PAGE LINE START END BEFORE) each, in order.
+BEFORE is (TEXT . COUNT), the page's text and how many of its lines come
+before this one, for `vellumory--occur-nth'.  Case folds unless REGEXP has
+upper case, as `occur' decides."
   (let ((case-fold-search (and case-fold-search (isearch-no-upper-case-p regexp t))) matches)
     (dotimes (page (length pages))
-      (dolist (line (split-string (aref pages page) "\n" t "[ \t]+"))
-        (let ((start 0))
-          (while (and (< start (length line)) (string-match regexp line start))
-            (push (list page line (match-beginning 0) (match-end 0)) matches)
-            (setq start (max (1+ (match-beginning 0)) (match-end 0)))))))
+      (let ((count 0))
+        (dolist (line (split-string (aref pages page) "\n" t "[ \t]+"))
+          (let ((start 0))
+            (while (and (< start (length line)) (string-match regexp line start))
+              (push (list page line (match-beginning 0) (match-end 0) (cons (aref pages page) count)) matches)
+              (setq start (max (1+ (match-beginning 0)) (match-end 0)))))
+          (cl-incf count))))
     (nreverse matches)))
 
-(defun vellumory--occur-insert (page label line start end file)
+(defun vellumory--occur-nth (match line start before)
+  "How many times MATCH is on its page before the one at START of LINE.
+BEFORE is as `vellumory--occur-matches' returns it."
+  (let ((case-fold-search nil) (regexp (regexp-quote match)) (nth 0))
+    (cl-flet ((in (text) (let ((from 0)) (while (string-match regexp text from) (cl-incf nth) (setq from (match-end 0))))))
+      (cl-loop for text in (split-string (car before) "\n" t "[ \t]+") repeat (cdr before) do (in text))
+      (in (substring line 0 start)))
+    nth))
+
+(defun vellumory--occur-insert (page label line start end before file)
   "Insert a match of LINE from START to END on PAGE (shown as LABEL), in context.
-FILE names its document when the list spans several."
+BEFORE is as in `vellumory--occur-matches'.  FILE names its document when
+the list spans several."
   ;; Extracted text has a paragraph per line: show the match in context.
   (let* ((from (max 0 (- start vellumory-occur-context)))
          (to (min (length line) (+ end (* 2 vellumory-occur-context))))
@@ -487,7 +520,7 @@ FILE names its document when the list spans several."
          (offset (- (if (> from 0) 1 0) from)))
     (add-face-text-property (+ start offset) (+ end offset) 'match nil text)
     (insert (propertize (format "%7s: " (concat "p. " label)) 'face 'shadow)
-            (propertize text 'vellumory-occur (list page (substring line start end) file))
+            (propertize text 'vellumory-occur (list page (substring line start end) file line start before))
             "\n")))
 
 (defun vellumory--occur-render (source regexp matches)
@@ -497,9 +530,9 @@ A header counts the matches and their pages; point goes to the first."
     (erase-buffer)
     (insert (propertize (format "%d matches for “%s” on %d pages\n" (length matches) regexp pages)
                         'face 'bold))
-    (pcase-dolist (`(,page ,line ,start ,end) matches)
+    (pcase-dolist (`(,page ,line ,start ,end ,before) matches)
       (vellumory--occur-insert page (with-current-buffer source (vellumory--page-description page))
-                               line start end nil))
+                               line start end before nil))
     (goto-char (point-min))
     (forward-line 1)
     (setq vellumory--occur-fresh t)))
@@ -515,20 +548,7 @@ from a reader showing it, else from the command line."
                          (buffer-list))))
     (if open
         (with-current-buffer open (vellumory--with-document-text callback))
-      (let ((output (generate-new-buffer " *vellumory-text*")))
-        (let ((default-directory (vellumory--existing-directory)))
-          (make-process
-           :name "vellumory-text" :buffer output :noquery t :connection-type 'pipe
-           :command (list vellumory-program "text" (expand-file-name file))
-           :stderr (get-buffer-create " *vellumory-text-errors*")
-           :sentinel
-           (lambda (process _event)
-             (unless (process-live-p process)
-               (let ((pages (and (zerop (process-exit-status process))
-                                 (with-current-buffer output
-                                   (vconcat (split-string (decode-coding-string (buffer-string) 'utf-8) "\f"))))))
-                 (kill-buffer output)
-                 (funcall callback pages))))))))))
+      (vellumory--text-process (expand-file-name file) nil callback))))
 
 (defun vellumory--occur-files ()
   "Documents to search: Dired's marked files there, else every open document."
@@ -577,9 +597,9 @@ at a time.  RET or \\<global-map>\\[next-error] opens a match\\='s document ther
                             (when-let* ((matches (aref results index)))
                               (insert "\n" (propertize (abbreviate-file-name (aref files index)) 'face 'bold)
                                       (propertize (format "  %d" (length matches)) 'face 'shadow) "\n")
-                              (pcase-dolist (`(,page ,line ,start ,end) matches)
+                              (pcase-dolist (`(,page ,line ,start ,end ,before) matches)
                                 (vellumory--occur-insert page (number-to-string (1+ page)) line start end
-                                                         (aref files index)))))
+                                                         before (aref files index)))))
                           (goto-char (point-min)))
                         (setq next-error-last-buffer (current-buffer))
                         (display-buffer (current-buffer)))
@@ -612,7 +632,9 @@ at a time.  RET or \\<global-map>\\[next-error] opens a match\\='s document ther
       (unless (memq last-command '(next-error previous-error next-error-no-select previous-error-no-select))
         (vellumory--remember-position))
       (vellumory-search-clear)
-      (vellumory--search-begin (cadr match) t `((page . ,(car match)) (y . 0))))))
+      (vellumory--search-begin (cadr match) t
+                               `((page . ,(car match)) (y . 0)
+                                 (nth . ,(vellumory--occur-nth (cadr match) (nth 3 match) (nth 4 match) (nth 5 match))))))))
 
 (defun vellumory--occur-next-error (count reset)
   "Show the COUNTth next match in the reader, as `next-error-function'.
@@ -665,9 +687,10 @@ argument (ALL), every open document: `vellumory-occur-documents'."
   (let ((source (current-buffer)) (name (format "*Occur: %s*" (buffer-name))))
     (vellumory--with-document-text
      (lambda (pages)
-       (let ((matches (vellumory--occur-matches pages regexp)) (buffer nil))
+       (let ((matches (and (buffer-live-p source) (vellumory--occur-matches pages regexp))) (buffer nil))
          (if (null matches)
-             (message "No lines match %s" regexp)
+             ;; Without the text, that is what was said already.
+             (when pages (message "No lines match %s" regexp))
            (setq buffer (get-buffer-create name))
            (with-current-buffer buffer
              (vellumory-occur-mode)

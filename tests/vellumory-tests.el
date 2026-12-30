@@ -759,9 +759,14 @@ One at a time, each once, and not while something in view is missing."
         (should (equal (alist-get 'blend overlay) "normal"))
         (should (= (aref (aref (alist-get 'palette overlay) 2) 3) 110)))
       (setq vellumory-theme 'tint)
-      (let ((theme (vellumory--theme-params)))
-        (should (natnump (alist-get 'fg theme)))
-        (should (natnump (alist-get 'bg theme)))))))
+      (cl-letf (((symbol-function 'face-foreground) (lambda (&rest _) "white"))
+                ((symbol-function 'face-background) (lambda (&rest _) "black"))
+                ((symbol-function 'color-name-to-rgb)
+                 (lambda (name &rest _) (pcase name ("white" '(1.0 1.0 1.0)) ("black" '(0.0 0.0 0.0))))))
+        (should (equal (vellumory--theme-params) '((fg . #xffffff) (bg . 0))))
+        ;; A terminal that does not tell its colours: the original, not black on black.
+        (cl-letf (((symbol-function 'face-background) (lambda (&rest _) "unspecified-bg")))
+          (should-not (vellumory--theme-params)))))))
 
 (ert-deftest vellumory-thumbnails-use-only-spare-capacity ()
   (with-temp-buffer
@@ -2241,8 +2246,8 @@ without veraPDF the list says what is missing."
   (require 'vellumory-org)
   (should (equal (vellumory-org--parse "~/a.pdf::12::340.5") '("~/a.pdf" 11 340.5)))
   (should (equal (vellumory-org--parse "~/a.pdf") '("~/a.pdf" nil nil)))
-  (should (equal (vellumory-org-export "/d/a.pdf::3" "See" 'html nil) "<a href=\"/d/a.pdf#page=3\">See</a>"))
-  (should (equal (vellumory-org-export "/d/a.pdf::3" "See" 'latex nil) "\\href{/d/a.pdf#page=3}{See}"))
+  (should (equal (vellumory-org-export "/d/a.pdf::3" "See" 'html nil) "<a href=\"file:///d/a.pdf#page=3\">See</a>"))
+  (should (equal (vellumory-org-export "/d/a.pdf::3" "See" 'latex nil) "\\href{file:///d/a.pdf\\#page=3}{See}"))
   (let* ((program (getenv "VELLUMORY_TEST_PROGRAM")) (source (getenv "VELLUMORY_TEST_PDF"))
          (vellumory-program program)
          (vellumory-state-directory (make-temp-file "vellumory-org-state-" t)))
@@ -2267,8 +2272,13 @@ without veraPDF the list says what is missing."
           (vellumory-org-follow (concat source "::2::64") nil)
           (should (equal restored '((page . 1) (y . 64))))
           (vellumory-org-follow-pdftools (concat source "::3++0.5") nil)
-          ;; Page 3 is cropped to 568 × 748 points: half its height is 374.
-          (should (equal restored '((page . 2) (y . 374.0))))))
+          (should (equal restored '((page . 2) (y . 0) (y-share . 0.5)))))
+        ;; Page 3 is cropped to 568 × 748 points: half its height is 374.
+        (with-current-buffer buffer
+          (let (sought)
+            (cl-letf (((symbol-function 'vellumory--seek) (lambda (offset &rest _) (setq sought offset))))
+              (vellumory--restore-position restored)
+              (should (= sought (vellumory--offset-of 2 374.0)))))))
       (kill-buffer buffer))
     (delete-directory vellumory-state-directory t)))
 
@@ -6099,3 +6109,179 @@ only, and a batch Emacs never downloads one."
           (goto-char (point-min))
           (search-forward "[[")
           (should (equal odd (org-element-property :path (org-element-context)))))))))
+
+(defun vellumory-test--changed-copy (source file)
+  "Write SOURCE with a comment at its end as FILE: other bytes, the same pages."
+  (with-temp-buffer
+    (set-buffer-multibyte nil)
+    (insert-file-contents-literally source)
+    (goto-char (point-max))
+    (insert "\n% changed\n")
+    (let ((coding-system-for-write 'no-conversion)) (write-region nil nil (concat file ".new") nil 'silent)))
+  (rename-file (concat file ".new") file t))
+
+(defmacro vellumory-test--with-document (buffer file &rest body)
+  "Run BODY in BUFFER, a reader on FILE, a copy of the test document, shown."
+  (declare (indent 2) (debug (symbolp symbolp body)))
+  `(let* ((program (getenv "VELLUMORY_TEST_PROGRAM")) (source (getenv "VELLUMORY_TEST_PDF"))
+          (directory (file-name-as-directory (make-temp-file "vellumory-document-" t)))
+          (vellumory-state-directory (expand-file-name "state" directory))
+          (vellumory-program program)
+          (,file (expand-file-name "build/doc.pdf" directory)))
+     (skip-unless (and program source))
+     (make-directory (file-name-directory ,file))
+     (copy-file source ,file)
+     (let ((,buffer (vellumory-open ,file t)))
+       (unwind-protect
+           (save-window-excursion
+             (delete-other-windows)
+             (switch-to-buffer ,buffer)
+             (should (vellumory-test--wait (lambda () (eq vellumory--navigation-state 'ready))))
+             ,@body)
+         (when (buffer-live-p ,buffer) (kill-buffer ,buffer))
+         (delete-directory directory t)))))
+
+(ert-deftest vellumory-layout-keeps-the-place-of-every-window ()
+  (vellumory-test--with-document buffer _file
+    (let ((other (split-window)))
+      (cl-flet ((pages () (mapcar (lambda (window) (alist-get 'page (vellumory--reading-position window)))
+                                  (list (selected-window) other))))
+        (vellumory--restore-position '((page . 1) (y . 0)) (selected-window))
+        (vellumory--restore-position '((page . 2) (y . 0)) other)
+        (vellumory--note-windows)
+        (let ((before (pages)))
+          (should-not (equal (car before) 0))
+          (should-not (equal (cadr before) 0))
+          (vellumory-zoom-in)
+          (should (equal before (pages)))
+          (vellumory-night-mode 'toggle)
+          (should (equal before (pages)))
+          (let ((generation vellumory--generation))
+            (vellumory-reload)
+            (should (vellumory-test--wait (lambda () (/= generation vellumory--generation)))))
+          (should (equal before (pages))))))))
+
+(ert-deftest vellumory-layout-does-not-ask-about-a-changed-file ()
+  (vellumory-test--with-document buffer file
+    (setq-local vellumory-watch-file nil)
+    (when vellumory--reload-timer (cancel-timer vellumory--reload-timer))
+    (set-file-times file (time-add nil 100))
+    (should-not (verify-visited-file-modtime))
+    (cl-letf (((symbol-function 'ask-user-about-supersession-threat) (lambda (_) (error "Asked"))))
+      (vellumory-zoom-in))
+    ;; And the change is still one: `r' unpacks or fetches the file again.
+    (should-not (verify-visited-file-modtime))))
+
+(ert-deftest vellumory-buffers-are-not-cloned ()
+  (vellumory-test--with-document buffer _file
+    (should-error (clone-indirect-buffer nil nil))
+    (should-error (clone-buffer))
+    ;; Made by other means, its end leaves the document alone.
+    (let ((clone (make-indirect-buffer buffer "clone" t)))
+      (kill-buffer clone)
+      (should (process-live-p vellumory--process))
+      (should vellumory--pages))))
+
+(ert-deftest vellumory-reload-clears-a-selection-of-another-text ()
+  (vellumory-test--with-document buffer file
+    (cl-flet ((select () (setq vellumory--selection '((0 "words" [])))))
+      (dolist (case '((nil . nil) (t . t)))
+        (let ((hash vellumory--hash))
+          (select)
+          (vellumory-test--changed-copy file file)
+          (vellumory-reload (car case))
+          (should (vellumory-test--wait (lambda () (not (equal hash vellumory--hash)))))
+          (should (eq (cdr case) (and vellumory--selection t))))))))
+
+(ert-deftest vellumory-watch-outlives-its-directory ()
+  (skip-unless vellumory-test--batch-watch-ok)
+  (vellumory-test--with-document buffer file
+    (skip-unless vellumory--watch)
+    ;; The worker does not hold the directory, which would never be gone.
+    (when (file-directory-p "/proc/self")
+      (should (equal "/" (file-truename (format "/proc/%d/cwd" (process-id vellumory--worker))))))
+    (cl-flet ((events (predicate seconds)
+                (let ((deadline (+ (float-time) seconds)))
+                  (while (and (not (funcall predicate)) (< (float-time) deadline))
+                    (let ((event (read-event nil nil .05)))
+                      (when (eq (car-safe event) 'file-notify) (file-notify-handle-event event))))
+                  (funcall predicate))))
+      (delete-directory (file-name-directory file) t)
+      (should (events (lambda () (null vellumory--watch)) 5))
+      (make-directory (file-name-directory file))
+      (let ((hash vellumory--hash))
+        (vellumory-test--changed-copy source file)
+        (should (events (lambda () (not (equal hash vellumory--hash))) 8)))
+      (should (file-notify-valid-p vellumory--watch)))))
+
+(ert-deftest vellumory-saved-state-has-each-key-once ()
+  (with-temp-buffer
+    (let* ((vellumory-state-directory (make-temp-file "vellumory-keys-" t)))
+      (unwind-protect
+          (progn
+            (setq vellumory--source-file "/d/a.pdf" vellumory--file "/d/a.pdf" vellumory--pages [t t]
+                  vellumory--last-position '((page . 1) (y . 2.0) (theme . "invert") (book . "book")))
+            (vellumory--save-position)
+            (with-temp-buffer
+              (insert-file-contents (car (directory-files vellumory-state-directory t "json\\'")))
+              ;; The colours were cleared since: they do not come back.
+              (should-not (search-forward "theme" nil t))))
+        (delete-directory vellumory-state-directory t)))))
+
+(ert-deftest vellumory-night-mode-says-what-is-shown ()
+  (with-temp-buffer
+    (vellumory--adopt-saved-theme '((theme . "invert")))
+    (should vellumory-night-mode)
+    (vellumory--adopt-saved-theme '((theme . "original")))
+    (should-not vellumory-night-mode)))
+
+(ert-deftest vellumory-occur-finds-the-very-match ()
+  (let* ((page "apple pie\n  \n an apple, an apple \nApple")
+         (matches (vellumory--occur-matches (vector page) "apple")))
+    (should (equal '(0 1 2 0)
+                   (mapcar (pcase-lambda (`(,_ ,line ,start ,end ,before))
+                             (vellumory--occur-nth (substring line start end) line start before))
+                           matches))))
+  (vellumory-test--with-document buffer _file
+    (let (occur)
+      (unwind-protect
+          (progn
+            (cl-letf (((symbol-function 'display-buffer) #'ignore)) (vellumory-occur "text"))
+            (should (vellumory-test--wait
+                     (lambda () (and (setq occur (get-buffer (format "*Occur: %s*" (buffer-name buffer))))
+                                     (buffer-local-value 'vellumory--occur-source occur)))))
+            (dolist (line '(4 2))
+              (with-current-buffer occur
+                (goto-char (point-min))
+                (forward-line line)
+                (save-current-buffer
+                  (cl-letf (((symbol-function 'pop-to-buffer) #'set-buffer)) (vellumory-occur-goto))))
+              (should (vellumory-test--wait (lambda () vellumory--search-current)))
+              (should (equal vellumory--search-current (cons 0 (1- line))))))
+        (when (buffer-live-p occur) (kill-buffer occur))))))
+
+(ert-deftest vellumory-occur-goes-on-without-a-document-it-cannot-read ()
+  (let* ((program (getenv "VELLUMORY_TEST_PROGRAM")) (source (getenv "VELLUMORY_TEST_PDF"))
+         (vellumory-program program) (bad (make-temp-file "vellumory-bad-" nil ".pdf" "not a PDF")) shown)
+    (skip-unless (and program source))
+    (unwind-protect
+        (cl-letf (((symbol-function 'display-buffer) (lambda (buffer &rest _) (setq shown buffer))))
+          (vellumory-occur-documents "Line 1: text" (list bad source))
+          (should (vellumory-test--wait (lambda () shown)))
+          (with-current-buffer shown
+            (should (string-match-p "in 1 of 2 documents" (buffer-string)))))
+      (when shown (kill-buffer shown))
+      (delete-file bad))))
+
+(ert-deftest vellumory-org-export-writes-an-address ()
+  (require 'vellumory-org)
+  (should (equal (vellumory-org-export "~/a & \"b\".pdf::7" "x" 'html nil)
+                 (format "<a href=\"file://%s/a%%20%%26%%20%%22b%%22.pdf#page=7\">x</a>" (expand-file-name "~"))))
+  (should (equal (vellumory-org-export "papers/ü.pdf" nil 'html nil) "<a href=\"papers/%C3%BC.pdf\">papers/ü.pdf</a>"))
+  (should (equal (vellumory-org-export "/d/a b_c.pdf::3" nil 'latex nil)
+                 "\\href{file:///d/a\\%20b_c.pdf\\#page=3}{/d/a b\\_c.pdf::3}")))
+
+(ert-deftest vellumory-commands-say-that-a-document-is-still-opening ()
+  (with-temp-buffer
+    (dolist (command '(vellumory-previous-page vellumory-fit-page vellumory-recenter vellumory-cycle-spread))
+      (should-error (call-interactively command) :type 'user-error))))
