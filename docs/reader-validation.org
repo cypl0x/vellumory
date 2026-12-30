@@ -821,9 +821,32 @@ EMuReader's master (302b500 of 2026-12-17).  It draws on the canvas image type
 that Emacs's master has had since August 2026 (commit d5f515e, for Emacs 32) and
 does not open a document without it: "Invalid image specification" in Emacs
 31.1 and in the 32.0.50 of 2026-08-08 used here.  A canvas takes ARGB pixels
-from Lisp or from a module and is decoded by nobody, so what it does for
-EMuReader, and what it would do for Vellumory's strips, is to be measured in an
-Emacs built from master.
+from Lisp or from a module and is decoded by nobody.
+
+Measured later that evening in an Emacs built from master (3a9e5cd of
+2026-12-04, Lucid on X, from the community's binary cache), the same document
+and script, four runs of each in turn, load 2 to 4:
+
+| Measure                 | Vellumory 0.1.9      | EMuReader's master (302b500) |
+|-------------------------+----------------------+------------------------------|
+| Open: all in view sharp | 95–147 ms            | 154–171 ms                   |
+| Jump: first, sharp      | 2.4–4.7, 9.3–19.3 ms | 11.9–16.1 ms (one jump of three seen) |
+| Key: median, worst      | 4.0–4.4, 6.4–7.0 ms  | 3.7–4.4, 9.1–23.9 ms         |
+| Wheel: median, worst    | 4.3–4.4, 6.3–6.8 ms  | 3.5–4.4, 8.0–9.4 ms          |
+| CPU, 60 steps           | 160–170 ms           | 110–130 ms                   |
+| Resident memory (peak)  | 159–160 (195–200) MiB | 180–185 MiB                 |
+
+With the canvas EMuReader takes about a third less processor time over the
+steps than Vellumory, which still hands Emacs each strip as an image to decode.
+Why the script saw only one of its three jumps there was not looked into.
+
+What a canvas costs for one strip of 1500 by 768 pixels in that Emacs (medians
+of 140, two runs): a new PPM image shown and drawn 6.8 and 7.9 ms; a new canvas
+shown and drawn 9.2 and 9.6 ms; a canvas that is kept, its pixels replaced from
+a string of bytes and drawn again, 2.9 ms.  Loading alone: PPM 4.4 and 5.7 ms, a
+canvas 2.7 and 3.1 ms.  So the 4 to 6 ms a strip, taken for Emacs's floor above,
+is its floor up to Emacs 31; from 32 on canvases that are kept and used again
+go below half of it.  Vellumory does not use them yet.
 
 The wait for the sharp tiles was measured again on 2026-12-27, as they come
 sooner since those in view are asked for first: 20 ms at most, on and off
