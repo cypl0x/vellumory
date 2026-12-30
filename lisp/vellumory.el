@@ -1819,7 +1819,10 @@ margin changed, keeping every window's place."
   (vellumory--update-thumbnails))
 
 (defun vellumory--tick-again (buffer)
-  "Schedule the next refresh of BUFFER, after another second of rest.
+  "Schedule the next refresh of BUFFER, should Emacs go on resting.
+After as long again as it has rested, but a second at least and half a
+minute at most: one a second took 5 ms of processor time each, as long as
+a document was open.
 By an idle timer, which input puts off: while a document is read nothing
 runs between its steps.  On a GTK display a timer whose work is drawn
 within a frame before a key or a wheel notch makes the step's picture
@@ -1831,7 +1834,8 @@ apart at every tenth of them."
   (when (timerp vellumory--timer) (cancel-timer vellumory--timer))
   (setq vellumory--timer
         (and-let* ((idle (current-idle-time)))
-          (run-with-idle-timer (time-add idle 1.0) nil #'vellumory--tick buffer))))
+          (run-with-idle-timer (time-add idle (min 30.0 (max 1.0 (float-time idle))))
+                               nil #'vellumory--tick buffer))))
 
 (defvar-local vellumory--looked nil
   "Non-nil once the reading record was told of this document's pages.")
@@ -1847,7 +1851,7 @@ nothing could be noted yet.  The next `vellumory--tick' does it then."
     (vellumory-reading-look)))
 
 (defun vellumory--tick (buffer)
-  "Refresh BUFFER, and again after every further second Emacs rests.
+  "Refresh BUFFER, and again as Emacs rests on, less and less often.
 Hooks report most changes of the view at once; this catches the rest, and
 so does a refresh 0.5 s after input stopped (`vellumory--idle-timer'),
 which starts these."
@@ -2481,7 +2485,7 @@ it was last saved: QUICK leaves that alone."
 
 (defun vellumory--save-position-rested ()
   "Save the reading position if Emacs has rested two seconds and it changed.
-Called by the refresh that runs every second of rest: no timer of its own, which
+Called by the refresh that runs while Emacs rests: no timer of its own, which
 at a round idle time meets the cursor's blinking and whatever else waits
 for that moment, and a key that comes then is shown a frame late.
 Nor does it wait for the disk, which would hold up such a key: the save

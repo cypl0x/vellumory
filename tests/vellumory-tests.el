@@ -1901,7 +1901,8 @@ only input that comes to rest does."
         (should (= looks 3))))))
 
 (ert-deftest vellumory-refresh-only-while-emacs-rests ()
-  "The repeated refresh is an idle timer a second past the rest so far, or none."
+  "The repeated refresh is an idle timer past the rest so far, or none.
+It comes after a second at first, then ever later, up to half a minute."
   (with-temp-buffer
     (let ((idle 0.2))
       (cl-letf (((symbol-function 'current-idle-time) (lambda () (and idle (seconds-to-time idle)))))
@@ -1914,7 +1915,10 @@ only input that comes to rest does."
                 (setq idle 1.2)
                 (vellumory--tick-again (current-buffer))
                 (should-not (memq first timer-idle-list))
-                (should (< (abs (- (float-time (timer--time vellumory--timer)) 2.2)) 0.01)))
+                (should (< (abs (- (float-time (timer--time vellumory--timer)) 2.4)) 0.01)))
+              (setq idle 100)
+              (vellumory--tick-again (current-buffer))
+              (should (< (abs (- (float-time (timer--time vellumory--timer)) 130)) 0.01))
               ;; Not at rest, as when a command opens a document: nothing by the clock.
               (setq idle nil)
               (vellumory--tick-again (current-buffer))
