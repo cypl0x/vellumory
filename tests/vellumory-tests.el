@@ -5737,6 +5737,10 @@ only, and a batch Emacs never downloads one."
   (vellumory-test--with-record
     (let ((start (- (floor (float-time)) 1000)))
       (vellumory-test--read "/x.pdf" '((1 . 60) (2 . 60) (3 . 2) (4 . 60)) start)
+      ;; A glance at another page does not move the reader's place.
+      (vellumory-test--read "/x.pdf" '((9 . 2)) (+ start 300))
+      ;; Read once: what follows is read by itself, and adds up with it.
+      (should (= 1 (length (vellumory-reading-documents))))
       ;; A line a crash cut short costs only itself.
       (write-region "{\"d\":\"zz\",\"t\":12\n" nil (vellumory-reading-file) t 'quiet)
       (vellumory-test--read "/y.pdf" '((1 . 30) (2 . 30) (4 . 30)) start 4)

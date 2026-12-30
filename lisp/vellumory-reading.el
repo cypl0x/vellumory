@@ -211,7 +211,8 @@ Pages count from 1.  The document is described in the record if it is new."
 SITTINGS are lists (START END ((PAGE . SECONDS)…)), the latest first."
   id file hash title author format (pages 0) status status-time opened page sittings)
 
-(defvar vellumory-reading--cache nil "The record as last read: (FILE TIME SIZE . DOCUMENTS).")
+(defvar vellumory-reading--cache nil
+  "The record as far as it was read: ((FILE INODE) SIZE TABLE), or nil.")
 
 (defun vellumory-reading--take (object table)
   "Enter OBJECT, a line of the record, into TABLE."
@@ -234,7 +235,11 @@ SITTINGS are lists (START END ((PAGE . SECONDS)…)), the latest first."
       (when-let* ((read (alist-get 'r object)) (end (alist-get 'e object)))
         (let ((pages (mapcar (lambda (pair) (cons (aref pair 0) (aref pair 1))) read))
               (last (car (vellumory-doc-sittings document))))
-          (setf (vellumory-doc-page document) (caar (last pages)))
+          ;; A page only passed is not where the reader is.
+          (when-let* ((page (or (car (cl-find-if (lambda (pair) (>= (cdr pair) (car vellumory-reading-page-seconds)))
+                                                 pages :from-end t))
+                                (and (null (vellumory-doc-page document)) (caar (last pages))))))
+            (setf (vellumory-doc-page document) page))
           ;; Lines a pause does not part are one sitting.
           (if (and last (<= 0 (- time (nth 1 last)) vellumory-reading--pause)
                    (equal (vellumory-reading-day time) (vellumory-reading-day (car last))))
@@ -242,24 +247,36 @@ SITTINGS are lists (START END ((PAGE . SECONDS)…)), the latest first."
             (push (list time end pages) (vellumory-doc-sittings document))))))))
 
 (defun vellumory-reading-documents ()
-  "The documents of the record, a list of `vellumory-doc'."
+  "The documents of the record, a list of `vellumory-doc'.
+Of a record that has only grown, just what is new is read: after years it
+is long."
   (let* ((file (vellumory-reading-file)) (attributes (file-attributes file))
-         (state (list file (file-attribute-modification-time attributes) (file-attribute-size attributes))))
-    (cond
-     ((null attributes) nil)
-     ((equal state (car vellumory-reading--cache)) (cdr vellumory-reading--cache))
-     (t
-      (let ((table (make-hash-table :test #'equal)) documents)
-        (with-temp-buffer
-          (let ((coding-system-for-read 'utf-8-unix)) (insert-file-contents file))
-          (while (not (eobp))
-            ;; A line a crash cut short costs itself only.
-            (ignore-errors
-              (vellumory-reading--take (json-parse-buffer :object-type 'alist :null-object nil) table))
-            (forward-line 1)))
+         (size (file-attribute-size attributes)) documents)
+    (when attributes
+      (pcase-let* ((key (list file (file-attribute-inode-number attributes)))
+                   (`(,known ,read ,table) vellumory-reading--cache))
+        (unless (and (equal key known) (<= read size))
+          (setq read 0 table (make-hash-table :test #'equal)))
+        (when (< read size)
+          (with-temp-buffer
+            (set-buffer-multibyte nil)
+            (insert-file-contents-literally file nil read size)
+            ;; Whole lines only: another Emacs may be writing one.
+            (goto-char (point-max))
+            (delete-region (if (search-backward "\n" nil t) (1+ (point)) (point-min)) (point-max))
+            (cl-incf read (buffer-size))
+            (decode-coding-region (point-min) (point-max) 'utf-8-unix)
+            (set-buffer-multibyte t)
+            (goto-char (point-min))
+            (while (not (eobp))
+              (let ((next (line-beginning-position 2)))
+                ;; A line a crash cut short costs itself only.
+                (ignore-errors
+                  (vellumory-reading--take (json-parse-buffer :object-type 'alist :null-object nil) table))
+                (goto-char next)))))
+        (setq vellumory-reading--cache (list key read table))
         (maphash (lambda (_ document) (when (vellumory-doc-file document) (push document documents))) table)
-        (setq vellumory-reading--cache (cons state documents))
-        documents)))))
+        documents))))
 
 ;;;; What it says
 
