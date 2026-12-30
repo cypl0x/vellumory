@@ -786,6 +786,13 @@ included, and 200–230 ms in the plain text (three runs each, the same day).
 Evince's 110–140 ms, measured on 2026-12-27 beside 230 ms for Vellumory, are thus
 less than Emacs needs to scroll text.
 
+At rest, measured finer the same evening (the run time the kernel records in
+=/proc/PID/task/*/schedstat=, every thread of Emacs and of its helper
+processes; the figures above count in steps of 10 ms): in 38 s, from 15 s
+after opening ISO 32000-1, Vellumory took 4.2 and 4.8 ms, DocView 4.9 and 5.2,
+a buffer of plain text 3.8 and 4.5 (0.1.9, Emacs 31.1 on X, two runs each).
+The refreshes that still come at rest take 0.3 to 0.8 ms each.
+
 The wait for the sharp tiles was measured again on 2026-12-27, as they come
 sooner since those in view are asked for first: 20 ms at most, on and off
 in turn, the order swapped each time, ten pairs of runs and then twenty,
