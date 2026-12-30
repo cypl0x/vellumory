@@ -774,6 +774,13 @@ At rest Vellumory looked at its view every second.  It now does so after 1, 3,
 runs).  Evince took neither keys nor wheel notches from the virtual devices, so
 it has no figure here.
 
+What is left of the 60 presses is the window's, not the document's: the same
+Emacs scrolling a buffer of plain text took 800–810 ms, Vellumory 790–830 ms
+(two runs each; without the sidebar the same).  The worker had 10 ms of it.
+About two thirds is system time: some 3,100 page faults a press (2,600 for the
+text), 12 MB of fresh memory, more than twice the window's pixels.  Other
+thresholds for glibc's allocator changed nothing (three pairs of runs).
+
 The wait for the sharp tiles was measured again on 2026-12-27, as they come
 sooner since those in view are asked for first: 20 ms at most, on and off
 in turn, the order swapped each time, ten pairs of runs and then twenty,
