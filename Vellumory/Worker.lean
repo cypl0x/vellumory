@@ -476,8 +476,10 @@ def render (shared : Shared) (opened : Opened) (cookie : Native.Cookie) (params 
   -- Previews and thumbnails are small and asked for on every visit: they are
   -- kept across sessions under their content address. Sharp strips are not.
   let persist := opened.confidential.isNone && (params.getObjValAs? Bool "persist").toOption.getD false
-  let path := if persist then shared.persistent / (key.take 2).toString / (key ++ ".ppm")
-    else shared.runtime / (key ++ ".ppm")
+  -- Emacs makes its image faster from TIFF, if it was built with it.
+  let tiff := !persist && (params.getObjValAs? String "format").toOption == some "tiff"
+  let name := key ++ (if tiff then ".tiff" else ".ppm")
+  let path := if persist then shared.persistent / (key.take 2).toString / name else shared.runtime / name
   if persist then IO.FS.createDirAll (shared.persistent / (key.take 2).toString)
   let started ← IO.monoNanosNow
   let hit ← path.pathExists
@@ -486,11 +488,11 @@ def render (shared : Shared) (opened : Opened) (cookie : Native.Cookie) (params 
     (file := some path)
   let touch (size : Nat) : IO Unit := do
     let gone ← if persist then pure [] else shared.store.atomically do
-      let (next, gone) := (← get).touch key size
+      let (next, gone) := (← get).touch name size
       set next
       return gone
     for old in gone do
-      try IO.FS.removeFile (shared.runtime / (old ++ ".ppm")) catch _ => pure ()
+      try IO.FS.removeFile (shared.runtime / old) catch _ => pure ()
   let kept ← if hit then (try pure (some (← path.metadata).byteSize.toNat) catch _ => pure none) else pure none
   if let some size := kept then touch size
   -- Another thread, or for a kept preview another worker, may have evicted the

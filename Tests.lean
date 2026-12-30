@@ -2013,6 +2013,17 @@ def testNative : IO Unit := do
     ensure (written.bytes.isEmpty && written.size == returned.size) "a raster written to a file is returned too"
     ensure ((← IO.FS.readBinFile target) == returned) "a raster written to a file differs from the returned one"
     ensure ((← rasters.readDir).size == 1) "a pending raster file was left behind"
+    -- As TIFF, the same pixels after another header, and drawn from as well.
+    let tiff := rasters / "strip.tiff"
+    let _ ← Native.renderTimed doc cookie 0 612 0 0 612 193 (.tint 0 0x808080) overlay (file := some tiff)
+    let bytes ← IO.FS.readBinFile tiff
+    ensure (bytes.extract 0 4 == ⟨#[0x49, 0x49, 42, 0]⟩ && bytes.extract 144 bytes.size == ppmPixels returned)
+      "a TIFF raster has other pixels"
+    let _ ← Native.transitionFrame target.toString target.toString (rasters / "a.ppm").toString "Fade" 0.5 0
+    let _ ← Native.transitionFrame tiff.toString tiff.toString (rasters / "b.ppm").toString "Fade" 0.5 0
+    ensure ((← IO.FS.readBinFile (rasters / "a.ppm")) == (← IO.FS.readBinFile (rasters / "b.ppm")))
+      "a transition reads a TIFF raster differently"
+    for file in [tiff, rasters / "a.ppm", rasters / "b.ppm"] do IO.FS.removeFile file
     -- One without any colour is written as grey, a byte a pixel, the same pixels.
     let grey ← Native.renderTimed doc cookie 0 612 10 0 600 193 (file := some target)
     let coloured := ppmPixels (← Native.renderPpm doc cookie 0 612 10 0 600 193)

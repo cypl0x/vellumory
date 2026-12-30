@@ -40,17 +40,22 @@ nothing to show more readily, the review frame itself."
   (should-not vellumory--search-job))
 
 (defun vellumory-gui--ppm-pixel (file x y)
-  "RGB of pixel X,Y of binary PPM FILE."
+  "RGB of pixel X,Y of binary PPM FILE, or of a TIFF the worker wrote."
   (with-temp-buffer
     (set-buffer-multibyte nil)
     (insert-file-contents-literally file)
     (goto-char (point-min))
+    (if (looking-at-p "II")
+        (let* ((width (+ (char-after 19) (* 256 (char-after 20)))) (samples (char-after 91))
+               (i (+ 145 (* samples (+ x (* y width))))))
+          (if (= samples 1) (make-list 3 (char-after i))
+            (list (char-after i) (char-after (1+ i)) (char-after (+ 2 i)))))
     (dotimes (_ 3) (forward-line 1))
     (let* ((width (progn (goto-char (point-min)) (forward-line 1)
                          (string-to-number (buffer-substring (point) (line-end-position)))))
            (start (progn (goto-char (point-min)) (forward-line 3) (point)))
            (i (+ start (* 3 (+ x (* y width))))))
-      (list (char-after i) (char-after (1+ i)) (char-after (+ 2 i))))))
+      (list (char-after i) (char-after (1+ i)) (char-after (+ 2 i)))))))
 
 (ert-deftest vellumory-gui-sharp-visible-tiles-and-bounded-images ()
   (skip-unless (display-graphic-p))

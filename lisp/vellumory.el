@@ -1252,10 +1252,14 @@ Do nothing until the preview has arrived."
 (defvar vellumory--no-area '((rect . ((0 . 0) . (0 . 0))) vellumory-nothing nil)
   "An empty clickable area: the `:map' of an image must not be nil.")
 
+(defun vellumory--raster-type (path)
+  "The image type of the worker's raster at PATH."
+  (if (string-suffix-p ".tiff" path) 'tiff 'pbm))
+
 (defun vellumory--show-sharp (tile path signature)
   "Show the sharp raster at PATH, rendered for SIGNATURE, in TILE."
   (let ((image `(image :map (,vellumory--no-area)
-                       ,@(cdr (create-image path 'pbm nil :scale 1.0
+                       ,@(cdr (create-image path (vellumory--raster-type path) nil :scale 1.0
                                             :width (vellumory--tile-width tile) :height (vellumory--tile-height tile)
                                             :ascent 100 :transform-smoothing (/= vellumory--scale 1.0))))))
     ;; Found text or other colours give a strip in view another picture.
@@ -1557,6 +1561,7 @@ AHEAD says it is for a later jump."
                    (top . ,(floor (* scale (vellumory--row-top row))))
                    (bottom . ,(ceiling (* scale (vellumory--row-bottom row))))
                    (priority . ,rank)
+                   ,@(and (image-type-available-p 'tiff) '((format . "tiff")))
                    ,@(and theme `((theme . ,theme)))
                    ,@(and overlay `((overlay . ,overlay)))))
          id)
