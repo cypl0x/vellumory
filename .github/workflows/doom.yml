@@ -1,9 +1,24 @@
 name: Doom
 
 # The GUI suite in Doom Emacs with evil, on the pinned Emacs 32 build: real
-# windows and redisplay, where the CI workflow runs without a display.  By hand
-# until it has shown that it passes reliably on GitHub's machines.
+# windows and redisplay, where the CI workflow runs without a display.  Only
+# for changes it can notice.
 on:
+  push:
+    branches: [main]
+    paths: &paths
+      - '.github/workflows/doom.yml'
+      - 'doom/**'
+      - 'flake.*'
+      - 'lisp/**'
+      - 'Main.lean'
+      - 'native/**'
+      - 'scripts/Review.lean'
+      - 'tests/doomdir/**'
+      - 'tests/gui-tests.el'
+      - 'Vellumory/**'
+  pull_request:
+    paths: *paths
   workflow_dispatch:
 
 permissions:
@@ -16,6 +31,7 @@ concurrency:
 jobs:
   doom:
     name: GUI suite in Doom (Emacs 32, X)
+    if: ${{ !github.event.repository.private || github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-latest
     # Emacs 32 is in no binary cache: compiled here once for each flake.lock.
     timeout-minutes: 180
