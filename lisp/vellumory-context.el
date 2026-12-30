@@ -72,7 +72,7 @@
 (declare-function vellumory--event-location "vellumory-select" (posn))
 (declare-function vellumory--link-at "vellumory-select" (page x y))
 (declare-function vellumory--visit-link "vellumory-select" (link))
-(declare-function vellumory--edit "vellumory-edit" (operation))
+(declare-function vellumory--edit "vellumory-edit" (operation &optional failure success))
 (declare-function vellumory--search-begin "vellumory-search" (query sensitive origin &optional regexp))
 (declare-function vellumory-goto-page "vellumory" (page))
 (declare-function vellumory-present "vellumory-present" (&optional from-start))

@@ -108,7 +108,7 @@ from RAW (else VALUE)."
   (insert "\n"))
 
 (defvar vellumory--info-source)
-(declare-function vellumory--edit "vellumory-edit" (operation))
+(declare-function vellumory--edit "vellumory-edit" (operation &optional failure success))
 
 (defun vellumory--details-edit-field (field label value)
   "Set metadata FIELD, shown as LABEL, after editing VALUE in the minibuffer.

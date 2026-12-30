@@ -49,6 +49,19 @@ where the prebuilt archives are.
   keep their height when they open the document.  Colours: no black pages
   when a text terminal is the selected frame; cleared colours and views stay
   cleared.  A presentation is sharp on a projector of another scale.
+- Exporting, extracting, splitting and merging ask before they replace a file,
+  and a PDF they replace stays in its history; the command line wants
+  =--overwrite=.  They wrote over it without a word, and merging into one of the
+  documents merged destroyed it.
+- Corrected, from a review of editing: what another program saves in the last
+  moment of an edit is no longer lost; a change to an annotation of an
+  encrypted document, or from a list no longer up to date, cannot reach another
+  annotation; stopping an edit leaves no decrypted copy or password behind; when
+  the repair of a damaged document loses pages or text, the history says so;
+  documents of the same name have histories of their own; a metadata or PDF form
+  stays open when what you entered is refused; editing one metadata field
+  keeps several authors and titles in two languages; read-only files are
+  refused on the command line too, and very long file names work.
 - Corrected: with ~vellumory-reflow-narrow-width~ set, a document opened in a
   narrow window could stay on its pages until the window changed its size.
 - Under Wayland a jump or page turn shows the sharp page at once where an empty

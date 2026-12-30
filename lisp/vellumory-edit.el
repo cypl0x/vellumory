@@ -184,14 +184,26 @@ as for `vellumory--cli'."
       (vellumory--cli (cons command args) callback buffer nil failure)
     (vellumory--cli `(,command "--password-stdin" ,@args) callback buffer vellumory--password failure)))
 
-(defun vellumory--export (pages output)
-  "Write PAGES (one-based) of this document to a new document OUTPUT."
+(defun vellumory--overwrite (output)
+  "The worker's argument to replace OUTPUT, as a list; nil for a new file.
+Signal a user error if OUTPUT exists and is to stay."
+  (when (file-exists-p output)
+    (unless (yes-or-no-p (format "%s exists.  Replace it%s? " (abbreviate-file-name output)
+                                 (if (vellumory--pdf-p output) " (it stays in its history)" "")))
+      (user-error "Nothing written"))
+    (list "--overwrite")))
+
+(defun vellumory--extract (range output)
+  "Write the pages RANGE names, as qpdf understands it, to a new document OUTPUT."
   (let ((output (expand-file-name output)))
-    (vellumory--cli-reading "extract"
-                            (list (vellumory--read-file) (mapconcat #'number-to-string pages ",") output)
+    (vellumory--cli-reading "extract" `(,@(vellumory--overwrite output) ,(vellumory--read-file) ,range ,output)
                             (lambda (_)
                               (when (y-or-n-p (format "Wrote %s.  Open it? " (abbreviate-file-name output)))
                                 (vellumory-open output))))))
+
+(defun vellumory--export (pages output)
+  "Write PAGES (one-based) of this document to a new document OUTPUT."
+  (vellumory--extract (mapconcat #'number-to-string pages ",") output))
 
 ;;;###autoload
 (defun vellumory-export-page (page output)
@@ -505,6 +517,7 @@ RESULT says whether the edit changed the document and names the state
 it led to."
   (vellumory-reload t)
   (vellumory--history-refresh-buffers)
+  (when (fboundp 'vellumory--annotation-list-refresh-buffers) (vellumory--annotation-list-refresh-buffers))
   (when (fboundp (quote vellumory--details-refresh-buffers)) (vellumory--details-refresh-buffers))
   (let ((node (alist-get 'node result)))
     ;; Never the format string itself: a label may hold a % sign (an opacity, a file name).
@@ -513,17 +526,21 @@ it led to."
                               (substitute-command-keys "\\[vellumory-undo]"))
                     "Already in that state"))))
 
-(defun vellumory--edit (operation &optional failure)
+(defun vellumory--edit (operation &optional failure success)
   "Apply OPERATION (an alist) to the visited document.
 Operations carrying passwords go through standard input, never the command
 line, which other users can read.  FAILURE, when given, is called with the
-error's text in the document's buffer should the edit fail."
+error's text in the document's buffer should the edit fail; SUCCESS without
+arguments once it is recorded."
   (let* ((file (vellumory--edit-file))
          ;; The worker edits a document that needs a password with it, and
          ;; the result needs the same one.
          (operation (if (or (member vellumory--password '(nil "")) (assq 'password operation)) operation
                       (append operation `((password . ,vellumory--password)))))
-         (json (json-serialize operation)))
+         (json (json-serialize operation))
+         (done (lambda (result)
+                 (vellumory--after-edit result)
+                 (when success (funcall success)))))
     ;; Every edit rewrites the file, which invalidates digital signatures.
     (when (and (> vellumory--signed 0)
                (not (yes-or-no-p
@@ -532,8 +549,20 @@ error's text in the document's buffer should the edit fail."
                              (if (= vellumory--signed 1) "its signature" (format "its %d signatures" vellumory--signed))))))
       (user-error "Not edited"))
     (if (seq-some (lambda (key) (assq key operation)) '(user owner password file-password))
-        (vellumory--cli (list "edit" file "-") #'vellumory--after-edit nil json failure)
-      (vellumory--cli (list "edit" file json) #'vellumory--after-edit nil nil failure))))
+        (vellumory--cli (list "edit" file "-") done nil json failure)
+      (vellumory--cli (list "edit" file json) done nil nil failure))))
+
+(defun vellumory--record-form (operation source)
+  "Record OPERATION, made in this form, in the document of buffer SOURCE.
+The form closes once that is done.  Refused, it stays as it was filled in."
+  (unless (buffer-live-p source) (user-error "The document has been closed"))
+  (let ((form (current-buffer)))
+    (with-current-buffer source
+      (vellumory--edit operation nil
+                       (lambda ()
+                         (when (buffer-live-p form)
+                           (if-let* ((window (get-buffer-window form t))) (quit-window t window)
+                             (kill-buffer form))))))))
 
 ;;;###autoload
 (defun vellumory-stamp (file pages &optional under)
@@ -957,8 +986,7 @@ earlier OCR layer; force rasterizes every page first.  Recorded and undoable."
   "Write the pages in SPEC to a new document OUTPUT; this one is unchanged."
   (interactive (list (read-string "Extract pages (qpdf range, e.g. 1-3,7): ")
                      (read-file-name "New document: ")))
-  (vellumory--cli-reading "extract" (list (vellumory--read-file) spec (expand-file-name output))
-                          (lambda (_) (when (y-or-n-p (format "Open %s? " output)) (vellumory-open output)))))
+  (vellumory--extract spec output))
 
 ;;;###autoload
 (defun vellumory-split (every directory)
@@ -968,14 +996,27 @@ earlier OCR layer; force rasterizes every page first.  Recorded and undoable."
   (let* ((file (vellumory--read-file))
          (pattern (expand-file-name (concat (file-name-base file) "-%d.pdf") directory)))
     (make-directory directory t)
-    (vellumory--cli-reading "split" (list file (number-to-string every) pattern)
-                            (lambda (_) (message "Split into %s" directory)))))
+    ;; Which names the parts get is known once they are written.
+    (cl-labels ((split (arguments)
+                  (vellumory--cli-reading
+                   "split" `(,@arguments ,file ,(number-to-string every) ,pattern)
+                   (lambda (_) (message "Split into %s" directory))
+                   nil
+                   (lambda (said)
+                     (when (and (null arguments) (string-match-p " exists? already" said)
+                                (yes-or-no-p (format "%s  Replace (a PDF stays in its history)? "
+                                                     (car (split-string said " (--overwrite" t)))))
+                       (split (list "--overwrite")))))))
+      (split nil))))
 
 ;;;###autoload
 (defun vellumory-export-text (output)
   "Write the text of every page to OUTPUT (form feeds between pages)."
   (interactive (list (read-file-name "Export text to: " nil nil nil
                                      (concat (file-name-base (vellumory--read-file)) ".txt"))))
+  (when (and (file-exists-p output)
+             (not (yes-or-no-p (format "%s exists.  Replace it? " (abbreviate-file-name output)))))
+    (user-error "Nothing written"))
   (let ((output (expand-file-name output)) (file (vellumory--read-file))
         (password (unless (member vellumory--password '(nil "")) vellumory--password)))
     (let* ((default-directory (vellumory--existing-directory))
@@ -1065,12 +1106,13 @@ a history may be longer than Lisp may recurse."
 (defun vellumory-history-refresh ()
   "Reload the history from the store."
   (interactive)
-  (let ((buffer (current-buffer)))
-    (vellumory--cli (list "history" vellumory--history-file)
+  (let ((buffer (current-buffer)) (file vellumory--history-file))
+    (vellumory--cli (list "history" file)
                     (lambda (history)
                       (with-current-buffer buffer
-                        (setq vellumory--history history)
-                        (vellumory--history-render)))
+                        (when (equal file vellumory--history-file)
+                          (setq vellumory--history history)
+                          (vellumory--history-render))))
                     buffer)))
 
 (defun vellumory--history-refresh-buffers ()
@@ -1148,7 +1190,13 @@ another one it would hide the document, which shows what was added."
   "Show this document's branching edit history."
   (interactive)
   (let* ((file (vellumory--edit-file))
-         (buffer (get-buffer-create (format "*History: %s*" (file-name-nondirectory file)))))
+         (name (format "*History: %s*" (file-name-nondirectory file)))
+         ;; Its own, also beside another document of the same name.
+         (buffer (or (seq-find (lambda (buffer)
+                                 (and (eq (buffer-local-value 'major-mode buffer) 'vellumory-history-mode)
+                                      (equal (buffer-local-value 'vellumory--history-file buffer) file)))
+                               (buffer-list))
+                     (generate-new-buffer name))))
     (with-current-buffer buffer
       (vellumory-history-mode)
       (setq vellumory--history-file file)

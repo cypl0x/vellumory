@@ -82,13 +82,14 @@ def runEdit (p : Parsed) : IO UInt32 := jsonCommand do
   let json ← IO.ofExcept (Json.parse text)
   let op ← IO.ofExcept (Edit.Operation.fromJson json)
   Edit.apply (← Edit.Store.default) (fileArg p) op ((json.getObjValAs? String "password").toOption.getD "")
+    ((json.getObjValAs? String "state").toOption.getD "")
 
 def editCmd : Cmd := `[Cli|
   edit VIA runEdit;
   "Apply a recorded, reversible edit. The file is replaced atomically; every state stays in the store."
   ARGS:
     file : String; "Document to edit."
-    operation : String; "JSON operation, e.g. {\"op\":\"rotate\",\"pages\":[1],\"degrees\":90}, or - to read it from standard input. \"password\" in it opens a document that needs one."
+    operation : String; "JSON operation, e.g. {\"op\":\"rotate\",\"pages\":[1],\"degrees\":90}, or - to read it from standard input. \"password\" in it opens a document that needs one; \"state\", a SHA-256 hash, refuses the edit if the document is another one by now."
 ]
 
 /-- An array of options, not options of this program's own. -/
@@ -439,13 +440,15 @@ def batchValidateCmd : Cmd := `[Cli|
 def runExtract (p : Parsed) : IO UInt32 := jsonCommand do
   let output := p.positionalArg! "output" |>.as! String
   let password ← passwordInput p
-  Edit.withUnpacked (fileArg p).toString fun file =>
-    Edit.runQpdfLike file password #[Edit.pathArg file, "--pages", "--file=.",
-      s!"--range={p.positionalArg! "pages" |>.as! String}", "--", Edit.pathArg output]
+  Edit.writeNew (← Edit.Store.default) output (p.hasFlag "overwrite") "replaced by extracted pages" fun new =>
+    Edit.withUnpacked (fileArg p).toString fun file =>
+      Edit.runQpdfLike file password #[Edit.pathArg file, "--pages", "--file=.",
+        s!"--range={p.positionalArg! "pages" |>.as! String}", "--", new]
   return .mkObj [("output", .str output)]
 def extractCmd : Cmd := `[Cli|
   extract VIA runExtract; "Write selected pages to a new document, keeping outlines, tags and encryption."
   FLAGS:
+    overwrite; "Replace OUTPUT if it exists; a PDF keeps its former state in its history."
     "password-stdin"; "Read the password that opens the document from standard input."
   ARGS:
     file : String; "Source document (unchanged)."
@@ -457,12 +460,33 @@ def runSplit (p : Parsed) : IO UInt32 := jsonCommand do
   let every := p.positionalArg! "every" |>.as! Nat
   let output := p.positionalArg! "pattern" |>.as! String
   let password ← passwordInput p
-  Edit.withUnpacked (fileArg p).toString fun file =>
-    Edit.runQpdfLike file password #[s!"--split-pages={max 1 every}", Edit.pathArg file, Edit.pathArg output]
-  return .mkObj [("pattern", .str output)]
+  let pattern := System.FilePath.mk output
+  let directory := pattern.parent.getD "."
+  let some name := pattern.fileName | throw <| IO.userError "no name to give the parts"
+  if (directory.toString.splitOn "%d").length > 1 then throw <| IO.userError "%d belongs in the name, not in the directory"
+  -- Written aside first: which names qpdf gives is known afterwards.
+  let aside := directory / s!".vellumory-{← Edit.nonce}"
+  IO.FS.createDir aside
+  try
+    Edit.withUnpacked (fileArg p).toString fun file =>
+      Edit.runQpdfLike file password #[s!"--split-pages={max 1 every}", Edit.pathArg file,
+        Edit.pathArg (aside / name).toString]
+    let names := ((← aside.readDir).map (·.fileName)).qsort (· < ·)
+    let there ← names.filterM fun (part : String) => (directory / part).pathExists
+    if !there.isEmpty && !p.hasFlag "overwrite" then
+      throw <| IO.userError s!"{", ".intercalate (there.toList.take 3)}{if there.size > 3 then "…" else ""} \
+        {if there.size == 1 then "exists" else "exist"} already (--overwrite replaces it)"
+    let store ← Edit.Store.default
+    for part in names do
+      Edit.writeNew store (directory / part) (p.hasFlag "overwrite") "replaced by a part of a split document" fun new =>
+        IO.FS.rename (aside / part) new
+    return .mkObj [("pattern", .str output), ("files", toJson (names.map fun (part : String) => (directory / part).toString))]
+  finally
+    IO.FS.removeDirAll aside
 def splitCmd : Cmd := `[Cli|
   split VIA runSplit; "Split into documents of N pages; %d in the pattern becomes the page range."
   FLAGS:
+    overwrite; "Replace parts that exist; a PDF keeps its former state in its history."
     "password-stdin"; "Read the password that opens the document from standard input."
   ARGS:
     file : String; "Source document (unchanged)."
@@ -475,10 +499,11 @@ def runMerge (p : Parsed) : IO UInt32 := jsonCommand do
   let inputs := p.variableArgsAs! String
   if inputs.isEmpty then throw <| IO.userError "no input documents"
   -- --file=: a name such as 2-3 given positionally would be a page range.
-  Edit.withAllUnpacked inputs.toList fun files => do
-    let files := files.toArray
-    Edit.runQpdfLike files[0]! "" (#[Edit.pathArg files[0]!, "--pages", "--file=."] ++
-      (files.extract 1 files.size).map ("--file=" ++ ·) ++ #["--", Edit.pathArg output])
+  Edit.writeNew (← Edit.Store.default) output (p.hasFlag "overwrite") "replaced by a merged document" fun new =>
+    Edit.withAllUnpacked inputs.toList fun files => do
+      let files := files.toArray
+      Edit.runQpdfLike files[0]! "" (#[Edit.pathArg files[0]!, "--pages", "--file=."] ++
+        (files.extract 1 files.size).map ("--file=" ++ ·) ++ #["--", new])
   return .mkObj [("output", .str output), ("inputs", toJson inputs)]
 /-- The text of a DjVu file for its conversion: ddjvu writes images only. -/
 def runTextLayer (p : Parsed) : IO UInt32 := jsonCommand do
@@ -508,6 +533,8 @@ def textLayerCmd : Cmd := `[Cli|
 
 def mergeCmd : Cmd := `[Cli|
   merge VIA runMerge; "Concatenate documents; document-level data comes from the first."
+  FLAGS:
+    overwrite; "Replace OUTPUT if it exists, also if it is one of the documents; a PDF keeps its former state in its history."
   ARGS:
     output : String; "New document."
     ...inputs : String; "Documents to concatenate, in order."

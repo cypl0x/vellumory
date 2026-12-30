@@ -698,7 +698,7 @@ def documentRequest (opened : Opened) (cookie : Native.Cookie) (method : String)
   | "annotations" =>
     let page ← natField params "page"
     if page ≥ opened.sizes.size then throw <| IO.userError "Page is outside document"
-    return .mkObj [("page", Vellumory.toJson page),
+    return .mkObj [("hash", toJson opened.hash), ("page", Vellumory.toJson page),
       ("annotations", ← IO.ofExcept (Json.parse (← Native.annotations opened.doc page.toUInt32)))]
   | "attachment" =>
     let bytes ← Native.attachment opened.doc (← natField params "index").toUInt32

@@ -319,6 +319,22 @@ opaque setFileMode (path : @& String) (mode : UInt32) : IO Unit
 @[extern "vellumory_native_sync_path"]
 opaque syncPath (path : @& String) : IO Unit
 
+/-- Whether this user may write to a file. -/
+@[extern "vellumory_native_writable"]
+opaque writable (path : @& String) : IO Bool
+
+/-- Exchange the names of two files in one step; whether the system could. -/
+@[extern "vellumory_native_exchange_files"]
+opaque exchangeFiles (one : @& String) (other : @& String) : IO Bool
+
+/-- Have a file, or an empty directory, removed should a signal end this
+    program, which runs no `finally`. -/
+@[extern "vellumory_native_guard"]
+opaque guard (path : @& String) : IO Unit
+
+@[extern "vellumory_native_unguard"]
+opaque unguard (path : @& String) : IO Unit
+
 /-- Set a file's modification time to now, if that is allowed. -/
 @[extern "vellumory_native_touch"]
 opaque touch (path : @& String) : IO Unit

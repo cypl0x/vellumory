@@ -33,7 +33,8 @@
 
 (defvar vellumory--source-file)
 (declare-function vellumory--rpc "vellumory" (method params callback &optional id))
-(declare-function vellumory--edit "vellumory-edit" (operation))
+(declare-function vellumory--record-form "vellumory-edit" (operation source))
+(declare-function vellumory--edit "vellumory-edit" (operation &optional failure success))
 
 (defvar-local vellumory-form--source nil "Reader buffer the form fills.")
 (defvar-local vellumory-form--fields nil "The fields as the worker reported them.")
@@ -146,12 +147,7 @@ and one nobody touched is what was shown, spaces included."
   (interactive)
   (let ((source vellumory-form--source)
         (operation (vellumory-form--operation vellumory-form--fields (vellumory-form--values))))
-    (unless (buffer-live-p source) (user-error "The document has been closed"))
-    ;; The edit first: when it is refused (a read-only file, a signed
-    ;; document left alone), what was filled in stays to be seen.
-    (let ((form (current-buffer)))
-      (with-current-buffer source (vellumory--edit operation))
-      (if-let* ((window (get-buffer-window form))) (quit-window t window) (kill-buffer form)))))
+    (vellumory--record-form operation source)))
 
 (defun vellumory-form-cancel () "Discard the form." (interactive) (quit-window t))
 

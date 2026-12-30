@@ -4206,8 +4206,15 @@ The new file is written to the disk before it takes the name@comma{} so a
 power failure leaves the old document or the new one.  The file
 becomes yours if it was another user's (only root can give a file
 away); access control lists and extended attributes are not carried
-over.
+over.  Another hard link to the file keeps the old document@comma{} as the
+name you edit gets a new file; a symbolic link stays one.
 @end enumerate
+
+If another program writes the file while an edit runs@comma{} even in its last
+moment@comma{} that version stays the file and the edit is refused: run it again.
+If a document is damaged and the repair loses pages or changes their text@comma{}
+the description of the new state says which; undo brings back the file as
+it was.
 
 Nothing in the store is deleted unless you prune it (see @ref{Freeing space in the store})@comma{} and identical versions are stored once.  Before restoring a snapshot@comma{} Vellumory checks it against its hash.
 If the file was changed by another program since Vellumory last saw it@comma{}
@@ -4505,7 +4512,8 @@ the document was: the same passwords open it@comma{} and the same permissions
 stand; exported pages and the parts of a split document are encrypted that
 way too.  Vellumory shows the permissions (@code{I}) and does not enforce them.
 While an edit runs@comma{} a decrypted copy lies in the store's directory@comma{} which
-only you can enter; it is deleted when the edit ends.
+only you can enter; it is deleted when the edit ends@comma{} also when you stop
+it.  Should the program be killed outright@comma{} the next edit deletes it.
 
 The syntax view@comma{} validation@comma{} text export and comparison use the password
 the document was opened with.  The syntax of such a document passes through
@@ -4870,7 +4878,8 @@ invalidates its signatures (see @ref{Signatures}).
 @cindex marked pages
 
 These commands write new files and leave the document as it is.  They
-work on read-only documents too.
+work on read-only documents too@comma{} and ask before they replace a file: a PDF
+they replace stays in its history@comma{} where undo brings it back.
 
 @table @asis
 @item @kbd{e x} (@code{vellumory-extract-pages})
@@ -5597,15 +5606,19 @@ pass show report | vellumory validate --password-stdin -f 2b report.pdf
 
 @cindex merging documents
 
+These write to files that do not exist yet.  With @code{--overwrite} they
+replace one@comma{} even a document they read from; a PDF keeps its former state
+in its history.
+
 @table @asis
-@item @code{vellumory extract [--password-stdin] FILE PAGES OUTPUT}
+@item @code{vellumory extract [--overwrite] [--password-stdin] FILE PAGES OUTPUT}
 Write the pages to a new document@comma{}
 keeping outlines and tags.  @samp{PAGES} is a qpdf page range@comma{} such as @samp{1-3@comma{}7}@comma{}
 @samp{r1} (the last page) or @samp{1-z:odd}.
-@item @code{vellumory split [--password-stdin] FILE N PATTERN}
+@item @code{vellumory split [--overwrite] [--password-stdin] FILE N PATTERN}
 Split into documents of N pages; @samp{%d} in
 the pattern becomes the page range@comma{} as in @samp{out/part-%d.pdf}.
-@item @code{vellumory merge OUTPUT FILE…}
+@item @code{vellumory merge [--overwrite] OUTPUT FILE…}
 Concatenate documents into a new one;
 document-level data comes from the first.
 @item @code{vellumory compose}

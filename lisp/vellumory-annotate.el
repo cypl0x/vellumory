@@ -38,7 +38,7 @@
 (defvar vellumory--selection)
 (defvar vellumory--pages)
 (defvar vellumory--hash)
-(declare-function vellumory--edit "vellumory-edit" (operation))
+(declare-function vellumory--edit "vellumory-edit" (operation &optional failure success))
 (declare-function vellumory--rpc "vellumory" (method params callback &optional id))
 (declare-function vellumory--restore-position "vellumory" (position &optional window))
 (declare-function vellumory--refresh "vellumory" (&optional force))
@@ -458,9 +458,13 @@ known yet count as none."
     (and (member (alist-get 'type annotation) vellumory-annotation-movable-types) annotation)))
 
 (defun vellumory--annotation-change (annotation op &rest fields)
-  "Record OP, an annotation edit with FIELDS (an alist), for ANNOTATION."
-  (vellumory--edit `((op . ,op) (page . ,(1+ (alist-get 'page annotation))) (object . ,(alist-get 'object annotation))
-                     ,@fields (time . ,(floor (float-time))))))
+  "Record OP, an annotation edit with FIELDS (an alist), for ANNOTATION.
+Its object number is that of the document it was read from, whose hash goes
+with the edit: every edit numbers the objects anew."
+  (let ((state (or (alist-get 'state annotation) vellumory--hash)))
+    (vellumory--edit `((op . ,op) (page . ,(1+ (alist-get 'page annotation))) (object . ,(alist-get 'object annotation))
+                       ,@fields (time . ,(floor (float-time)))
+                       ,@(and state `((state . ,state)))))))
 
 (defun vellumory--annotation-color-name (annotation)
   "ANNOTATION's colour as #RRGGBB, or nil when it has none."
@@ -552,14 +556,17 @@ changes nothing."
 (defvar-local vellumory--annotation-list-source nil)
 
 (defun vellumory--collect-annotations (callback)
-  "Call CALLBACK with every annotation, each with its zero-based `page'."
+  "Call CALLBACK with every annotation, each with its zero-based `page'.
+And with `state', the hash of the document it was read from."
   (let* ((count (length vellumory--pages)) (results (make-vector count nil)) (remaining count))
     (dotimes (page count)
       (let ((page page))
         (vellumory--rpc "annotations" `((page . ,page))
                         (lambda (reply)
-                          (aset results page (mapcar (lambda (a) (cons (cons 'page page) a))
-                                                     (alist-get 'annotations (alist-get 'result reply))))
+                          (let ((result (alist-get 'result reply)))
+                            (aset results page
+                                  (mapcar (lambda (a) `((page . ,page) (state . ,(alist-get 'hash result)) ,@a))
+                                          (alist-get 'annotations result))))
                           (when (zerop (cl-decf remaining))
                             (funcall callback (apply #'append (append results nil))))))))))
 
@@ -602,12 +609,19 @@ changes nothing."
       (vellumory--restore-position `((page . ,(alist-get 'page a)) (y . ,(max 0 (- (aref (alist-get 'rect a) 1) 24)))))
       (vellumory--refresh t))))
 
+(defun vellumory--annotation-list-refresh-buffers ()
+  "Read the annotations again in every list of this document's."
+  (let ((source (current-buffer)))
+    (dolist (buffer (buffer-list))
+      (when (and (eq (buffer-local-value 'major-mode buffer) 'vellumory-annotation-list-mode)
+                 (eq (buffer-local-value 'vellumory--annotation-list-source buffer) source))
+        (with-current-buffer buffer (vellumory-annotation-list-refresh))))))
+
 (defun vellumory--annotation-list-change (change &rest args)
   "Call CHANGE with the annotation on this line and ARGS in its document.
-The list is read again once the edit has had time to land."
-  (let ((a (vellumory--annotation-at-point)) (list (current-buffer)))
-    (with-current-buffer vellumory--annotation-list-source (apply change a args))
-    (run-at-time 1.5 nil (lambda () (when (buffer-live-p list) (with-current-buffer list (vellumory-annotation-list-refresh)))))))
+The list is read again after every edit."
+  (let ((a (vellumory--annotation-at-point)))
+    (with-current-buffer vellumory--annotation-list-source (apply change a args))))
 
 (defun vellumory-annotation-list-edit (contents)
   "Replace the text of the annotation on this line with CONTENTS."
@@ -627,12 +641,9 @@ The list is read again once the edit has had time to land."
 (defun vellumory-annotation-list-delete ()
   "Delete the annotation on this line (an undoable edit)."
   (interactive)
-  (let ((a (vellumory--annotation-at-point)) (list (current-buffer)))
+  (let ((a (vellumory--annotation-at-point)))
     (when (y-or-n-p (format "Delete this %s? " (alist-get 'type a)))
-      (with-current-buffer vellumory--annotation-list-source
-        (vellumory--edit `((op . "annotation-delete") (page . ,(1+ (alist-get 'page a)))
-                           (object . ,(alist-get 'object a)))))
-      (run-at-time 1.5 nil (lambda () (when (buffer-live-p list) (with-current-buffer list (vellumory-annotation-list-refresh))))))))
+      (vellumory--annotation-list-change #'vellumory--annotation-change "annotation-delete"))))
 
 (defvar vellumory-annotation-list-mode-map
   (let ((map (make-sparse-keymap)))

@@ -290,7 +290,9 @@ def prepare (input data json : String) (set : Array (String × String)) (remove 
         if field == "created" || field == "modified" then isoDate? v else some v
       else edited
     match value with
-    | some value => xmpFields := xmpFields.push field; xmpValues := xmpValues.push value
+    | some value =>
+      -- =: only kept in agreement, not what was asked for.
+      xmpFields := xmpFields.push (if edited.isSome then field else "=" ++ field); xmpValues := xmpValues.push value
     | none =>
       if remove.contains field then
         xmpFields := xmpFields.push field; xmpValues := xmpValues.push ""

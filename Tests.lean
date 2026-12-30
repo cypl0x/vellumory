@@ -202,6 +202,160 @@ def testEdit : IO Unit := do
     ensure ((History.start "a.pdf" "h" 0 1).nodes[0]!.label == "opened (1 page)") "label of a one-page document"
   IO.println "PASS reversible edits, branching history, external changes, determinism, lossless compression, integrity"
 
+/-- What ACTION is refused with; empty if it is not. -/
+def refusalOf (action : IO α) : IO String := do
+  try discard action; return "" catch e => return toString e
+
+/-- New documents never replace one unasked, and one replaced can be had back;
+    a version another program wrote during an edit stays the file. -/
+def testEditKeepsWhatIsThere : IO Unit := do
+  let app := ((← IO.appPath).parent.get! / "vellumory").toString
+  withScratchDir fun dir => do
+    let store : Edit.Store := { root := dir / "store" }
+    let run (args : Array String) := Shell.run <| Shell.withEnv "VELLUMORY_STORE" store.root.toString <|
+      Shell.inDirectory dir <| Shell.capture { program := app, args }
+    let pages (name : String) : IO Nat := do
+      return (← Native.pageSizes (← Native.openDocument (← IO.FS.readBinFile (dir / name)) "")).size
+    let says (text part : String) := (text.splitOn part).length > 1
+    IO.FS.writeFile (dir / "a.pdf") Fixtures.reader
+    IO.FS.writeFile (dir / "b.pdf") Fixtures.reader
+    let b ← IO.FS.readBinFile (dir / "b.pdf")
+    let _ ← IO.Process.output { cmd := "ln", args := #["-s", "b.pdf", (dir / "link.pdf").toString] }
+    -- Merged into one of its inputs, by its name or a link to it.
+    for output in #["b.pdf", "link.pdf"] do
+      let refused ← run #["merge", output, "a.pdf", "b.pdf"]
+      ensure (refused.exitCode != 0 && says refused.stderr "exists already") s!"merge into {output}: {refused.stderr}"
+      ensure ((← IO.FS.readBinFile (dir / "b.pdf")) == b) "a refused merge changes nothing"
+    let merged ← run #["merge", "--overwrite", "link.pdf", "a.pdf", "b.pdf"]
+    ensure (merged.exitCode == 0 && (← pages "b.pdf") == 6) s!"merged over an input: {merged.stderr}"
+    ensure ((← (dir / "link.pdf").symlinkMetadata).type == .symlink) "the link stays one"
+    discard <| Edit.undo store (dir / "b.pdf")
+    ensure ((← IO.FS.readBinFile (dir / "b.pdf")) == b) "what was replaced comes back"
+    -- Extracted and split pages.
+    let refused ← run #["extract", "a.pdf", "1", "b.pdf"]
+    ensure (refused.exitCode != 0 && (← IO.FS.readBinFile (dir / "b.pdf")) == b) "extract over a file"
+    IO.FS.writeFile (dir / "p-2.pdf") "mine"
+    let refused ← run #["split", "a.pdf", "1", "p-%d.pdf"]
+    ensure (refused.exitCode != 0 && says refused.stderr "p-2.pdf") s!"split over a file: {refused.stderr}"
+    ensure (!(← (dir / "p-1.pdf").pathExists) && (← IO.FS.readFile (dir / "p-2.pdf")) == "mine")
+      "a refused split writes no part"
+    let split ← run #["split", "--overwrite", "a.pdf", "1", "p-%d.pdf"]
+    ensure (split.exitCode == 0 && (← pages "p-1.pdf") == 1 && (← pages "p-2.pdf") == 1) s!"split: {split.stderr}"
+    let left := (← dir.readDir).filter (·.fileName.startsWith ".vellumory")
+    ensure left.isEmpty s!"nothing is left beside the documents: {left.map (·.fileName)}"
+    -- Another program's version, written between the check and the replacement.
+    let file := dir / "a.pdf"
+    discard <| Edit.apply store file (.rotate #[1] 90)
+    let some h := ← Edit.loadHistory store (← IO.FS.realPath file) | throw (IO.userError "no history")
+    IO.FS.writeFile file "theirs"
+    let some next := h.undo | throw (IO.userError "nothing to undo")
+    let refused ← refusalOf <| Edit.advance store (← IO.FS.realPath file) h next Fixtures.reader.toUTF8
+    ensure (says refused "changed while") s!"a change meanwhile is noticed: {refused}"
+    ensure ((← IO.FS.readFile file) == "theirs") "and is still the file"
+    let some now := ← Edit.loadHistory store (← IO.FS.realPath file) | throw (IO.userError "no history")
+    ensure (now.head == h.head) "the history says so too"
+    -- Where names cannot be exchanged the file is looked at just before.
+    IO.FS.writeFile file "ours"
+    let hash ← Native.sha256 "ours".toUTF8
+    Edit.atomicWrite file "new".toUTF8 (some hash)
+    ensure ((← IO.FS.readFile file) == "new") "what is expected is replaced"
+    -- A read-only file stays, a very long name does not matter.
+    IO.FS.writeFile file Fixtures.reader
+    Native.setFileMode file.toString 0o444
+    if !(← Native.writable file.toString) then
+      ensure (says (← refusalOf <| Edit.apply store file (.rotate #[1] 90)) "read-only") "a read-only file is not edited"
+    let long := dir / (String.ofList (List.replicate 240 'n') ++ ".pdf")
+    IO.FS.writeFile long Fixtures.reader
+    discard <| Edit.apply store long (.rotate #[1] 90)
+  IO.println "PASS new documents replace none unasked, a replaced one is in its history, another program's version is kept"
+
+/-- An annotation is named by its object number, which qpdf's decrypted copy
+    and every edit give anew. -/
+def testEditAnnotationNumbers : IO Unit := do
+  withScratchDir fun dir => do
+    let note (name : String) (x : Nat) :=
+      s!"<< /Type /Annot /Subtype /Text /Rect [{x} 100 {x + 20} 120] /Contents ({name}) >>"
+    let page (annotations : String) := s!"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Annots [{annotations}] >>"
+    let tree := #["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>"]
+    let original := dir / "original.pdf"
+    let copy := dir / "copy.pdf"
+    -- The same three notes, their objects in another order.
+    IO.FS.writeFile original <| Fixtures.document <| tree ++
+      #[page "4 0 R 5 0 R 6 0 R", note "one" 10, note "two" 40, note "three" 70]
+    IO.FS.writeFile copy <| Fixtures.document <| tree ++
+      #[page "6 0 R 4 0 R 5 0 R", note "two" 40, note "three" 70, note "one" 10]
+    let op ← (Edit.Operation.annotationDelete 1 4).onCopy original.toString "" copy.toString
+    ensure (op matches .annotationDelete 1 6) "the first note is object 6 of the copy"
+    let op ← (Edit.Operation.annotationMove 1 6 1 1 0).onCopy original.toString "" copy.toString
+    ensure (op matches .annotationMove 1 5 ..) "the third is object 5"
+    ensure ((← refusalOf <| (Edit.Operation.annotationDelete 1 9).onCopy original.toString "" copy.toString) != "")
+      "one that is not there is no other"
+    -- An edit made for a document that is another one by now.
+    let store : Edit.Store := { root := dir / "store" }
+    let state ← Native.sha256 (← IO.FS.readBinFile original)
+    discard <| Edit.apply store original (.annotationDelete 1 4) "" state
+    let now ← IO.FS.readBinFile original
+    let refused ← refusalOf <| Edit.apply store original (.annotationDelete 1 5) "" state
+    ensure ((refused.splitOn "has changed").length == 2 && (← IO.FS.readBinFile original) == now)
+      s!"an edit for a former state is refused: {refused}"
+  IO.println "PASS annotations are found in decrypted copies, and edits for a former state refused"
+
+/-- Secrets go with the program that holds them; what a repair of a damaged
+    document loses is said; fields that were not edited stay whole. -/
+def testEditSecretsAndDamage : IO Unit := do
+  withScratchDir fun dir => do
+    let secret := dir / "secret"
+    for signal in #["-TERM", "-INT"] do
+      let child ← IO.Process.spawn {
+        cmd := (← IO.appPath).toString, args := #["--hold-secret", secret.toString], stdout := .piped, setsid := true }
+      ensure ((← child.stdout.getLine) == "ready\n" && (← secret.pathExists)) "the secret is there"
+      let _ ← IO.Process.output { cmd := "kill", args := #[signal, toString child.pid] }
+      ensure ((← child.wait) != 0) "a signal ends the program"
+      ensure (!(← secret.pathExists)) s!"{signal} leaves no secret"
+    -- Killed outright, the next edit removes it.
+    let store : Edit.Store := { root := dir / "store" }
+    let file := dir / "doc.pdf"
+    IO.FS.writeFile file Fixtures.reader
+    Edit.privateDirectory (store.root / "tmp")
+    let left := store.root / "tmp" / "plain-2147483646-5.pdf"
+    IO.FS.writeFile left "decrypted"
+    discard <| Edit.apply store file (.rotate #[1] 90)
+    ensure (!(← left.pathExists)) "a killed edit's copy is removed"
+    ensure (((← refusalOf <| Edit.apply store file (.encrypt "x\r" "own" "full" "all" true)).splitOn "line breaks").length == 2)
+      "a password qpdf would read otherwise is refused"
+    -- A page's object runs into the next one: qpdf drops the page's text.
+    let text (words : String) := Fixtures.stream s!"BT /F1 24 Tf 30 150 Td ({words}) Tj ET\n"
+    let page (contents : Nat) :=
+      s!"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Resources << /Font << /F1 9 0 R >> >> /Contents {contents} 0 R >>"
+    let whole := Fixtures.document #["<< /Type /Catalog /Pages 2 0 R >>",
+      "<< /Type /Pages /Kids [3 0 R 5 0 R 7 0 R] /Count 3 >>", page 4, text "First", page 6, text "Second", page 8, text "Third",
+      "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
+    let parts := whole.splitOn "(Second) Tj ET"
+    ensure (parts.length == 2) "the fixture has the text once"
+    let rest := "/Type /Page".intercalate (((parts[1]!).splitOn "/Type /Page").drop 1)
+    IO.FS.writeFile file (parts[0]! ++ "(Second) Tj /Type /Page" ++ rest)
+    let shown ← Native.openDocument (← IO.FS.readBinFile file) ""
+    let result ← Edit.apply store file .compress
+    let after ← Native.openDocument (← IO.FS.readBinFile file) ""
+    let texts (doc : Native.Document) : IO (List String) := do
+      (List.range (← Native.pageSizes doc).size).mapM fun i => Native.pageText doc i.toUInt32
+    let label := ((result.getObjVal? "node").toOption.bind fun n => (n.getObjValAs? String "label").toOption).getD ""
+    ensure ((← texts shown) != (← texts after)) "the fixture loses text"
+    ensure ((label.splitOn "the document is damaged").length == 2) s!"and the edit says so: {label}"
+    -- Two authors and a title in two languages are kept by an edit of the subject.
+    let packet := "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">\
+      <rdf:Description rdf:about=\"\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\">\
+      <dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\">Trees</rdf:li><rdf:li xml:lang=\"de\">Bäume &amp; Äste</rdf:li></rdf:Alt></dc:title>\
+      <dc:creator><rdf:Seq><rdf:li>Ann One</rdf:li><rdf:li>Bob Two</rdf:li></rdf:Seq></dc:creator>\
+      </rdf:Description></rdf:RDF></x:xmpmeta>".toUTF8
+    let updated ← Native.xmpUpdate packet #["=title", "=author", "subject"] #["Trees", "Ann One; Bob Two", "Botany"]
+    let updated := (String.fromUTF8? updated).getD ""
+    for kept in #[">Bäume &amp; Äste<", ">Trees<", ">Ann One<", ">Bob Two<", "Botany"] do
+      ensure ((updated.splitOn kept).length == 2) s!"{kept} in the metadata: {updated.trimAscii}"
+    let edited ← Native.xmpUpdate packet #["author"] #["Cy Three"]
+    ensure ((((String.fromUTF8? edited).getD "").splitOn "Bob Two").length == 1) "an edited field is replaced"
+  IO.println "PASS secrets go with a killed program, damage is told, metadata not edited are kept"
+
 /-- Titles in every encoding PDF allows are read, and the NUL characters some
     programs pad them with are not shown. -/
 def testStringEncodings : IO Unit := do
@@ -3034,6 +3188,14 @@ def main (args : List String) : IO UInt32 := do
   match args with
   | "--echo-args" :: rest => IO.println (toJson rest).compress; return 0
   | ["--exit-seven"] => return 7
+  -- A program with a secret, ended by a signal.
+  | ["--hold-secret", file] =>
+    Edit.guarding #[file] do
+      IO.FS.writeFile file "secret"
+      IO.println "ready"
+      (← IO.getStdout).flush
+      IO.sleep 20000
+    return 0
   | ["--echo-context"] =>
     IO.println (toJson #[(← IO.currentDir).toString,
       (← IO.getEnv "VELLUMORY_TEST_VALUE").getD ""]).compress
@@ -3065,6 +3227,9 @@ def main (args : List String) : IO UInt32 := do
       testPersistentRasters
       testEdit
       testEditPacked
+      testEditKeepsWhatIsThere
+      testEditAnnotationNumbers
+      testEditSecretsAndDamage
       testStore
       testStringEncodings
       testDeepOutline

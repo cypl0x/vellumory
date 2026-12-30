@@ -5,6 +5,7 @@ import Vellumory.Native
 import Vellumory.Tools
 import Vellumory.Metadata
 import Vellumory.Validate
+import Vellumory.Pdf
 import Std.Time.DateTime.Timestamp
 import Std.Data.HashMap
 
@@ -429,7 +430,7 @@ def Operation.validate (count : Nat) (op : Operation) : Except String Unit := ma
   | .copyEncryption file password | .copyAttachments file password _ => do
     if file.isEmpty then throw "no document to copy from"
     -- Both go to qpdf in a file of arguments, one a line.
-    if (file ++ password).any (· == '\n') then throw "file names and passwords cannot contain line breaks here"
+    if (file ++ password).any (fun c => c == '\n' || c == '\r') then throw "file names and passwords cannot contain line breaks here"
     if let .copyAttachments _ _ namePrefix := op then
       if namePrefix.any (· == '\n') then throw "a prefix cannot contain line breaks"
   | .recompressImages quality _ =>
@@ -440,7 +441,8 @@ def Operation.validate (count : Nat) (op : Operation) : Except String Unit := ma
   | .encrypt user owner print modify .. => do
     if owner.isEmpty then throw "an owner password is required to keep the permissions"
     if user == owner then throw "the passwords to open and to change permissions must differ"
-    if (user ++ owner).any (· == '\n') then throw "passwords cannot contain line breaks"
+    -- qpdf reads them a line each, and a line may end with a carriage return.
+    if (user ++ owner).any (fun c => c == '\n' || c == '\r') then throw "passwords cannot contain line breaks"
     unless ["full", "low", "none"].contains print do throw "print is full, low or none"
     if (modifyArguments modify).isNone then
       throw "modify is all, annotate, form, assembly or none, or some of assembly, form, annotate and other \
@@ -773,10 +775,48 @@ def privateDirectory (path : FilePath) : IO Unit := do
 
 def nonce : IO String := return s!"{← IO.Process.getPID}-{← IO.rand 0 0x7fffffff}"
 
+/-- Run ACTION; should a signal end the program in it, PATHS are removed. -/
+def guarding (paths : Array String) (action : IO α) : IO α := do
+  for path in paths do Native.guard path
+  try action finally for path in paths do Native.unguard path
+
+/-- A directory for ACTION with the files NAMES in it, which hold what no one
+    else may read: gone afterwards, also when a signal ends the program. -/
+def withSecretDir (names : Array String) (action : FilePath → IO α) : IO α :=
+  IO.FS.withTempDir fun dir =>
+    guarding (names.map (fun (name : String) => (dir / name).toString) |>.push dir.toString) (action dir)
+
+def changedMeanwhile : String :=
+  "The file changed while the edit ran: it was left as it is now, run the edit again"
+
+def hashOf (path : FilePath) : IO String := do
+  try Native.sha256 (← IO.FS.readBinFile path) catch _ => pure ""
+
+/-- Give TEMPORARY, a new version of PATH, that name if PATH's bytes still have
+    the hash EXPECTED. The two exchange names, so what another program wrote
+    up to that moment is in hand and gets its name back; where a file system
+    cannot do that, it is looked at just before. -/
+def replaceExpected (temporary path : FilePath) (expected : String) : IO Unit := do
+  -- What has the temporary name from here on can be the other program's.
+  Native.unguard temporary.toString
+  let ours ← hashOf temporary
+  if ← Native.exchangeFiles temporary.toString path.toString then
+    unless (← hashOf temporary) == expected do
+      discard <| Native.exchangeFiles temporary.toString path.toString
+      -- Written once more in between: the newest is the file.
+      unless (← hashOf temporary) == ours do discard <| Native.exchangeFiles temporary.toString path.toString
+      throw <| IO.userError changedMeanwhile
+  else
+    unless (← hashOf path) == expected do throw <| IO.userError changedMeanwhile
+    IO.FS.rename temporary path
+
 /-- Write bytes next to `path` and rename over it: readers see old or new,
-    never half, and after a power failure the file is one of the two. -/
-def atomicWrite (path : FilePath) (bytes : ByteArray) : IO Unit := do
-  let temporary := FilePath.mk s!"{path}.vellumory-{← nonce}"
+    never half, and after a power failure the file is one of the two. With
+    EXPECTED, the hash of what is to be replaced, nothing else is. -/
+def atomicWrite (path : FilePath) (bytes : ByteArray) (expected : Option String := none) : IO Unit := do
+  -- A short name: the file's own can be as long as names may be.
+  let temporary := path.parent.getD "." / s!".vellumory-{← nonce}"
+  Native.guard temporary.toString
   try
     -- Private before it holds anything: under the umask's mode the contents
     -- of a document only its owner may read would be readable by others
@@ -794,10 +834,13 @@ def atomicWrite (path : FilePath) (bytes : ByteArray) : IO Unit := do
     -- On the disk before it takes the name: a rename of unwritten data can
     -- leave an empty file under the old name after a crash.
     Native.syncPath temporary.toString
-    IO.FS.rename temporary path
+    match expected with
+    | some hash => replaceExpected temporary path hash
+    | none => IO.FS.rename temporary path
     -- The rename itself; a directory that cannot be opened is no failure of the write.
     (Native.syncPath (path.parent.getD ".").toString) <|> pure ()
   finally
+    Native.unguard temporary.toString
     if ← temporary.pathExists then IO.FS.removeFile temporary
 
 /-- Store bytes under their hash. An existing object is kept when it still
@@ -862,9 +905,10 @@ def withKeyLock (s : Store) (key : String) (action : IO α) : IO α := withStore
 def withUnpacked (path : String) (action : String → IO α) : IO α := do
   let start ← try IO.FS.withFile path .read (·.read 3) catch _ => pure .empty
   if Native.isGzip start then
-    IO.FS.withTempDir fun dir => do
-      let name := (FilePath.mk path).fileName.getD "document.pdf"
-      let plain := dir / (if name.endsWith ".gz" then (name.dropEnd 3).toString else name)
+    let name := (FilePath.mk path).fileName.getD "document.pdf"
+    let name := if name.endsWith ".gz" then (name.dropEnd 3).toString else name
+    withSecretDir #[name] fun dir => do
+      let plain := dir / name
       IO.FS.writeBinFile plain (← Native.gunzip (← IO.FS.readBinFile path))
       action plain.toString
   else action path
@@ -971,7 +1015,7 @@ the same passwords open it and the same permissions stand. -/
     afterwards. No arguments without a password. -/
 def withPassword (password : String) (action : Array String → IO α) : IO α := do
   if password.isEmpty then return ← action #[]
-  IO.FS.withTempDir fun dir => do
+  withSecretDir #["password"] fun dir => do
     let secret := dir / "password"
     IO.FS.writeFile secret (password ++ "\n")
     action #[s!"--password-file={secret}"]
@@ -982,12 +1026,13 @@ def Operation.keepsEncryption : Operation → Bool
   | _ => true
 
 /-- Write INPUT, opened with PASSWORD, decrypted to OUTPUT. The password goes
-    through a file beside it, never the command line. -/
-def decryptTo (input output password : String) : IO Unit := do
+    through a file beside it, never the command line. Whether qpdf warned. -/
+def decryptTo (input output password : String) : IO Bool := do
   let secret := s!"{output}.password"
   try
     IO.FS.writeFile secret (password ++ "\n")
-    runQpdf #[input, output, s!"--password-file={secret}", "--decrypt", "--deterministic-id"]
+    let result ← runTool Tools.qpdf #[input, output, s!"--password-file={secret}", "--decrypt", "--deterministic-id"]
+    return result.exitCode == 3
   finally
     if ← FilePath.pathExists secret then IO.FS.removeFile secret
 
@@ -1012,7 +1057,7 @@ def encryptLike (original password plain output : String) (op : Operation) : IO 
 def runQpdfLike (source password : String) (args : Array String) : IO Unit := do
   let args := args.push "--newline-before-endstream"
   if !(← isEncrypted source) then runQpdf (args.push "--deterministic-id")
-  else withPassword password fun access => IO.FS.withTempDir fun dir => do
+  else withPassword password fun access => withSecretDir #["encryption"] fun dir => do
     let encryption := dir / "encryption"
     IO.FS.writeFile encryption (copiedEncryption source password)
     runQpdf (args ++ access ++ #[s!"@{encryption}"])
@@ -1053,16 +1098,95 @@ def qpdfReport (path password : String) (options : Array String) : IO Json := do
     let name := (FilePath.mk path).fileName.getD path
     return .mkObj [("status", toJson status.toNat), ("text", .str ((text ++ said).replace (pathArg file) name))]
 
+/-- What qpdf's reading of a damaged document lost or changed, in a few words:
+    it repairs what it can and MuPDF, which shows the document, reads some
+    damage otherwise. INPUT is written by qpdf to REBUILT and the text of both
+    compared. Empty when they agree. -/
+def damageNote (input rebuilt password : String) : IO String := do
+  try
+    withPassword password fun access => do
+      discard <| runTool Tools.qpdf (#[input, rebuilt] ++ access)
+    let before ← Native.openDocument (← IO.FS.readBinFile input) password
+    let after ← Native.openDocument (← IO.FS.readBinFile rebuilt) password
+    let had := (← Native.pageSizes before).size
+    let has := (← Native.pageSizes after).size
+    if had != has then
+      return s!"; the document is damaged: {has} of its {had} pages could be read"
+    let text (doc : Native.Document) (page : Nat) : IO String := do
+      try Native.pageText doc page.toUInt32 catch _ => pure ""
+    let mut other := #[]
+    for page in [0:had] do
+      if (← text before page) != (← text after page) then other := other.push (toString (page + 1))
+    if other.isEmpty then return ""
+    let shown := ", ".intercalate (other.toList.take 5) ++ (if other.size > 5 then "…" else "")
+    return s!"; the document is damaged: the text of page{if other.size == 1 then "" else "s"} {shown} is not as before"
+  catch _ => return ""
+  finally
+    if ← FilePath.pathExists rebuilt then IO.FS.removeFile rebuilt
+
+/-- The object numbers of a page's annotations, in the page's order. -/
+def annotationObjects (file password : String) (page : Nat) : IO (Array Nat) := do
+  let doc ← Native.openDocument (← IO.FS.readBinFile file) password
+  let .arr found ← IO.ofExcept (Json.parse (← Native.annotations doc (page - 1).toUInt32)) | return #[]
+  return found.filterMap fun a => (a.getObjValAs? Nat "object").toOption
+
+/-- OP on PLAIN, the decrypted copy of ORIGINAL: qpdf numbers the objects of a
+    copy anew, and an annotation is named by its number. It is the one at the
+    same place in its page's list. -/
+def Operation.onCopy (op : Operation) (original password plain : String) : IO Operation := do
+  let find (page object : Nat) : IO Nat := do
+    let before ← annotationObjects original password page
+    let after ← annotationObjects plain "" page
+    let some i := before.findIdx? (· == object) | throw <| IO.userError "There is no such annotation on this page"
+    unless before.size == after.size do throw <| IO.userError "The annotations of this encrypted document cannot be told apart"
+    return after[i]!
+  match op with
+  | .annotationEdit page object contents time => return .annotationEdit page (← find page object) contents time
+  | .annotationDelete page object => return .annotationDelete page (← find page object)
+  | .annotationStyle page object color opacity time =>
+    return .annotationStyle page (← find page object) color opacity time
+  | .annotationMove page object dx dy time => return .annotationMove page (← find page object) dx dy time
+  | _ => return op
+
+/-- Remove what edits that were killed left in the store's directory for
+    files in use: their names say which program wrote them. -/
+def sweepKilled (s : Store) : IO Unit := do
+  for item in ← (s.root / "tmp").readDir do
+    if let some pid := ((item.fileName.splitOn "-")[1]?.bind (·.toNat?)) then
+      unless ← Native.processAlive pid.toUInt32 do
+        try IO.FS.removeFile item.path catch _ => pure ()
+
+/-- Replacing a file by rename needs no write access to it, so it is asked for. -/
+def ensureWritable (path : FilePath) : IO Unit := do
+  unless ← Native.writable path.toString do throw <| IO.userError s!"{path} is read-only"
+
+/-- Save the history NEXT and write STORED, its new state, to PATH, which
+    still has to be the state H is at. -/
+def advance (s : Store) (path : FilePath) (h next : History.History) (stored : ByteArray) : IO Unit := do
+  saveHistory s next
+  try atomicWrite path stored (h.current.map (·.hash))
+  catch e => saveHistory s h; throw e
+
 /-- Apply `op` to the document at `path`, recording it in its history.
-    `password` opens the document if it needs one; it is not recorded. -/
-def apply (s : Store) (path : FilePath) (op : Operation) (password : String := "") : IO Json := do
+    `password` opens the document if it needs one; it is not recorded. STATE,
+    if given, is the hash of the document the edit was made for: object
+    numbers mean nothing in another one. -/
+def apply (s : Store) (path : FilePath) (op : Operation) (password : String := "") (state : String := "") :
+    IO Json := do
   let path ← IO.FS.realPath path
+  ensureWritable path
   withLock s path do
     let password := match op with | .decrypt password => password | _ => password
     let (h, bytes) ← synchronize s path password
     let some head := h.current | throw <| IO.userError "history has no head"
+    -- Of a gzip-compressed document the reader has the hash of what is in it.
+    unless state.isEmpty || state == head.hash do
+      let inside ← if Native.isGzip bytes then Native.sha256 (← Native.gunzip bytes) else pure ""
+      unless state == inside do
+        throw <| IO.userError "The document has changed since this was shown: nothing was edited, try again"
     IO.ofExcept (op.validate (← pageCount bytes password))
     privateDirectory (s.root / "tmp")
+    sweepKilled s
     let output := s.root / "tmp" / s!"edit-{← nonce}.pdf"
     -- A gzip-compressed document is edited unpacked and written packed again;
     -- the history keeps the file as it is on disk, packed.
@@ -1073,9 +1197,12 @@ def apply (s : Store) (path : FilePath) (op : Operation) (password : String := "
     let repaired ← IO.mkRef ""
     -- An encrypted document's readable copy, if this edit works on one.
     let plain := s.root / "tmp" / s!"plain-{← nonce}.pdf"
+    let scratch := s.root / "tmp" / s!"scratch-{← nonce}.pdf"
     let mut before := bytes
+    let mut damage := ""
+    let secrets := #[scratch.toString, unpacked.toString, plain.toString] ++ sideFiles output.toString
+    for file in secrets.push output.toString do Native.guard file
     try
-      let scratch := s.root / "tmp" / s!"scratch-{← nonce}.pdf"
       try
         if packed then atomicWrite unpacked bytes
         let original := (if packed then unpacked else s.object head.hash).toString
@@ -1084,19 +1211,23 @@ def apply (s : Store) (path : FilePath) (op : Operation) (password : String := "
         -- they say about its bytes (--linearize, --qdf).
         let direct ← (match op with | .qpdf _ => isEncrypted original | _ => pure false)
         let encrypted ← (match op with | .decrypt _ | .qpdf _ => pure false | _ => isEncrypted original)
+        let mut warned := false
         if encrypted then
-          decryptTo original plain.toString password
+          warned ← decryptTo original plain.toString password
           before ← IO.FS.readBinFile plain
         let input := if encrypted then plain.toString else original
+        let copyOp ← if encrypted then op.onCopy original password input else pure op
         if direct then
           if let .qpdf options := op then
             withPassword password fun access => runQpdf (#[input] ++ options ++ #[output.toString, "--newline-before-endstream"] ++ access)
-        else for step in op.steps input output.toString scratch.toString (← Metadata.pdfaPart input) do
+        else for step in copyOp.steps input output.toString scratch.toString (← Metadata.pdfaPart input) do
           match step with
           | .tool program args =>
             let result ← runTool program args (op matches .compressMore)
+            if program == Tools.qpdf && result.exitCode == 3 then warned := true
             if program == Tools.ocrmypdf then skipped.modify (· ++ ocrSkipped result.stderr)
           | .native run => run
+        if warned then damage ← damageNote original s!"{output}.stage.pdf" password
         if ← FilePath.pathExists s!"{output}.fixed" then repaired.set (← IO.FS.readFile s!"{output}.fixed")
         if encrypted && op.keepsEncryption then
           -- What changed nothing stays the file it is, not one encrypted anew.
@@ -1104,7 +1235,7 @@ def apply (s : Store) (path : FilePath) (op : Operation) (password : String := "
           IO.FS.rename output scratch
           encryptLike original password scratch.toString output.toString op
       finally
-        for file in #[scratch.toString, unpacked.toString, plain.toString] ++ sideFiles output.toString do
+        for file in secrets do
           if ← FilePath.pathExists file then IO.FS.removeFile file
       let result ← IO.FS.readBinFile output
       -- The result must open and have pages before it may replace the file.
@@ -1130,28 +1261,60 @@ def apply (s : Store) (path : FilePath) (op : Operation) (password : String := "
             {", ".intercalate (skipped.toList.map toString)} timed out, recognize again to retry)"
         | .fixMetadata .. => s!"{op.label}: {repaired}"
         | _ => s!"{op.label} ({History.pagesText pages})"
+      let label := label ++ damage
       -- A tool can run for minutes (OCR): what was written to the file in the
       -- meantime, by LaTeX say, must not be replaced by an edit of the old bytes.
       unless (← Native.sha256 (← IO.FS.readBinFile path)) == head.hash do
-        throw <| IO.userError "The file changed while the edit ran: it was left as it is now, run the edit again"
-      let h := h.commit hash op.toJson (← nowMs) label
-      saveHistory s h
-      atomicWrite path stored
-      return summary h true
+        throw <| IO.userError changedMeanwhile
+      let next := h.commit hash op.toJson (← nowMs) label
+      advance s path h next stored
+      return summary next true
     finally
+      for file in secrets.push output.toString do Native.unguard file
       if ← output.pathExists then IO.FS.removeFile output
+
+/-- Have ACTION write a new document to the name it is given, and give it the
+    name OUTPUT when it is whole. A file already there is replaced only with
+    OVERWRITE, and a PDF then keeps its former state in its history, as an
+    edit leaves it. So a document may also be written over one it is made of. -/
+def writeNew (s : Store) (output : FilePath) (overwrite : Bool) (label : String) (action : String → IO Unit) :
+    IO Unit := do
+  let output ← if ← output.pathExists then IO.FS.realPath output else pure output
+  let refuse : IO Unit := do
+    if (← output.pathExists) && !overwrite then
+      throw <| IO.userError s!"{output} exists already (--overwrite replaces it)"
+  refuse
+  if ← output.isDir then throw <| IO.userError s!"{output} is a directory"
+  let temporary := output.parent.getD "." / s!".vellumory-{← nonce}.pdf"
+  guarding #[temporary.toString] do
+    try
+      action (pathArg temporary.toString)
+      refuse
+      let former ← if ← output.pathExists then IO.FS.readBinFile output else pure .empty
+      if former.isEmpty then IO.FS.rename temporary output
+      else
+        ensureWritable output
+        let new ← IO.FS.readBinFile temporary
+        if (Pdf.checkMarker former).isNone then atomicWrite output new
+        else withLock s output do
+          let (h, _) ← synchronize s output
+          let hash ← s.put new
+          unless h.current.map (·.hash) == some hash do
+            advance s output h (h.commit hash (.mkObj [("op", .str "external")]) (← nowMs) label) new
+    finally
+      if ← temporary.pathExists then IO.FS.removeFile temporary
 
 /-- Move to another stored state of `path` and write it to the file. -/
 def move (s : Store) (path : FilePath) (step : History.History → Option History.History)
     (failure : String) : IO Json := do
   let path ← IO.FS.realPath path
+  ensureWritable path
   withLock s path do
     let (h, _) ← synchronize s path
     let some next := step h | throw <| IO.userError failure
     let some node := next.current | throw <| IO.userError "history has no head"
     let bytes ← s.get node.hash
-    saveHistory s next
-    atomicWrite path bytes
+    advance s path h next bytes
     return summary next true
 
 def undo (s : Store) (path : FilePath) : IO Json := move s path (·.undo) "Nothing to undo"

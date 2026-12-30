@@ -33,7 +33,8 @@
 
 (defvar vellumory--source-file)
 (declare-function vellumory--rpc "vellumory" (method params callback))
-(declare-function vellumory--edit "vellumory-edit" (operation))
+(declare-function vellumory--record-form "vellumory-edit" (operation source))
+(declare-function vellumory--edit "vellumory-edit" (operation &optional failure success))
 
 (defconst vellumory-metadata--fields
   '(("title" "Title" title) ("author" "Author" author) ("subject" "Subject" subject)
@@ -136,11 +137,7 @@ Remember the values shown, to find what changed."
   (let ((source vellumory-metadata--source)
         (operation (vellumory-metadata--operation (vellumory-metadata--values) vellumory-metadata--original
                                                   (format-time-string "%FT%T%:z"))))
-    (unless (buffer-live-p source) (user-error "The document has been closed"))
-    ;; The edit first: when it is refused, what was typed stays to be seen.
-    (let ((form (current-buffer)))
-      (with-current-buffer source (vellumory--edit operation))
-      (if-let* ((window (get-buffer-window form))) (quit-window t window) (kill-buffer form)))))
+    (vellumory--record-form operation source)))
 
 (defun vellumory-metadata-cancel ()
   "Discard the form."

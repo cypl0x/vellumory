@@ -2726,7 +2726,14 @@ Every edit goes the same way:
    power failure leaves the old document or the new one.  The file
    becomes yours if it was another user's (only root can give a file
    away); access control lists and extended attributes are not carried
-   over.
+   over.  Another hard link to the file keeps the old document, as the
+   name you edit gets a new file; a symbolic link stays one.
+
+If another program writes the file while an edit runs, even in its last
+moment, that version stays the file and the edit is refused: run it again.
+If a document is damaged and the repair loses pages or changes their text,
+the description of the new state says which; undo brings back the file as
+it was.
 
 Nothing in the store is deleted unless you prune it (see [[*Freeing space
 in the store]]), and identical versions are stored once.  Before restoring a snapshot, Vellumory checks it against its hash.
@@ -2936,7 +2943,8 @@ the document was: the same passwords open it, and the same permissions
 stand; exported pages and the parts of a split document are encrypted that
 way too.  Vellumory shows the permissions (~I~) and does not enforce them.
 While an edit runs, a decrypted copy lies in the store's directory, which
-only you can enter; it is deleted when the edit ends.
+only you can enter; it is deleted when the edit ends, also when you stop
+it.  Should the program be killed outright, the next edit deletes it.
 
 The syntax view, validation, text export and comparison use the password
 the document was opened with.  The syntax of such a document passes through
@@ -3196,7 +3204,8 @@ invalidates its signatures (see [[*Signatures]]).
 #+cindex: marked pages
 
 These commands write new files and leave the document as it is.  They
-work on read-only documents too.
+work on read-only documents too, and ask before they replace a file: a PDF
+they replace stays in its history, where undo brings it back.
 
 #+attr_texinfo: :compact t
 - Key: e x (vellumory-extract-pages) :: Write the pages you name (a qpdf
@@ -3721,12 +3730,16 @@ pass show report | vellumory validate --password-stdin -f 2b report.pdf
 ** Pages in and out
 #+cindex: merging documents
 
-- ~vellumory extract [--password-stdin] FILE PAGES OUTPUT~ :: Write the pages to a new document,
+These write to files that do not exist yet.  With ~--overwrite~ they
+replace one, even a document they read from; a PDF keeps its former state
+in its history.
+
+- ~vellumory extract [--overwrite] [--password-stdin] FILE PAGES OUTPUT~ :: Write the pages to a new document,
   keeping outlines and tags.  =PAGES= is a qpdf page range, such as =1-3,7=,
   =r1= (the last page) or =1-z:odd=.
-- ~vellumory split [--password-stdin] FILE N PATTERN~ :: Split into documents of N pages; =%d= in
+- ~vellumory split [--overwrite] [--password-stdin] FILE N PATTERN~ :: Split into documents of N pages; =%d= in
   the pattern becomes the page range, as in =out/part-%d.pdf=.
-- ~vellumory merge OUTPUT FILE…~ :: Concatenate documents into a new one;
+- ~vellumory merge [--overwrite] OUTPUT FILE…~ :: Concatenate documents into a new one;
   document-level data comes from the first.
 - ~vellumory compose~ :: Compose pages of several documents into one, as
   virtual documents do.  It reads a JSON list of parts from standard input,

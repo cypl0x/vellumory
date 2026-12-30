@@ -23,6 +23,10 @@
 #include <unistd.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
+#include <signal.h>
+#ifdef __linux__
+#include <sys/syscall.h>
+#endif
 #include <openssl/evp.h>
 
 #define POOL_MAX 16
@@ -1562,6 +1566,77 @@ lean_obj_res vellumory_native_sync_path(b_lean_obj_arg path, lean_obj_arg world)
     return lean_io_result_mk_ok(lean_box(0));
 }
 
+/* Whether this user may write to PATH. */
+lean_obj_res vellumory_native_writable(b_lean_obj_arg path, lean_obj_arg world) {
+    (void)world;
+    return lean_io_result_mk_ok(lean_box(access(lean_string_cstr(path), W_OK) == 0));
+}
+
+/* Exchange the names of two files in one step.  Whether that was possible: not
+   every system or file system can. */
+lean_obj_res vellumory_native_exchange_files(b_lean_obj_arg one, b_lean_obj_arg other, lean_obj_arg world) {
+    (void)world;
+#if defined(__linux__) && defined(SYS_renameat2)
+    int status = (int)syscall(SYS_renameat2, AT_FDCWD, lean_string_cstr(one), AT_FDCWD, lean_string_cstr(other),
+                              2u /* RENAME_EXCHANGE */);
+#elif defined(__APPLE__)
+    int status = renamex_np(lean_string_cstr(one), lean_string_cstr(other), RENAME_SWAP);
+#else
+    int status = -1;
+#endif
+    return lean_io_result_mk_ok(lean_box(status == 0));
+}
+
+/* Files that must not outlive this program: decrypted documents, passwords.
+   A signal ends it without running any Lean code, so its handler removes them.
+   Names are never freed: a handler may be reading them. */
+#define GUARDED_MAX 64
+static char *volatile guarded[GUARDED_MAX];
+static pthread_mutex_t guard_lock = PTHREAD_MUTEX_INITIALIZER;
+static bool guard_ready = false;
+
+static void guard_end(int number) {
+    for (int i = 0; i < GUARDED_MAX; i++) if (guarded[i]) unlink(guarded[i]);
+    for (int i = 0; i < GUARDED_MAX; i++) if (guarded[i]) rmdir(guarded[i]);
+    signal(number, SIG_DFL);
+    /* The programs it runs end with it: they would write the files again.
+       Emacs gives it a process group of its own, as a shell does. */
+    if (getpgrp() == getpid()) kill(0, number);
+    raise(number);
+}
+
+lean_obj_res vellumory_native_guard(b_lean_obj_arg path, lean_obj_arg world) {
+    (void)world;
+    char *name = strdup(lean_string_cstr(path));
+    if (!name) return failure("Out of memory");
+    pthread_mutex_lock(&guard_lock);
+    if (!guard_ready) {
+        const int numbers[] = {SIGINT, SIGTERM, SIGHUP};
+        for (int i = 0; i < 3; i++) {
+            struct sigaction old, act = {0};
+            act.sa_handler = guard_end;
+            sigemptyset(&act.sa_mask);
+            /* One that is ignored (nohup) stays so. */
+            if (sigaction(numbers[i], NULL, &old) == 0 && old.sa_handler != SIG_IGN) sigaction(numbers[i], &act, NULL);
+        }
+        guard_ready = true;
+    }
+    int slot = 0;
+    while (slot < GUARDED_MAX && guarded[slot]) slot++;
+    if (slot < GUARDED_MAX) guarded[slot] = name;
+    pthread_mutex_unlock(&guard_lock);
+    return lean_io_result_mk_ok(lean_box(0));
+}
+
+lean_obj_res vellumory_native_unguard(b_lean_obj_arg path, lean_obj_arg world) {
+    (void)world;
+    pthread_mutex_lock(&guard_lock);
+    for (int i = 0; i < GUARDED_MAX; i++)
+        if (guarded[i] && !strcmp(guarded[i], lean_string_cstr(path))) { guarded[i] = NULL; break; }
+    pthread_mutex_unlock(&guard_lock);
+    return lean_io_result_mk_ok(lean_box(0));
+}
+
 /* Set PATH's modification time to now: a cache trimmed oldest first keeps
    what is still used.  Best effort. */
 lean_obj_res vellumory_native_touch(b_lean_obj_arg path, lean_obj_arg world) {
@@ -3035,6 +3110,8 @@ static bool xmp_ready = false;
 static void xmp_start(void) { xmp_ready = xmp_init(); }
 
 static bool xmp_apply(XmpPtr xmp, const char *field, const char *value) {
+    bool keep = field[0] == '=';
+    if (keep) field++;
     bool remove = value[0] == 0;
     const char *schema = NULL, *name = NULL;
     enum { SIMPLE, ALT_TEXT, SEQ, BAG } kind = SIMPLE;
@@ -3049,6 +3126,14 @@ static bool xmp_apply(XmpPtr xmp, const char *field, const char *value) {
     else if (!strcmp(field, "modified")) { schema = NS_XAP; name = "ModifyDate"; }
     else if (!strcmp(field, "metadata-date")) { schema = NS_XAP; name = "MetadataDate"; }
     else return false;
+    /* Not edited itself, only kept as the Info dictionary has it: that cannot
+       say several authors, or a title in several languages. */
+    if (keep && kind != SIMPLE) {
+        XmpStringPtr second = xmp_string_new();
+        bool several = xmp_get_array_item(xmp, schema, name, 2, second, NULL);
+        xmp_string_free(second);
+        if (several) return true;
+    }
     if (xmp_has_property(xmp, schema, name) && !xmp_delete_property(xmp, schema, name)) return false;
     if (remove) return true;
     switch (kind) {
@@ -3057,6 +3142,92 @@ static bool xmp_apply(XmpPtr xmp, const char *field, const char *value) {
     case BAG: return xmp_append_array_item(xmp, schema, name, XMP_PROP_VALUE_IS_ARRAY, value, 0);
     default: return xmp_set_property(xmp, schema, name, value, 0);
     }
+}
+
+/* The toolkit takes a text in x-default and one other language for the same
+   text twice: reading or writing a packet, it gives the second the words of
+   the first (XMP Core 6.0.0). So the second's own are read from the packet by
+   MuPDF, and written into the one the toolkit made. */
+static const char *const bilingual[] = {"dc:title", "dc:description", "dc:rights", "xmpRights:UsageTerms"};
+#define BILINGUAL 4
+
+static fz_xml *xmp_find(fz_xml *node, const char *tag) {
+    for (; node; node = fz_xml_next(node)) {
+        if (fz_xml_is_tag(node, tag)) return node;
+        fz_xml *found = xmp_find(fz_xml_down(node), tag);
+        if (found) return found;
+    }
+    return NULL;
+}
+
+/* The words of each property in its second language, escaped for XML; NULL
+   where there are not two. */
+static void xmp_second_languages(const uint8_t *data, size_t size, char *words[BILINGUAL]) {
+    fz_context *ctx = fz_new_context(NULL, NULL, FZ_STORE_DEFAULT);
+    if (!ctx) return;
+    fz_buffer *buffer = NULL, *escaped = NULL;
+    fz_xml_doc *xml = NULL;
+    fz_var(buffer); fz_var(escaped); fz_var(xml);
+    fz_try(ctx) {
+        buffer = fz_new_buffer_from_copied_data(ctx, data, size);
+        xml = fz_parse_xml(ctx, buffer, 1);
+        for (int i = 0; i < BILINGUAL; i++) {
+            fz_xml *property = xmp_find(fz_xml_root(xml), strchr(bilingual[i], ':') + 1);
+            fz_xml *list = property ? fz_xml_find_down(property, "Alt") : NULL;
+            fz_xml *other = NULL;
+            int items = 0, standard = 0;
+            for (fz_xml *item = list ? fz_xml_find_down(list, "li") : NULL; item; item = fz_xml_find_next(item, "li")) {
+                const char *language = fz_xml_att_alt(item, "xml:lang", "lang");
+                items++;
+                if (language && !strcmp(language, "x-default")) standard++; else other = item;
+            }
+            if (items != 2 || standard != 1) continue;
+            escaped = fz_new_buffer(ctx, 256);
+            for (fz_xml *part = fz_xml_down(other); part; part = fz_xml_next(part)) {
+                const char *text = fz_xml_text(part);
+                for (; text && *text; text++) {
+                    if (*text == '&') fz_append_string(ctx, escaped, "&amp;");
+                    else if (*text == '<') fz_append_string(ctx, escaped, "&lt;");
+                    else if (*text == '>') fz_append_string(ctx, escaped, "&gt;");
+                    else fz_append_byte(ctx, escaped, *text);
+                }
+            }
+            words[i] = strdup(fz_string_from_buffer(ctx, escaped));
+            fz_drop_buffer(ctx, escaped);
+            escaped = NULL;
+        }
+    }
+    fz_always(ctx) { fz_drop_buffer(ctx, escaped); fz_drop_xml(ctx, xml); fz_drop_buffer(ctx, buffer); }
+    fz_catch(ctx) { fz_ignore_error(ctx); }
+    fz_drop_context(ctx);
+}
+
+/* PACKET, allocated, with WORDS in the second language of property NAME, if it
+   still has two. */
+static char *xmp_put_second(char *packet, const char *name, const char *words) {
+    char open[64], close[64];
+    snprintf(open, sizeof open, "<%s>", name);
+    snprintf(close, sizeof close, "</%s>", name);
+    char *start = strstr(packet, open), *end = start ? strstr(start, close) : NULL;
+    if (!end) return packet;
+    char *from = NULL, *to = NULL;
+    int items = 0;
+    for (char *item = strstr(start, "<rdf:li"); item && item < end; item = strstr(item + 1, "<rdf:li")) {
+        char *text = strchr(item, '>'), *stop = text ? strstr(text, "</rdf:li>") : NULL;
+        if (!stop) return packet;
+        items++;
+        char *standard = strstr(item, "\"x-default\"");
+        if (!standard || standard > text) { from = text + 1; to = stop; }
+    }
+    if (items != 2 || !from) return packet;
+    size_t head = (size_t)(from - packet), middle = strlen(words), tail = strlen(to);
+    char *whole = malloc(head + middle + tail + 1);
+    if (!whole) return packet;
+    memcpy(whole, packet, head);
+    memcpy(whole + head, words, middle);
+    memcpy(whole + head + middle, to, tail + 1);
+    free(packet);
+    return whole;
 }
 
 lean_obj_res vellumory_native_xmp_update(b_lean_obj_arg old, b_lean_obj_arg fields, b_lean_obj_arg values,
@@ -3086,12 +3257,20 @@ lean_obj_res vellumory_native_xmp_update(b_lean_obj_arg old, b_lean_obj_arg fiel
     /* A writable packet with the toolkit's usual 2 KiB padding. */
     bool ok = xmp_serialize_and_format(xmp, text, 0, 2048, "\n", " ", 0);
     lean_object *result = NULL;
-    if (ok) {
-        const char *bytes = xmp_string_cstr(text);
+    char *bytes = ok ? strdup(xmp_string_cstr(text)) : NULL;
+    if (bytes) {
+        char *words[BILINGUAL] = {0};
+        if (size) xmp_second_languages(lean_sarray_cptr(old), size, words);
+        for (int i = 0; i < BILINGUAL; i++) {
+            if (words[i]) bytes = xmp_put_second(bytes, bilingual[i], words[i]);
+            free(words[i]);
+        }
         size_t length = strlen(bytes);
         result = lean_alloc_sarray(1, length, length);
         memcpy(lean_sarray_cptr(result), bytes, length);
+        free(bytes);
     }
+    ok = result != NULL;
     xmp_string_free(text);
     xmp_free(xmp);
     return ok ? lean_io_result_mk_ok(result) : failure("The XMP packet could not be written");
