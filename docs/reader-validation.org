@@ -793,6 +793,16 @@ after opening ISO 32000-1, Vellumory took 4.2 and 4.8 ms, DocView 4.9 and 5.2,
 a buffer of plain text 3.8 and 4.5 (0.1.9, Emacs 31.1 on X, two runs each).
 The refreshes that still come at rest take 0.3 to 0.8 ms each.
 
+Jumps under Wayland again, 2026-12-30, with 0.1.9, which renders the pages a
+jump may go to ahead: the paper, six runs of each viewer in turn, three jumps
+a run, the compositor at 200 frames a second, machine load 3 to 5.  The sharp
+page is now the first change: after 12.5–17.8 ms in Vellumory (the runs'
+medians), after 12.6–23.4 ms in Andrea Alberti's pdf-tools.  The two are level
+within a frame of 5 ms; pdf-tools had the lower median in three of the five runs
+whose lines were kept, Vellumory in one.  A reading step: 8.6–11.5 against
+8.8–12.9 ms, the worst of thirty 13.8–22.2 against 22.8–38.1 ms.  Opening:
+all in view sharp after 70–94 against 491–555 ms.
+
 The wait for the sharp tiles was measured again on 2026-12-27, as they come
 sooner since those in view are asked for first: 20 ms at most, on and off
 in turn, the order swapped each time, ten pairs of runs and then twenty,
