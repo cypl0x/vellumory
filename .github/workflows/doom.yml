@@ -31,6 +31,13 @@ jobs:
       - uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7
         with:
           primary-key: doom-${{ runner.os }}-${{ hashFiles('flake.lock') }}
+      - name: Fetch the source of Emacs 32 (GNU's server often breaks off)
+        run: |
+          for wait in 60 120 300 600 0; do
+            nix build .#doom-emacs-source --no-link --print-build-logs && exit 0
+            sleep "$wait"
+          done
+          exit 1
       - name: Build Doom with Vellumory
         run: nix build .#doom-review --out-link target/doom-review --print-build-logs
       - name: Build the worker

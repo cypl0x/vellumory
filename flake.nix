@@ -442,6 +442,8 @@
           signed-fixture = signedFixtureFor pkgs;
           form-fixture = formFixtureFor pkgs;
           doom-review = doomFor system pkgs;
+          # Fetched on its own in the workflow Doom, as GNU's server often breaks off.
+          doom-emacs-source = emacs-overlay.packages.${system}.emacs-git-pgtk.src;
         }
       );
       devShells = each (
