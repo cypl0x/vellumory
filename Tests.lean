@@ -312,6 +312,16 @@ def testEditSecretsAndDamage : IO Unit := do
       let _ ← IO.Process.output { cmd := "kill", args := #[signal, toString child.pid] }
       ensure ((← child.wait) != 0) "a signal ends the program"
       ensure (!(← secret.pathExists)) s!"{signal} leaves no secret"
+    -- A directory with a password for another program, as a validation has.
+    let child ← IO.Process.spawn {
+      cmd := (← IO.appPath).toString, args := #["--hold-secret", "directory"], stdout := .piped, setsid := true }
+    let held : System.FilePath := (← child.stdout.getLine).trimAscii.toString
+    ensure (← (held / "arguments").pathExists) "the password is there"
+    let _ ← IO.Process.output { cmd := "kill", args := #["-INT", toString child.pid] }
+    discard child.wait
+    ensure (!(← held.pathExists)) "a stopped validation leaves no password"
+    ensure (Validate.cause "Dec 30, 2026 10:49:15 AM org.verapdf.X process\nWARNING: x.pdf is encrypted.\n" == "x.pdf is encrypted.")
+      "veraPDF's log without its times"
     -- Killed outright, the next edit removes it.
     let store : Edit.Store := { root := dir / "store" }
     let file := dir / "doc.pdf"
@@ -3207,8 +3217,15 @@ def main (args : List String) : IO UInt32 := do
   | "--echo-args" :: rest => IO.println (toJson rest).compress; return 0
   | ["--exit-seven"] => return 7
   -- A program with a secret, ended by a signal.
+  | ["--hold-secret", "directory"] =>
+    withSecretDir #["arguments"] fun dir => do
+      IO.FS.writeFile (dir / "arguments") "secret"
+      IO.println dir
+      (← IO.getStdout).flush
+      IO.sleep 20000
+    return 0
   | ["--hold-secret", file] =>
-    Edit.guarding #[file] do
+    guarding #[file] do
       IO.FS.writeFile file "secret"
       IO.println "ready"
       (← IO.getStdout).flush

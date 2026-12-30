@@ -33,6 +33,7 @@
 
 (defvar vellumory--source-file)
 (declare-function vellumory--rpc "vellumory" (method params callback))
+(declare-function vellumory--report-buffer "vellumory-install" (kind file))
 (declare-function vellumory--record-form "vellumory-edit" (operation source))
 (declare-function vellumory--edit "vellumory-edit" (operation &optional failure success))
 
@@ -164,7 +165,7 @@ Remember the values shown, to find what changed."
   (interactive)
   (vellumory--edit-file)                ; Refuse now, not after typing.
   (let ((source (current-buffer))
-        (buffer (get-buffer-create (format "*Metadata: %s*" (file-name-nondirectory vellumory--source-file)))))
+        (buffer (vellumory--report-buffer "Metadata" vellumory--source-file)))
     (vellumory--rpc "info" nil
                     (lambda (reply)
                       (if-let* ((error (alist-get 'error reply)))

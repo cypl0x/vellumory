@@ -1,5 +1,6 @@
 import Vellumory.Json
 import Vellumory.Metadata
+import Vellumory.Secret
 import Vellumory.Shell
 import Vellumory.Tools
 
@@ -108,12 +109,17 @@ def target (flavour : String) (profile : Option String) : IO (Array String) := d
   return #["--flavour", flavour]
 
 /-- What a Java program that gave up says is the cause: the last one it
-    names (a linked exception stands in brackets), or all it said. -/
+    names (a linked exception stands in brackets), or what its log warns of,
+    without the time and the class before each entry, or all it said. -/
 def cause (stderr : String) : String :=
   match ((stderr.splitOn "\n").filter fun l => l.startsWith "Caused by: " || l.startsWith "[org.").getLast? with
   | some line => if line.startsWith "[" then ((line.drop 1).dropEnd 1).toString
       else (line.drop "Caused by: ".length).toString
-  | none => stderr.trimAscii.toString
+  | none =>
+    let entries := (stderr.splitOn "\n").filterMap fun line =>
+      ["WARNING: ", "SEVERE: "].findSome? fun level =>
+        if line.startsWith level then some (line.drop level.length).trimAscii.toString else none
+    if entries.isEmpty then stderr.trimAscii.toString else "; ".intercalate entries
 
 /-- A profile of one's own that cannot be read ends veraPDF without a report,
     and with 1, as an invalid document does: say what it was. -/
@@ -244,7 +250,7 @@ def withPolicy (files : Array String) (target : Array String) (policy : Option S
     could read; but it reads arguments from a file too, one a line. -/
 def withPassword (password : String) (action : Array String → IO α) : IO α := do
   if password.isEmpty then return ← action #[]
-  IO.FS.withTempDir fun dir => do
+  withSecretDir #["arguments"] fun dir => do
     let arguments := dir / "arguments"
     IO.FS.writeFile arguments s!"--password\n{password}\n"
     action #[s!"@{arguments}"]
@@ -311,7 +317,7 @@ def withDecrypted (file password : String) (action : String → IO α) (otherwis
   let qpdf ← Shell.locate Tools.qpdf
   let encrypted ← Shell.run <| Shell.capture { program := qpdf, args := #["--is-encrypted", file] }
   unless encrypted.exitCode == 0 do return ← otherwise
-  IO.FS.withTempDir fun dir => do
+  withSecretDir #["password", "decrypted.pdf"] fun dir => do
     let secret := dir / "password"
     IO.FS.writeFile secret (password ++ "\n")
     let copy := (dir / "decrypted.pdf").toString
@@ -359,13 +365,19 @@ def run (file : String) (flavour : String) (maxChecks : Nat := 20) (profile poli
     -- A file veraPDF noted nothing of has no log: an empty one, as it was asked for.
     let report := if logs && (report.getObjValD "logs").isNull then report.setObjVal! "logs" (.arr #[]) else report
     let report := noteStopped maxFailures report
-    if password.isEmpty then noteAssumed file flavour profile report defaultFlavour else pure report
+    if password.isEmpty then noteAssumed file flavour profile report defaultFlavour
+    -- What it claims is in its metadata, which are encrypted too.
+    else if flavour != "0" then pure report
+    else withDecrypted file password (otherwise := noteAssumed file flavour profile report defaultFlavour) fun copy =>
+      noteAssumed copy flavour profile report defaultFlavour
   | .error said =>
     -- What veraPDF said of the document itself, if the copy is no help.
     let give : IO Json := throw <| IO.userError said
     withDecrypted file password (otherwise := give) fun copy => do
       match ← runOpened copy flavour maxChecks profile policy passed extent #[] with
-      | .ok report => return (noteStopped maxFailures report).setObjVal! "decrypted" (.bool true)
+      | .ok report =>
+        let report ← noteAssumed copy flavour profile (noteStopped maxFailures report) defaultFlavour
+        return report.setObjVal! "decrypted" (.bool true)
       | .error _ => give
 
 /-- Validate FILES in one veraPDF run (one JVM start; a second one beside it

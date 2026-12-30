@@ -30,6 +30,8 @@
 (require 'button)
 
 (defvar vellumory--source-file)
+(declare-function vellumory--report-buffer "vellumory-install" (kind file))
+(declare-function vellumory--report-begin "vellumory-install" (buffer))
 (declare-function vellumory--cli-reading "vellumory-edit" (command args callback &optional buffer failure))
 (declare-function vellumory-goto-page "vellumory" (page))
 (declare-function vellumory--refresh "vellumory" (&optional force))
@@ -161,7 +163,7 @@ In WINDOW, if that still lives, else in another one."
   (interactive (list (read-file-name "Compare with earlier version: " nil nil t)))
   (let* ((reader (current-buffer))
          (new (or vellumory--source-file (user-error "Comparison needs a local file")))
-         (buffer (get-buffer-create (format "*Diff: %s*" (file-name-nondirectory new)))))
+         (buffer (vellumory--report-buffer "Diff" new)))
     (with-current-buffer buffer
       (vellumory-diff-mode)
       (setq vellumory--diff-reader reader)
@@ -170,17 +172,19 @@ In WINDOW, if that still lives, else in another one."
         (with-selected-window window (display-buffer buffer '(display-buffer-same-window)))
       (display-buffer buffer))
     ;; The password opens the earlier version too, if that needs one.
-    (vellumory--cli-reading "diff" (list (expand-file-name old) new)
-                            (lambda (result)
-                              (with-current-buffer buffer (vellumory--diff-render reader result))
-                              (vellumory--diff-highlight reader result))
-                            buffer
-                            (lambda (said)
-                              (when (buffer-live-p buffer)
-                                (with-current-buffer buffer
-                                  (let ((inhibit-read-only t))
-                                    (erase-buffer)
-                                    (insert "The comparison did not finish: " said "\n"))))))))
+    (let ((in-report (vellumory--report-begin buffer)))
+      (vellumory--cli-reading "diff" (list (expand-file-name old) new)
+                              (lambda (result)
+                                (funcall in-report (lambda ()
+                                                     (vellumory--diff-render reader result)
+                                                     (vellumory--diff-highlight reader result))))
+                              buffer
+                              (lambda (said)
+                                (funcall in-report
+                                         (lambda ()
+                                           (let ((inhibit-read-only t))
+                                             (erase-buffer)
+                                             (insert "The comparison did not finish: " said "\n")))))))))
 
 (provide 'vellumory-diff)
 ;;; vellumory-diff.el ends here

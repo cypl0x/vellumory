@@ -6406,3 +6406,33 @@ only, and a batch Emacs never downloads one."
             (vellumory-virtual-mode)
             (should (eq major-mode 'vellumory-mode)))
           (done made))))))
+
+(ert-deftest vellumory-reports-are-of-one-document-and-one-run ()
+  (let* ((one (vellumory--report-buffer "Metadata" "/one/a.pdf")) (two (vellumory--report-buffer "Metadata" "/two/a.pdf"))
+         asked shown)
+    (unwind-protect
+        (progn
+          (should-not (eq one two))
+          (with-current-buffer one (special-mode))
+          (should (eq one (vellumory--report-buffer "Metadata" "/one/a.pdf")))
+          (should-not (eq one (setq shown (vellumory--report-buffer "Syntax" "/one/a.pdf"))))
+          (kill-buffer shown)
+          ;; Validated twice: the first run's late answer is not the second's,
+          ;; and what went wrong stays when the other checks answer after it.
+          (with-temp-buffer
+            (setq vellumory--source-file "/one/a.pdf")
+            (cl-letf (((symbol-function 'display-buffer) (lambda (buffer &rest _) (setq shown buffer)))
+                      ((symbol-function 'vellumory--cli-reading)
+                       (lambda (command _args callback &optional _buffer failure) (push (list command callback failure) asked))))
+              (vellumory-validate "1b")
+              (vellumory-validate "ua1"))
+            (pcase-let ((`(("validate" ,_ ,fails) ("preflight" ,finds ,_) ("validate" ,late ,_) ,_) asked))
+              (funcall late '((compliant . t) (profile . "PDF/A-1b") (rules . [])))
+              (with-current-buffer shown
+                (should (string-search "Validating with" (buffer-string)))
+                (funcall fails "stopped")
+                (funcall finds [])
+                (should (string-search "did not finish: stopped" (buffer-string)))
+                (should (string-search "Nothing found" (buffer-string)))
+                (should-not (string-search "Validating with" (buffer-string)))))))
+      (mapc (lambda (buffer) (when (buffer-live-p buffer) (kill-buffer buffer))) (list one two shown)))))

@@ -49,6 +49,10 @@ where the prebuilt archives are.
   keep their height when they open the document.  Colours: no black pages
   when a text terminal is the selected frame; cleared colours and views stay
   cleared.  A presentation is sharp on a projector of another scale.
+- Corrected: two documents of the same name no longer share the buffers of their
+  metadata, form, validation and other reports; stopping the validation of a
+  document with a password leaves neither the password nor a decrypted copy in
+  the temporary directory; why a validation failed stays on the screen.
 - Virtual documents take compressed, remote and converted sources, such as DjVu.
   Corrected: a mistake in an edited list no longer brings back the list from
   before the edit.

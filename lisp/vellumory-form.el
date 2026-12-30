@@ -33,6 +33,7 @@
 
 (defvar vellumory--source-file)
 (declare-function vellumory--rpc "vellumory" (method params callback &optional id))
+(declare-function vellumory--report-buffer "vellumory-install" (kind file))
 (declare-function vellumory--record-form "vellumory-edit" (operation source))
 (declare-function vellumory--edit "vellumory-edit" (operation &optional failure success))
 
@@ -172,14 +173,14 @@ and one nobody touched is what was shown, spaces included."
   (interactive)
   (vellumory--edit-file)                ; Refuse now, not after the form is filled in.
   (let ((source (current-buffer))
-        (name (format "*Form: %s*" (file-name-nondirectory vellumory--source-file))))
+        (file vellumory--source-file))
     (vellumory--rpc "form-fields" nil
                     (lambda (reply)
                       (let ((fields (alist-get 'result reply)))
                         (cond ((alist-get 'error reply) (message "Vellumory: %s" (alist-get 'error reply)))
                               ((not (seq-some #'vellumory-form--fillable-p fields))
                                (message "This document has no form to fill"))
-                              (t (let ((buffer (get-buffer-create name)))
+                              (t (let ((buffer (vellumory--report-buffer "Form" file)))
                                    (with-current-buffer buffer
                                      (vellumory-form-mode)
                                      (setq vellumory-form--source source)

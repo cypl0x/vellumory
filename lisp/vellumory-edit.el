@@ -26,6 +26,7 @@
 ;; `vellumory-history' shows the branching history as a tree.
 
 ;;; Code:
+(declare-function vellumory--report-buffer "vellumory-install" (kind file))
 (declare-function vellumory--existing-directory "vellumory-install" ())
 (require 'cl-lib)
 (require 'subr-x)
@@ -835,11 +836,11 @@ is `offered' for edits."
 
 (defun vellumory--qpdf-report (options)
   "Show what qpdf reports about this document with OPTIONS."
-  (let ((document (current-buffer)) (name (file-name-nondirectory (vellumory--document-file))))
+  (let ((document (current-buffer)) (file (vellumory--document-file)))
     (vellumory--cli-reading
      "qpdf" (list (vellumory--read-file) (json-serialize (vconcat options)))
      (lambda (result)
-       (let ((buffer (get-buffer-create (format "*qpdf: %s*" name))))
+       (let ((buffer (vellumory--report-buffer "qpdf" file)))
          (with-current-buffer buffer
            (special-mode)
            (setq-local revert-buffer-function

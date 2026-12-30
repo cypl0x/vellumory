@@ -6,6 +6,7 @@ import Vellumory.Tools
 import Vellumory.Metadata
 import Vellumory.Validate
 import Vellumory.Pdf
+import Vellumory.Secret
 import Std.Time.DateTime.Timestamp
 import Std.Data.HashMap
 
@@ -605,7 +606,8 @@ def annotationType (file : String) (page object : Nat) : IO (Option String) := d
     fails other rules of FLAVOUR, or one that claims several standards while
     FLAVOUR names none. -/
 def repairMetadata (input output flavour : String) : IO Unit :=
-  IO.FS.withTempDir fun directory => do
+  -- Of an encrypted document this is the decrypted copy, twice.
+  withSecretDir #["document.pdf", "saved/fixed-document.pdf", "saved"] fun directory => do
     let copy := directory / "document.pdf"
     let saved := directory / "saved"
     IO.FS.createDirAll saved
@@ -774,17 +776,6 @@ def privateDirectory (path : FilePath) : IO Unit := do
   IO.setAccessRights path { user := { read := true, write := true, execution := true } }
 
 def nonce : IO String := return s!"{← IO.Process.getPID}-{← IO.rand 0 0x7fffffff}"
-
-/-- Run ACTION; should a signal end the program in it, PATHS are removed. -/
-def guarding (paths : Array String) (action : IO α) : IO α := do
-  for path in paths do Native.guard path
-  try action finally for path in paths do Native.unguard path
-
-/-- A directory for ACTION with the files NAMES in it, which hold what no one
-    else may read: gone afterwards, also when a signal ends the program. -/
-def withSecretDir (names : Array String) (action : FilePath → IO α) : IO α :=
-  IO.FS.withTempDir fun dir =>
-    guarding (names.map (fun (name : String) => (dir / name).toString) |>.push dir.toString) (action dir)
 
 def changedMeanwhile : String :=
   "The file changed while the edit ran: it was left as it is now, run the edit again"

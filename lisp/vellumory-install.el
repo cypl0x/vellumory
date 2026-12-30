@@ -164,6 +164,34 @@ an empty string then, which no caller has an entry for."
     (when (string-empty-p answer) (user-error "Nothing chosen"))
     answer))
 
+(defvar-local vellumory--report-about nil "The file this report is about.")
+(put 'vellumory--report-about 'permanent-local t)
+(defvar-local vellumory--report-run nil "The run whose answers this report shows.")
+
+;;;###autoload
+(defun vellumory--report-buffer (kind file)
+  "The buffer for a report of KIND about FILE, such as \"*Diff: a.pdf*\".
+Each document has its own, also beside another of the same name."
+  (let ((name (format "*%s: %s*" kind (file-name-nondirectory file))) (file (expand-file-name file)))
+    (or (seq-find (lambda (buffer)
+                    (and (equal (buffer-local-value 'vellumory--report-about buffer) file)
+                         (string-prefix-p name (buffer-name buffer))))
+                  (buffer-list))
+        (with-current-buffer (generate-new-buffer name)
+          (setq vellumory--report-about file)
+          (current-buffer)))))
+
+;;;###autoload
+(defun vellumory--report-begin (buffer)
+  "Begin a run whose answers the report BUFFER shows.
+Return a function that calls its argument in BUFFER, unless BUFFER is
+gone or shows a later run by then.  Call this after BUFFER's mode."
+  (let ((run (list nil)))
+    (with-current-buffer buffer (setq vellumory--report-run run))
+    (lambda (show)
+      (when (and (buffer-live-p buffer) (eq run (buffer-local-value 'vellumory--report-run buffer)))
+        (with-current-buffer buffer (funcall show))))))
+
 (defvar vellumory-program)
 
 (defun vellumory-info--file ()

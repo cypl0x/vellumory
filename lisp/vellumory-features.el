@@ -31,6 +31,8 @@
 (require 'subr-x)
 
 (defvar vellumory--source-file)
+(declare-function vellumory--report-buffer "vellumory-install" (kind file))
+(declare-function vellumory--report-begin "vellumory-install" (buffer))
 (declare-function vellumory--cli-reading "vellumory-edit" (command args callback &optional buffer failure))
 (declare-function vellumory-goto-page "vellumory" (page))
 
@@ -362,7 +364,7 @@ nil means all.  With a prefix argument, ask for them.  veraPDF extracts them."
   (interactive (list (and current-prefix-arg (vellumory-features--read-kinds))))
   (let* ((file (or vellumory--source-file (user-error "Listing objects needs a local file")))
          (source (current-buffer))
-         (buffer (get-buffer-create (format "*Objects: %s*" (file-name-nondirectory file)))))
+         (buffer (vellumory--report-buffer "Objects" file)))
     (with-current-buffer buffer
       (vellumory-features-mode)
       (setq vellumory-features--source source vellumory-features--wanted kinds)
@@ -370,15 +372,16 @@ nil means all.  With a prefix argument, ask for them.  veraPDF extracts them."
         (erase-buffer)
         (insert (propertize "Looking at the document's objects with veraPDF…\n" 'face 'shadow))))
     (display-buffer buffer)
-    (vellumory--cli-reading "features" `(,@(and kinds (list "--only" (string-join kinds ","))) ,file)
-                            (lambda (report) (with-current-buffer buffer (vellumory-features--render report)))
-                            buffer
-                            (lambda (said)
-                              (when (buffer-live-p buffer)
-                                (with-current-buffer buffer
-                                  (let ((inhibit-read-only t))
-                                    (goto-char (point-max))
-                                    (insert "\nThe objects could not be listed: " said "\n"))))))))
+    (let ((in-report (vellumory--report-begin buffer)))
+      (vellumory--cli-reading "features" `(,@(and kinds (list "--only" (string-join kinds ","))) ,file)
+                              (lambda (report) (funcall in-report (lambda () (vellumory-features--render report))))
+                              buffer
+                              (lambda (said)
+                                (funcall in-report
+                                         (lambda ()
+                                           (let ((inhibit-read-only t))
+                                             (erase-buffer)
+                                             (insert "The objects could not be listed: " said "\n")))))))))
 
 (provide 'vellumory-features)
 ;;; vellumory-features.el ends here
