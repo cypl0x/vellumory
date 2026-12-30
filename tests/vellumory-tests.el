@@ -3085,9 +3085,11 @@ Nothing readable of it stays in a file, and no command line has the password."
                 (should-not (mapcar #'process-command vellumory--runs))
                 (with-current-buffer "*Validation: doc.pdf*"
                   (let ((failed (and (string-match "did not finish.*" (buffer-string)) (match-string 0 (buffer-string)))))
-                    (if (executable-find "verapdf") (should-not failed)
-                      ;; Without veraPDF the report says so, and keeps saying it.
-                      (should (string-search "needs verapdf" failed)))))
+                    ;; Without veraPDF the report says so, and keeps saying
+                    ;; it; a packaged worker may have one Emacs does not see.
+                    (when (or failed (executable-find "verapdf"))
+                      (should (equal (and failed t) (not (executable-find "verapdf"))))
+                      (when failed (should (string-search "needs verapdf" failed))))))
                 (with-current-buffer "*Validation: doc.pdf*"
                   (should (> (length vellumory--preflight) 0))
                   (when (executable-find "verapdf") (should vellumory--validation-report))
