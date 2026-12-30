@@ -317,12 +317,27 @@ is long."
                  table)
         documents))))
 
+(defvar vellumory-reading--slow nil
+  "Alist (DIRECTORY . TIME): where asking for a file took long, and when.")
+
+(defun vellumory-reading--there-p (file)
+  "Non-nil if FILE exists, or its directory did not answer in time lately.
+A directory of a server that is away lets each question wait, and the
+dashboard has one for every document: such a one is asked again only
+after five minutes, and its files are taken to be there until then."
+  (let* ((directory (file-name-directory file)) (slow (assoc directory vellumory-reading--slow)) (start (float-time)))
+    (if (and slow (< (- start (cdr slow)) 300)) t
+      (setq vellumory-reading--slow (delq slow vellumory-reading--slow))
+      (let ((there (file-exists-p file)))
+        (when (> (- (float-time) start) 0.5) (push (cons directory (float-time)) vellumory-reading--slow))
+        there))))
+
 (defun vellumory-reading-gone-p (document)
   "Non-nil if DOCUMENT's file is no longer there.
 Not asked of a remote file, which would open a connection, nor of one in
 an archive."
   (let ((file (vellumory-doc-file document)))
-    (not (or (file-remote-p file) (string-match-p "\\.[[:alnum:]]+:[^/]" file) (file-exists-p file)))))
+    (not (or (file-remote-p file) (string-match-p "\\.[[:alnum:]]+:[^/]" file) (vellumory-reading--there-p file)))))
 
 (defun vellumory-reading-joined ()
   "The documents of the record, a renamed one as one document.

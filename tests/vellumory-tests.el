@@ -5982,6 +5982,23 @@ only, and a batch Emacs never downloads one."
           (kill-buffer buffer)))
       (should (= 5 (length (funcall ids)))))))
 
+(ert-deftest vellumory-reading-asks-a-slow-directory-once ()
+  "A server that is away delays the dashboard once, not for each document."
+  (require 'vellumory-reading)
+  (let ((vellumory-reading--slow nil) (asked nil) (there (symbol-function 'file-exists-p)))
+    (cl-letf (((symbol-function 'file-exists-p)
+               (lambda (file)
+                 (if (not (string-prefix-p "/away/" file)) (funcall there file)
+                   (push file asked) (sleep-for 0.6) nil))))
+      (should-not (vellumory-reading--there-p "/away/a.pdf"))
+      (should (vellumory-reading--there-p "/away/b.pdf"))
+      (should (equal '("/away/a.pdf") asked))
+      ;; Others are asked as ever, this one again after a while.
+      (should-not (vellumory-reading--there-p "/nowhere-at-all/c.pdf"))
+      (setcdr (assoc "/away/" vellumory-reading--slow) (- (float-time) 301))
+      (should-not (vellumory-reading--there-p "/away/b.pdf"))
+      (should (= 2 (length asked))))))
+
 (ert-deftest vellumory-reading-statistics-count-pages-hours-and-days-once ()
   "A page once a day; seconds in the hours they fell in; days by the clock."
   (vellumory-test--with-record

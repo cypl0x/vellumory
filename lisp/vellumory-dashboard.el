@@ -930,6 +930,8 @@ default."
 (defun vellumory-dashboard-refresh (&rest _)
   "Draw again, with what was read until now."
   (interactive)
+  ;; Asked for: also directories that were slow to answer are looked at again.
+  (setq vellumory-reading--slow nil)
   (vellumory-reading-look)
   (vellumory-reading--write)
   (vellumory-dashboard--draw))
