@@ -58,6 +58,9 @@
 (defvar-local vellumory-caret--goal nil "Column (x in points) kept by vertical moves.")
 (defvar-local vellumory-caret--selecting nil "Generation of a selection request still out.")
 
+(declare-function vellumory--terminal-only-p "vellumory" ())
+(declare-function vellumory-terminal--reveal "vellumory-terminal" (page top bottom))
+
 ;;;; Characters
 
 (defun vellumory--page-lines (page)
@@ -271,8 +274,9 @@ When the document changed and that line is gone, caret mode ends."
     (let* ((box (alist-get 'box (aref lines (nth 1 pos))))
            (x (vellumory-caret--x pos)) (y0 (aref box 1)) (y1 (aref box 3))
            ;; At least 1.5 device pixels at any zoom, so it never blurs away.
-           (width (max (* 1.5 (/ (vellumory--points-per-pixel page) (max 1.0 vellumory--scale)))
-                       (* 0.07 (- y1 y0)))))
+           (width (if (vellumory--terminal-only-p) (* 0.12 (- y1 y0))
+                    (max (* 1.5 (/ (vellumory--points-per-pixel page) (max 1.0 vellumory--scale)))
+                         (* 0.07 (- y1 y0))))))
       (list (vellumory--rect-quad (- x (/ width 2)) y0 (+ x (/ width 2)) y1)))))
 
 (defun vellumory-caret--indicator ()
@@ -284,6 +288,9 @@ When the document changed and that line is gone, caret mode ends."
 
 (defun vellumory-caret--reveal ()
   "Scroll so the caret's line is in view, a third from the top when moved."
+  (when-let* ((pos vellumory-caret--pos) ((vellumory--terminal-only-p)))
+    (let ((box (alist-get 'box (vellumory-caret--line pos))))
+      (vellumory-terminal--reveal (nth 0 pos) (aref box 1) (aref box 3))))
   (when-let* ((pos vellumory-caret--pos) (window (get-buffer-window (current-buffer))))
     (let* ((page (nth 0 pos)) (box (alist-get 'box (vellumory-caret--line pos)))
            (top (vellumory--absolute-position window)) (height (window-body-height window t))
@@ -382,12 +389,16 @@ Without a selection, it starts selecting characters at the caret."
     (unless vellumory-caret--anchor (setq vellumory-caret--anchor vellumory-caret--pos vellumory-caret--unit 'chars))
     (call-interactively motion)))
 
+(defun vellumory-caret--await-selection ()
+  "Wait until the selection asked for last is there, at most three seconds."
+  (let ((deadline (+ (float-time) 3)))
+    (while (and vellumory-caret--selecting (process-live-p vellumory--process) (< (float-time) deadline))
+      (accept-process-output vellumory--process 0.01))))
+
 (defun vellumory-caret-copy ()
   "Copy the selection, then leave the caret."
   (interactive)
-  (let ((deadline (+ (float-time) 3)))
-    (while (and vellumory-caret--selecting (< (float-time) deadline))
-      (accept-process-output vellumory--process 0.01)))
+  (vellumory-caret--await-selection)
   (vellumory-copy-selection)
   (vellumory-caret-mode -1))
 
@@ -406,12 +417,12 @@ Without a selection, it starts selecting characters at the caret."
     (when best (vellumory-caret--move (vellumory-caret--at-column (list page best 0) x)))))
 
 (defun vellumory-caret--first-visible ()
-  "The start of the first line in view, or of the first line after it."
+  "The start of the first line wholly in view, or of the first line after it."
   (let* ((position (vellumory--reading-position))
          (page (or (alist-get 'page position) 0)) (y (or (alist-get 'y position) 0))
          (lines (vellumory--lines page)))
     (or (cl-loop for line below (length lines)
-                 when (> (aref (alist-get 'box (aref lines line)) 3) y) return (list page line 0))
+                 when (>= (aref (alist-get 'box (aref lines line)) 1) y) return (list page line 0))
         (vellumory-caret--next-line (list page (max 0 (1- (length lines))) 0)))))
 
 (defvar vellumory-caret-mode-map

@@ -196,7 +196,8 @@ state."
   (evil-define-key* 'normal vellumory-mode-map "zr" #'vellumory-reflow)
   (with-eval-after-load 'vellumory-reflow (vellumory-evil--reflow-keys))
   (evil-set-initial-state 'vellumory-terminal-mode 'normal)
-  (with-eval-after-load 'vellumory-terminal (vellumory-evil--terminal-keys)))
+  (with-eval-after-load 'vellumory-terminal
+    (vellumory-evil--terminal-keys) (vellumory-evil--terminal-caret-keys)))
 
 (defvar vellumory-reflow-mode-map)
 (declare-function vellumory-reflow-quit "vellumory-reflow" ())
@@ -225,9 +226,14 @@ state."
     (kbd "TAB") #'shr-next-link (kbd "<backtab>") #'shr-previous-link))
 
 (defvar vellumory-terminal-mode-map)
+(defvar vellumory-terminal-annotate-map)
+(declare-function vellumory-terminal-undo "vellumory-terminal" ())
+(declare-function vellumory-terminal-redo "vellumory-terminal" ())
 
 (defun vellumory-evil--terminal-keys ()
   "Keys of pages in a text terminal, in normal state: those of the document."
+  (evil-define-key* 'normal vellumory-terminal-mode-map
+    "a" vellumory-terminal-annotate-map "u" #'vellumory-terminal-undo (kbd "C-r") #'vellumory-terminal-redo)
   (apply #'evil-define-key* 'normal vellumory-terminal-mode-map
          (mapcan (lambda (binding) (list (kbd (car binding)) (cdr binding)))
                  '(("j" . vellumory-terminal-down) ("k" . vellumory-terminal-up)
@@ -251,7 +257,28 @@ state."
                    ("zb" . vellumory-terminal-toggle-book-view)
                    ("zm" . vellumory-terminal-cycle-theme) ("o" . vellumory-terminal-outline)
                    ("zr" . vellumory-terminal-text) ("t" . vellumory-terminal-text)
+                   ("/" . vellumory-terminal-search) ("n" . vellumory-terminal-search-next)
+                   ("N" . vellumory-terminal-search-previous) ("f" . vellumory-terminal-follow-link)
+                   ("C-o" . vellumory-terminal-history-back) ("C-i" . vellumory-terminal-history-forward)
+                   ("v" . vellumory-terminal-visual) ("c" . vellumory-terminal-caret)
+                   ("y" . vellumory-terminal-copy) ("<escape>" . vellumory-terminal-escape)
+                   ;; Evil's own would begin its visual state in the cells.
+                   ("<down-mouse-1>" . vellumory-terminal-mouse) ("<mouse-1>" . ignore)
+                   ("<drag-mouse-1>" . ignore) ("<double-down-mouse-1>" . ignore)
+                   ("<triple-down-mouse-1>" . ignore)
+                   ("<double-mouse-1>" . vellumory-terminal-mouse-word)
+                   ("<triple-mouse-1>" . vellumory-terminal-mouse-line)
                    ("q" . vellumory-terminal-quit)))))
+
+(defvar vellumory-terminal-caret-mode-map)
+
+(defun vellumory-evil--terminal-caret-keys ()
+  "The caret's keys outrank those of the pages, as in the document."
+  (let (bindings)
+    (map-keymap (lambda (event command) (push (vector event) bindings) (push command bindings))
+                vellumory-terminal-caret-mode-map)
+    (apply #'evil-define-key* 'normal vellumory-terminal-caret-mode-map (nreverse bindings)))
+  (add-hook 'vellumory-terminal-caret-mode-hook #'evil-normalize-keymaps))
 
 (defconst vellumory-evil--views
   '((vellumory-edit . vellumory-history-mode-map)

@@ -14,8 +14,9 @@ where the prebuilt archives are.
   behind it stays on your machine, never has confidential documents in it, and
   can be turned off (~vellumory-reading-log~) or deleted.
 - In kitty and Ghostty documents show their pages in ~emacs -nw~ too, as images, also
-  inside tmux and over SSH; ~t~ shows the text.  See "Text terminals" in the
-  manual for what it needs.
+  inside tmux and over SSH; ~t~ shows the text.  Text is found, selected,
+  copied and highlighted on them, and links are followed, by keys or the
+  mouse.  See "Text terminals" in the manual for what it needs.
 - In other text terminals (~emacs -nw~) documents open as text: reading mode, with
   headings, paragraphs, page numbers, the contents and the place you left.  Up
   to 0.1.8 Vellumory refused to start there.

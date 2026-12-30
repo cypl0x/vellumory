@@ -156,9 +156,13 @@ FIELDS is a plist of the optional :quads, :rect and :contents."
     ;; Recorded, so replaying the edit dates the annotation identically.
     (time . ,(floor (float-time)))))
 
+(declare-function vellumory-caret--await-selection "vellumory-caret" ())
+
 (defun vellumory--annotate-selection (kind comment)
   "Mark the selection with a KIND annotation per page.
 Its contents are COMMENT, or else the marked text."
+  ;; Keys typed fast come before the answer to the caret's last move.
+  (when (bound-and-true-p vellumory-caret-mode) (vellumory-caret--await-selection))
   (unless vellumory--selection (user-error "Select text first: drag, or double- or triple-click"))
   (pcase-dolist (`(,page ,text ,quads) vellumory--selection)
     (when (> (length quads) 0)

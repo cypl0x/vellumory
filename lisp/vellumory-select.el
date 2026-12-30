@@ -80,6 +80,10 @@
 (declare-function vellumory--movable-annotation-at "vellumory-annotate" (location))
 (declare-function vellumory--drag-annotation "vellumory-annotate" (annotation start))
 
+(declare-function vellumory--terminal-only-p "vellumory" ())
+(defvar vellumory--process)
+(declare-function vellumory-terminal--pages-in-view "vellumory-terminal" ())
+
 ;;;; Overlays composited by the worker
 
 (defun vellumory--face-rgba (face alpha)
@@ -322,16 +326,24 @@ turning pages and scrolling are not."
     (setq vellumory--forward left)
     (when here (push here vellumory--back))))
 
+(defun vellumory--await-links (pages)
+  "Wait up to a second until the links of PAGES are known."
+  (let ((deadline (+ (float-time) 1)))
+    ;; Each is asked for before the first is waited for.
+    (while (and (memq nil (mapcar #'vellumory--ensure-links pages))
+                (process-live-p vellumory--process) (< (float-time) deadline))
+      (accept-process-output vellumory--process 0.01))))
+
 (defun vellumory-follow-link ()
   "Label every visible link and follow the one whose label is typed."
   (interactive)
-  (let ((candidates nil) (pages nil))
-    (dolist (tile vellumory--visible)
-      (let ((page (vellumory--tile-page tile)))
-        (unless (memq page pages)
-          (push page pages)
-          (cl-loop for link across (or (vellumory--ensure-links page) [])
-                   do (push (cons page link) candidates)))))
+  (let ((candidates nil)
+        (pages (delete-dups (if (vellumory--terminal-only-p) (vellumory-terminal--pages-in-view)
+                              (mapcar #'vellumory--tile-page vellumory--visible)))))
+    (vellumory--await-links pages)
+    (dolist (page pages)
+      (cl-loop for link across (or (vellumory--ensure-links page) [])
+               do (push (cons page link) candidates)))
     (unless candidates (user-error "No links visible (or still loading)"))
     (setq candidates (nreverse candidates))
     (let* ((keys vellumory-link-hint-keys)

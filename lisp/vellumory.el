@@ -60,6 +60,9 @@
 (autoload 'vellumory-reading-look "vellumory-reading")
 (autoload 'vellumory-reading-leave "vellumory-reading")
 (autoload 'vellumory-terminal--draws-p "vellumory-terminal")
+(declare-function vellumory-terminal--refresh "vellumory-terminal" (&rest _))
+(declare-function vellumory-terminal--follow "vellumory-terminal" ())
+(defvar vellumory-terminal--buffer)
 (declare-function vellumory-terminal-toggle-book-view "vellumory-terminal" ())
 (declare-function vellumory-terminal--reloaded "vellumory-terminal" ())
 (autoload 'vellumory-features "vellumory-features" nil t)
@@ -1720,7 +1723,10 @@ is in view has come."
 (defun vellumory--refresh (&optional force)
   "Recompute visible tiles after any change of window geometry.
 With FORCE, recompute them even if the windows show the same rows."
-  (vellumory--refresh-1 force))
+  (vellumory--refresh-1 force)
+  ;; What is marked on a page may have changed.
+  (when (and force (vellumory--terminal-only-p))
+    (with-current-buffer vellumory-terminal--buffer (vellumory-terminal--refresh))))
 
 (defun vellumory--refresh-1 (&optional force)
   "Do the work of `vellumory--refresh', FORCE as there.
@@ -2282,17 +2288,23 @@ it takes a new push, one after a pause."
   "Return the reading position of WINDOW, or nil without a window or rows.
 That is an alist of the zero-based page of the row at the window start,
 the y offset into it in PDF points, and the zoom.  WINDOW defaults to this
-buffer's window."
-  (when-let* ((window (or window (vellumory--window)))
-              ((> (length vellumory--rows) 0))
-              (offset (vellumory--absolute-position window))
-              (row (vellumory--row-near offset)))
-    (let ((page (vellumory--row-page row)))
-      `((page . ,page)
-        ;; Above its page, a spread the book view centres is at its top.
-        (y . ,(* (vellumory--points-per-pixel page)
-                 (+ (vellumory--row-top row) (max 0 (- offset (vellumory--row-offset row))))))
-        (zoom . ,vellumory--zoom)))))
+buffer's window; without one, it is the place a text terminal shows."
+  (if (and (null window) (vellumory--terminal-only-p)) vellumory--last-position
+    (when-let* ((window (or window (vellumory--window)))
+                ((> (length vellumory--rows) 0))
+                (offset (vellumory--absolute-position window))
+                (row (vellumory--row-near offset)))
+      (let ((page (vellumory--row-page row)))
+        `((page . ,page)
+          ;; Above its page, a spread the book view centres is at its top.
+          (y . ,(* (vellumory--points-per-pixel page)
+                   (+ (vellumory--row-top row) (max 0 (- offset (vellumory--row-offset row))))))
+          (zoom . ,vellumory--zoom))))))
+
+(defun vellumory--terminal-only-p ()
+  "Non-nil if this document's pages show in text terminals only."
+  (and (bound-and-true-p vellumory-terminal--buffer) (buffer-live-p vellumory-terminal--buffer)
+       (get-buffer-window vellumory-terminal--buffer t) (not (vellumory--window))))
 
 (defun vellumory--page-offset (page)
   "Return the layout offset in pixels of the first row of PAGE."
@@ -2302,7 +2314,7 @@ buffer's window."
   "Absolute layout offset of point Y (PDF points) on PAGE."
   (+ (vellumory--page-offset page) (round (/ y (vellumory--points-per-pixel page)))))
 
-(defun vellumory--restore-position (position &optional window)
+(cl-defun vellumory--restore-position (position &optional window)
   "Scroll WINDOW to POSITION, as `vellumory--reading-position' returns it.
 A page outside the document is clamped to it.  WINDOW defaults to this
 buffer's window; without one, as in a text terminal, POSITION is kept for
@@ -2311,7 +2323,8 @@ the window or the text that shows the document next."
     (let* ((page (max 0 (min (1- (length vellumory--pages)) (or (alist-get 'page position) 0))))
            (offset (vellumory--offset-of page (or (alist-get 'y position) 0))))
       (unless (or window (vellumory--window))
-        (setq vellumory--last-position `((page . ,page) ,@(assq-delete-all 'page (copy-alist position)))))
+        (setq vellumory--last-position `((page . ,page) ,@(assq-delete-all 'page (copy-alist position))))
+        (when (vellumory--terminal-only-p) (vellumory-terminal--follow) (cl-return-from vellumory--restore-position)))
       ;; The top of a spread the book view centres is shown from above it.
       (when-let* ((vellumory--book-view)
                   (window (or window (vellumory--window)))

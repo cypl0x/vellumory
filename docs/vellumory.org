@@ -1553,20 +1553,33 @@ once, compressed, when it comes near the window.
 - Key: b (vellumory-terminal-toggle-book-view) :: Two pages side by side,
   like an open book, or as before again.
 - Key: h, l :: Show more of the page's left or right.
+- Key: /, M-n, M-p :: Find text, the next match and the one before; matches
+  are marked on the page.  ~C-M-s~ finds a regexp, ~C-g~ removes the marks.
+- Key: f (vellumory-terminal-follow-link) :: Label the links in view and
+  follow one.  ~B~ returns, ~N~ goes there again.
+- Key: v (vellumory-terminal-caret) :: Move a caret through the text, with the
+  keys it has in a graphical frame: ~v~ there selects and ~y~ copies.
+- Key: a h, a u, a s, a q :: Highlight, underline, strike out or squiggle the
+  selected text; ~C-/~ undoes it.
 - Key: C (vellumory-terminal-cycle-theme) :: Change the page's colours.
 - Key: t (vellumory-terminal-text) :: Read the text; ~q~ there comes back.
 - Key: q (vellumory-terminal-quit) :: Leave the document.
 
 With evil the keys are those of the document in graphical frames, such as
-~J~, ~K~, ~gg~, ~G~, ~zi~, ~zo~, ~zb~ and ~zr~.
+~J~, ~K~, ~gg~, ~G~, ~zi~, ~zo~, ~zb~, ~zr~, ~/~, ~n~, ~f~, ~C-o~, ~v~ and ~u~.
+
+Where Emacs gets the terminal's mouse (~M-x xterm-mouse-mode~), a click
+follows a link, dragging selects text, and a double or triple click selects a
+word or a line.  A place is known to the character cell only, so the caret is
+the more exact way.
 
 In every other terminal a document opens in reading mode.  Figures and
 formulas appear as their text or as ~[figure]~, and ~q~ leaves the document,
 as there are no pages to go back to.
 
 The place you read is kept, for graphical frames too.  There is no sidebar
-in terminals, and searching on the page, selecting, annotations and
-everything else that points at a place on it need a graphical frame.
+in terminals, and notes, form fields and everything else placed on the page
+by the mouse need a graphical frame.
 
 *** What reading mode cannot do
 

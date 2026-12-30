@@ -2410,6 +2410,24 @@ Two pages side by side@comma{}
 @item @kbd{h@comma{} l}
 @kindex h@comma{} l
 Show more of the page's left or right.
+@item @kbd{/@comma{} M-n@comma{} M-p}
+@kindex /@comma{} M-n@comma{} M-p
+Find text@comma{} the next match and the one before; matches
+  are marked on the page.  @code{C-M-s} finds a regexp@comma{} @code{C-g} removes the marks.
+@item @kbd{f} (@code{vellumory-terminal-follow-link})
+@kindex f
+@findex vellumory-terminal-follow-link
+Label the links in view and
+  follow one.  @code{B} returns@comma{} @code{N} goes there again.
+@item @kbd{v} (@code{vellumory-terminal-caret})
+@kindex v
+@findex vellumory-terminal-caret
+Move a caret through the text@comma{} with the
+  keys it has in a graphical frame: @code{v} there selects and @code{y} copies.
+@item @kbd{a h@comma{} a u@comma{} a s@comma{} a q}
+@kindex a h@comma{} a u@comma{} a s@comma{} a q
+Highlight@comma{} underline@comma{} strike out or squiggle the
+  selected text; @code{C-/} undoes it.
 @item @kbd{C} (@code{vellumory-terminal-cycle-theme})
 @kindex C
 @findex vellumory-terminal-cycle-theme
@@ -2425,15 +2443,20 @@ Leave the document.
 @end table
 
 With evil the keys are those of the document in graphical frames@comma{} such as
-@code{J}@comma{} @code{K}@comma{} @code{gg}@comma{} @code{G}@comma{} @code{zi}@comma{} @code{zo}@comma{} @code{zb} and @code{zr}.
+@code{J}@comma{} @code{K}@comma{} @code{gg}@comma{} @code{G}@comma{} @code{zi}@comma{} @code{zo}@comma{} @code{zb}@comma{} @code{zr}@comma{} @code{/}@comma{} @code{n}@comma{} @code{f}@comma{} @code{C-o}@comma{} @code{v} and @code{u}.
+
+Where Emacs gets the terminal's mouse (@code{M-x xterm-mouse-mode})@comma{} a click
+follows a link@comma{} dragging selects text@comma{} and a double or triple click selects a
+word or a line.  A place is known to the character cell only@comma{} so the caret is
+the more exact way.
 
 In every other terminal a document opens in reading mode.  Figures and
 formulas appear as their text or as @code{[figure]}@comma{} and @code{q} leaves the document@comma{}
 as there are no pages to go back to.
 
 The place you read is kept@comma{} for graphical frames too.  There is no sidebar
-in terminals@comma{} and searching on the page@comma{} selecting@comma{} annotations and
-everything else that points at a place on it need a graphical frame.
+in terminals@comma{} and notes@comma{} form fields and everything else placed on the page
+by the mouse need a graphical frame.
 
 @node What reading mode cannot do
 @subsection What reading mode cannot do

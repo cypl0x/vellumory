@@ -35,6 +35,7 @@
 ;;; Code:
 (require 'cl-lib)
 (require 'subr-x)
+(require 'vellumory-caret)
 
 (defvar vellumory--pages)
 (defvar vellumory--outline)
@@ -43,6 +44,28 @@
 (defvar vellumory--book-view)
 (defvar vellumory--spread)
 (defvar vellumory--rtl)
+(defvar vellumory--selection)
+(declare-function vellumory--page-overlay "vellumory-select" (page))
+(declare-function vellumory--select-and-set "vellumory-select" (start end mode))
+(declare-function vellumory--link-at "vellumory-select" (page x y))
+(declare-function vellumory--visit-link "vellumory-select" (link))
+(declare-function vellumory-clear-selection "vellumory-select" ())
+(declare-function vellumory-copy-selection "vellumory-select" ())
+(declare-function vellumory-follow-link "vellumory-select" ())
+(declare-function vellumory--ensure-links "vellumory-select" (page))
+(declare-function vellumory-highlight "vellumory-annotate" (&optional comment))
+(declare-function vellumory-underline "vellumory-annotate" (&optional comment))
+(declare-function vellumory-strike-out "vellumory-annotate" (&optional comment))
+(declare-function vellumory-squiggly "vellumory-annotate" (&optional comment))
+(declare-function vellumory-undo "vellumory-edit" ())
+(declare-function vellumory-redo "vellumory-edit" ())
+(declare-function vellumory-history-back "vellumory-select" ())
+(declare-function vellumory-history-forward "vellumory-select" ())
+(declare-function vellumory-search "vellumory-search" (&optional sensitive regexp))
+(declare-function vellumory-search-regexp "vellumory-search" (&optional sensitive))
+(declare-function vellumory-search-next "vellumory-search" ())
+(declare-function vellumory-search-previous "vellumory-search" ())
+(declare-function vellumory-search-clear "vellumory-search" ())
 (defvar vellumory--view-chosen)
 (declare-function vellumory--enter-book-view "vellumory" (&optional spread))
 (declare-function vellumory--leave-book-view "vellumory" ())
@@ -110,6 +133,8 @@ nil stands for an empty place, as beside a book's cover.")
 (defvar-local vellumory-terminal--errors nil "Alist (PAGE . TEXT): what is shown in place of a page.")
 (defvar-local vellumory-terminal--shown nil "Alist (PAGE . IMAGE NUMBER), last shown first.")
 (defvar-local vellumory-terminal--asked nil "Pages asked of the worker.")
+(defvar-local vellumory-terminal--marked nil
+  "Alist (PAGE . OVERLAY): what is marked on the pages shown, as drawn.")
 (defvar-local vellumory-terminal--generation 0 "Bumped when replies in flight no longer apply.")
 (defvar-local vellumory-terminal--columns nil "Cells across a page.")
 (defvar-local vellumory-terminal--cell nil "Size of a cell in pixels, (WIDTH . HEIGHT), at the last layout.")
@@ -360,32 +385,47 @@ EACH is as in `vellumory-terminal--line'."
     (let ((wanted (vellumory-terminal--visible)) (rank -1))
       (dolist (page wanted)
         (cl-incf rank)
-        (if-let* ((entry (assq page vellumory-terminal--shown)))
-            (setq vellumory-terminal--shown (cons entry (delq entry vellumory-terminal--shown)))
-          (unless (memq page vellumory-terminal--asked) (vellumory-terminal--ask page rank))))
+        (let ((entry (assq page vellumory-terminal--shown)))
+          (when entry (setq vellumory-terminal--shown (cons entry (delq entry vellumory-terminal--shown))))
+          ;; The picture there stays until the one with other marks comes.
+          (unless (or (memq page vellumory-terminal--asked)
+                      (and entry (equal (vellumory-terminal--marks-of page)
+                                        (alist-get page vellumory-terminal--marked))))
+            (vellumory-terminal--ask page rank))))
       (when-let* ((far (seq-remove (lambda (page) (memq page wanted))
                                    (mapcar #'car (nthcdr vellumory-terminal--keep vellumory-terminal--shown)))))
         (vellumory-terminal--forget far)
         (mapc #'vellumory-terminal--draw far)))))
 
+(defun vellumory-terminal--marks-of (page)
+  "What is marked on PAGE: matches, the selection, link hints, the caret."
+  (with-current-buffer vellumory-terminal--source (vellumory--page-overlay page)))
+
 (defun vellumory-terminal--ask (page rank)
   "Ask the worker for the picture of PAGE, the RANKth wanted."
   (push page vellumory-terminal--asked)
   (let* ((buffer (current-buffer)) (generation vellumory-terminal--generation)
-         (columns vellumory-terminal--columns) (cell vellumory-terminal--cell))
+         (columns vellumory-terminal--columns) (cell vellumory-terminal--cell)
+         (marks (vellumory-terminal--marks-of page)))
     (with-current-buffer vellumory-terminal--source
+      ;; Known by the time one of them is clicked.
+      (vellumory--ensure-links page)
       (let* ((size (aref vellumory--pages page)) (theme (vellumory--theme-params))
              (width (cadr (vellumory-terminal--geometry size columns cell))))
         (vellumory--rpc
          "render" `((page . ,page) (width . ,width) (top . 0)
                     (bottom . ,(ceiling (/ (* width (alist-get 'height size)) (alist-get 'width size))))
-                    (priority . ,rank) (png . t) ,@(and theme `((theme . ,theme))))
+                    (priority . ,rank) (png . t) ,@(and theme `((theme . ,theme)))
+                    ,@(and marks `((overlay . ,marks))))
          (lambda (reply)
            (when (buffer-live-p buffer)
              (with-current-buffer buffer
                (when (= generation vellumory-terminal--generation)
                  (setq vellumory-terminal--asked (delq page vellumory-terminal--asked))
-                 (vellumory-terminal--arrived page reply))))))))))
+                 (setf (alist-get page vellumory-terminal--marked) marks)
+                 (vellumory-terminal--arrived page reply)
+                 ;; The marks may have moved on meanwhile: one picture at a time.
+                 (unless (equal marks (vellumory-terminal--marks-of page)) (vellumory-terminal--refresh)))))))))))
 
 (defun vellumory-terminal--arrived (page reply)
   "Show PAGE's picture from the worker's REPLY."
@@ -399,8 +439,13 @@ EACH is as in `vellumory-terminal--line'."
       (let ((number vellumory-terminal--serial) (columns vellumory-terminal--columns))
         (vellumory-terminal--send
          (vellumory-terminal--commands number png columns (aref vellumory-terminal--rows page)))
-        (push (cons page number) vellumory-terminal--shown)
-        (vellumory-terminal--draw page)))
+        (let ((old (assq page vellumory-terminal--shown)))
+          (setq vellumory-terminal--shown (cons (cons page number) (delq old vellumory-terminal--shown)))
+          (vellumory-terminal--draw page)
+          (when old
+            ;; First the new one is on the screen, then the old one goes.
+            (redisplay)
+            (vellumory-terminal--send (list (format "a=d,d=I,q=2,i=%d;" (cdr old))))))))
      (t (push (cons page (format "[Page %d could not be drawn: %s]" (1+ page)
                                  (or (alist-get 'error reply) "this worker is too old")))
               vellumory-terminal--errors)
@@ -435,6 +480,168 @@ EACH is as in `vellumory-terminal--line'."
         (setq vellumory--last-position
               `((page . ,page) (y . ,(* y (alist-get 'height (aref vellumory--pages page))))
                 (zoom . ,(or (alist-get 'zoom vellumory--last-position) 1.0))))))))
+
+;;;; What the document does, seen here
+
+(defun vellumory-terminal--follow ()
+  "In a document: show its reading position in the terminal."
+  (let* ((position vellumory--last-position) (page (alist-get 'page position))
+         (y (/ (or (alist-get 'y position) 0) (float (alist-get 'height (aref vellumory--pages page))))))
+    (with-current-buffer vellumory-terminal--buffer (vellumory-terminal--show page (max 0 (min 1 y))))))
+
+(defun vellumory-terminal--pages-in-view ()
+  "In a document: the pages the terminal's window shows."
+  (with-current-buffer vellumory-terminal--buffer
+    (let ((window (get-buffer-window nil t)))
+      (save-excursion
+        (goto-char (window-start window))
+        (delete-dups
+         (cl-loop repeat (window-body-height window) until (eobp)
+                  for page = (get-text-property (point) 'vellumory-page)
+                  when page append (vellumory-terminal--beside page)
+                  do (forward-line 1)))))))
+
+(defun vellumory-terminal--reveal (page top bottom)
+  "In a document: scroll the terminal so that TOP to BOTTOM of PAGE show.
+They are in points.  What shows already stays where it is."
+  (let ((height (float (alist-get 'height (aref vellumory--pages page)))))
+    (with-current-buffer vellumory-terminal--buffer
+      (let* ((window (get-buffer-window nil t)) (rows (aref vellumory-terminal--rows page))
+             (first (line-number-at-pos (aref vellumory-terminal--starts page)))
+             (shown (line-number-at-pos (window-start window))) (lines (window-body-height window)))
+        (unless (and (>= (+ first (floor (* rows (/ top height)))) shown)
+                     (<= (+ first (ceiling (* rows (/ bottom height)))) (+ shown lines)))
+          (vellumory-terminal--show page (max 0 (- (/ top height) (/ (/ lines 3.0) rows)))))))))
+
+(defun vellumory-terminal--call (command)
+  "Run COMMAND, one of the document's, in it; its pages here follow."
+  (unless (buffer-live-p vellumory-terminal--source) (user-error "The document was closed"))
+  (vellumory-terminal--remember)
+  (setq this-command command)
+  (with-current-buffer vellumory-terminal--source (call-interactively command))
+  (when (derived-mode-p 'vellumory-terminal-mode) (vellumory-terminal--refresh)))
+
+(defmacro vellumory-terminal--define (&rest names)
+  "Define commands that run the document's own from its pages in a terminal.
+NAMES are pairs (NAME COMMAND DOC)."
+  `(progn ,@(mapcar (pcase-lambda (`(,name ,command ,doc))
+                      `(defun ,name () ,doc (interactive) (vellumory-terminal--call #',command)))
+                    names)))
+
+(vellumory-terminal--define
+ (vellumory-terminal-search vellumory-search "Find text, as `vellumory-search' does.")
+ (vellumory-terminal-search-regexp vellumory-search-regexp "Find matches of a regexp.")
+ (vellumory-terminal-search-next vellumory-search-next "Go to the next match.")
+ (vellumory-terminal-search-previous vellumory-search-previous "Go to the match before.")
+ (vellumory-terminal-search-clear vellumory-search-clear "Remove the marks of a search.")
+ (vellumory-terminal-follow-link vellumory-follow-link "Label the links in view and follow one.")
+ (vellumory-terminal-history-back vellumory-history-back "Return to where the last jump began.")
+ (vellumory-terminal-history-forward vellumory-history-forward "Undo going back.")
+ (vellumory-terminal-copy vellumory-copy-selection "Copy the selected text.")
+ (vellumory-terminal-highlight vellumory-highlight "Highlight the selected text.")
+ (vellumory-terminal-underline vellumory-underline "Underline the selected text.")
+ (vellumory-terminal-strike-out vellumory-strike-out "Strike out the selected text.")
+ (vellumory-terminal-squiggly vellumory-squiggly "Underline the selected text with a squiggle.")
+ (vellumory-terminal-undo vellumory-undo "Undo the last edit.")
+ (vellumory-terminal-redo vellumory-redo "Do the edit undone again."))
+
+(defvar vellumory-terminal-annotate-map
+  (let ((map (make-sparse-keymap)))
+    (keymap-set map "h" #'vellumory-terminal-highlight)
+    (keymap-set map "u" #'vellumory-terminal-underline)
+    (keymap-set map "s" #'vellumory-terminal-strike-out)
+    (keymap-set map "q" #'vellumory-terminal-squiggly)
+    map)
+  "Keys to mark the selected text, on pages in a terminal.")
+
+(defun vellumory-terminal-escape ()
+  "Remove the selection, or else the marks of a search."
+  (interactive)
+  (vellumory-terminal--call (if (buffer-local-value 'vellumory--selection vellumory-terminal--source)
+                                #'vellumory-clear-selection #'vellumory-search-clear)))
+
+(defvar vellumory-terminal-caret-mode-map
+  (let ((map (make-sparse-keymap)))
+    (map-keymap
+     (lambda (event command)
+       ;; Keys after a prefix (C-x C-x) are left to Emacs.
+       (when (commandp command)
+         (define-key map (vector event)
+                     (lambda () (interactive) (vellumory-terminal--caret command)))))
+     vellumory-caret-mode-map)
+    ;; In a terminal the escape key is ESC, which begins other keys.
+    map)
+  "The caret's keys, on pages in a terminal.")
+
+(define-minor-mode vellumory-terminal-caret-mode
+  "Move the document's caret, as `vellumory-caret-mode' does, from a terminal."
+  :lighter " Caret" :keymap vellumory-terminal-caret-mode-map)
+
+(defun vellumory-terminal--caret (command)
+  "Run the caret's COMMAND; leave its keys when the caret is gone."
+  (unwind-protect (vellumory-terminal--call command)
+    (let ((on (and (buffer-live-p vellumory-terminal--source)
+                   (buffer-local-value 'vellumory-caret-mode vellumory-terminal--source))))
+      (unless (eq (and on t) (and vellumory-terminal-caret-mode t)) (vellumory-terminal-caret-mode (if on 1 -1))))))
+
+(defun vellumory-terminal-caret ()
+  "Move a caret through the text of the page, to select and copy."
+  (interactive)
+  (vellumory-terminal--caret #'vellumory-caret-mode))
+
+(defun vellumory-terminal-visual ()
+  "Select from the caret at the top of the view, as evil's v does."
+  (interactive)
+  (vellumory-terminal--caret #'vellumory-visual))
+
+(defun vellumory-terminal--location (posn)
+  "(PAGE X Y), in points, of what is under POSN, or nil."
+  (when-let* ((window (posn-window posn)) ((windowp window)) ((null (posn-area posn)))
+              (at (posn-point posn)) (page (get-text-property at 'vellumory-page)))
+    (let* ((column (+ (car (posn-x-y posn)) (window-hscroll window))) (spread (aref vellumory-terminal--spreads page))
+           (page (nth (/ column vellumory-terminal--columns) spread)))
+      (when page
+        (let* ((row (- (line-number-at-pos at) (line-number-at-pos (aref vellumory-terminal--starts page))))
+               (size (aref (buffer-local-value 'vellumory--pages vellumory-terminal--source) page)))
+          (when (< -1 row (aref vellumory-terminal--rows page))
+            (list page
+                  (* (alist-get 'width size) (/ (+ 0.5 (% column vellumory-terminal--columns)) vellumory-terminal--columns))
+                  (* (alist-get 'height size) (/ (+ 0.5 row) (aref vellumory-terminal--rows page))))))))))
+
+(defun vellumory-terminal-mouse (event)
+  "Follow the link under EVENT, or select text by dragging from it."
+  (interactive "e")
+  (select-window (posn-window (event-start event)))
+  (when-let* ((start (vellumory-terminal--location (event-start event))))
+    (let* ((source vellumory-terminal--source) (last start) (moved nil)
+           (select (lambda () (with-current-buffer source (vellumory--select-and-set start last 'chars)))))
+      (track-mouse
+        ;; Not `read-event', which leaves the terminal's bytes undecoded.
+        (cl-loop for next = (read-key nil t)
+                 while (mouse-movement-p next)
+                 do (when-let* ((here (vellumory-terminal--location (event-start next))) ((not (equal here last))))
+                      (setq moved t last here)
+                      (funcall select))
+                 finally (when-let* (((eq (event-basic-type next) 'mouse-1))
+                                     (here (vellumory-terminal--location (event-end next)))
+                                     ((not (equal here last))))
+                           ;; A terminal may report no movement, only the end.
+                           (setq moved t last here))))
+      (if moved (funcall select)
+        (with-current-buffer source
+          (let ((link (apply #'vellumory--link-at start)))
+            (cond (link (vellumory--visit-link link))
+                  (vellumory-caret-mode (apply #'vellumory-caret--place-at start))
+                  (t (vellumory-clear-selection)))))))))
+
+(defun vellumory-terminal--mouse-unit (event unit)
+  "Select the UNIT, `words' or `lines', under EVENT."
+  (when-let* ((here (vellumory-terminal--location (event-start event))))
+    (with-current-buffer vellumory-terminal--source (vellumory--select-and-set here here unit))))
+(defun vellumory-terminal-mouse-word (event) "Select the word under EVENT." (interactive "e")
+  (vellumory-terminal--mouse-unit event 'words))
+(defun vellumory-terminal-mouse-line (event) "Select the line under EVENT." (interactive "e")
+  (vellumory-terminal--mouse-unit event 'lines))
 
 (defun vellumory-terminal--cursor (&optional frame)
   "Hide the cursor in windows of FRAME that show pages, and only there.
@@ -651,6 +858,7 @@ document, in graphical frames too."
                                                        (vellumory--page-description page)))
                           (length vellumory-terminal--starts) (round (* 100 vellumory-terminal--zoom)))
               "  · " (string-replace "%" "%%" (buffer-name vellumory-terminal--source))
+              (with-current-buffer vellumory-terminal--source (vellumory-caret--indicator))
               (propertize (substitute-command-keys
                            "   \\<vellumory-terminal-mode-map>\\[vellumory-terminal-text] text  \\[vellumory-terminal-quit] quit")
                           'face 'shadow)))))
@@ -676,8 +884,24 @@ document, in graphical frames too."
                      ("+" . vellumory-terminal-zoom-in) ("=" . vellumory-terminal-zoom-in)
                      ("-" . vellumory-terminal-zoom-out) ("0" . vellumory-terminal-fit-width)
                      ("P" . vellumory-terminal-fit-page) ("b" . vellumory-terminal-toggle-book-view)
-                     ("C" . vellumory-terminal-cycle-theme) ("o" . vellumory-terminal-outline)))
+                     ("C" . vellumory-terminal-cycle-theme) ("o" . vellumory-terminal-outline)
+                     ("/" . vellumory-terminal-search) ("C-s" . vellumory-terminal-search)
+                     ("C-M-s" . vellumory-terminal-search-regexp)
+                     ("M-n" . vellumory-terminal-search-next) ("M-p" . vellumory-terminal-search-previous)
+                     ("M-s c" . vellumory-terminal-search-clear) ("C-g" . vellumory-terminal-escape)
+                     ("f" . vellumory-terminal-follow-link)
+                     ("B" . vellumory-terminal-history-back) ("N" . vellumory-terminal-history-forward)
+                     ("v" . vellumory-terminal-caret) ("M-w" . vellumory-terminal-copy)
+                     ("<remap> <undo>" . vellumory-terminal-undo)
+                     ("<remap> <undo-only>" . vellumory-terminal-undo)
+                     ("<remap> <undo-redo>" . vellumory-terminal-redo)
+                     ("<down-mouse-1>" . vellumory-terminal-mouse) ("<mouse-1>" . ignore)
+                     ("<drag-mouse-1>" . ignore) ("<double-down-mouse-1>" . ignore)
+                     ("<triple-down-mouse-1>" . ignore)
+                     ("<double-mouse-1>" . vellumory-terminal-mouse-word)
+                     ("<triple-mouse-1>" . vellumory-terminal-mouse-line)))
       (keymap-set map key command))
+    (keymap-set map "a" vellumory-terminal-annotate-map)
     map)
   "Keys of pages in a text terminal.")
 
