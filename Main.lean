@@ -230,7 +230,7 @@ def runRender (p : Parsed) : IO UInt32 := jsonCommand do
   if width == 0 || width > 4096 then throw <| IO.userError "The width is 1 to 4096 pixels"
   let bytes ← IO.FS.readBinFile file
   let key ← Native.sha256
-    s!"preview {← Native.version} {← Native.sha256 bytes} {page} {width}".toUTF8
+    s!"preview {← Native.version} {← Native.sha256 bytes} {Worker.documentKind file.toString} {page} {width}".toUTF8
   let dir := (← Worker.xdgDirectory "XDG_CACHE_HOME" ".cache") / "vellumory" / "rasters" / (key.take 2).toString
   let path := dir / (key ++ ".ppm")
   unless ← path.pathExists do

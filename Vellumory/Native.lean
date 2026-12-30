@@ -339,7 +339,10 @@ opaque pageInfo (doc : @& Document) (page : UInt32) : IO String
     figures rendered as images when FLAGS has 1, inverted when it has 2
     (native/mupdf.c `vellumory_native_page_reflow`). -/
 @[extern "vellumory_native_page_reflow"]
-opaque pageReflow (doc : @& Document) (page : UInt32) (flags : UInt8) : IO String
+opaque pageReflowWith (doc : @& Document) (cookie : @& Cookie) (page : UInt32) (flags : UInt8) : IO String
+
+def pageReflow (doc : Document) (page : UInt32) (flags : UInt8) : IO String := do
+  pageReflowWith doc (← Cookie.new) page flags
 
 /-- Pages with links, and titles of contents entries, whose destination is missing (JSON). -/
 @[extern "vellumory_native_broken_destinations"]
@@ -478,7 +481,9 @@ opaque turnFrame (old new : @& Array String) (out : @& String) (width height spi
 /-- The box around PAGE's visible content (ink against the paper), in points from
     its top-left, as JSON [x0, y0, x1, y1], or null for a blank page. -/
 @[extern "vellumory_native_content_box"]
-opaque contentBox (doc : @& Document) (page : UInt32) : IO String
+opaque contentBoxWith (doc : @& Document) (cookie : @& Cookie) (page : UInt32) : IO String
+
+def contentBox (doc : Document) (page : UInt32) : IO String := do contentBoxWith doc (← Cookie.new) page
 
 /-- Write to OUT a PDF of pages from several documents, in order (pdf-tools' virtual
     documents): part i takes pages NUMBERS[6i] to NUMBERS[6i+1] (one-based; 0:

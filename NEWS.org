@@ -28,6 +28,13 @@ where the prebuilt archives are.
   A scan jumped to is complete a little later for it (109 ms in place of 66 for a
   screen of an A4 page of 300 dpi), and the rest of its page much sooner.
 - Reading mode follows a document that changes on disk; it kept the old text.
+- Corrected, from a review of the worker: a PDF whose form contains itself no
+  longer stops it; a signature that names the same bytes again and again no
+  longer takes memory without bound; PDFs of blank scans open from =.pdf.gz=; an
+  attachment you changed in its program is kept and no longer opened for the
+  original; long names of attachments and long addresses in reading mode are
+  whole; the same bytes named =.txt= and =.html= have pictures of their own; one
+  overlong page label no longer hides the contents.
 - Corrected: with ~vellumory-reflow-narrow-width~ set, a document opened in a
   narrow window could stay on its pages until the window changed its size.
 - Under Wayland a jump or page turn shows the sharp page at once where an empty

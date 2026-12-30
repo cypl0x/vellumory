@@ -3169,7 +3169,10 @@ leave the mode or quit Emacs; if Emacs is killed or crashes, it stays there
 until you log out or delete =vellumory-private-*=.  Page previews of such a
 document, of a PDF that needs a password, and of a PDF attached to either
 are not kept in the disk cache.  An attachment you open from one goes to the
-worker's runtime directory, which ends with the worker.
+worker's runtime directory, which ends with the worker.  On macOS that
+directory is on disk, below =~/.cache/vellumory=, and has the pages drawn in
+this session too: if the worker is killed they stay there until the next one
+starts.
 
 #+cindex: copy of a document
 
@@ -3766,7 +3769,7 @@ in place.
 | =VELLUMORY_STORE=                | where snapshots and histories live (default =$XDG_DATA_HOME/vellumory=)  |
 | =XDG_DATA_HOME=                  | base of the store (default =~/.local/share=)                             |
 | =XDG_CACHE_HOME=                 | base of the worker's caches: previews, QDF, virtual documents, attachments |
-| =XDG_RUNTIME_DIR=                | where the session's rendered strips are kept (falls back to the cache)   |
+| =XDG_RUNTIME_DIR=                | where the session's rendered strips are kept (without it =/run/user/UID=, and where that is missing, as on macOS, the cache) |
 | =VELLUMORY_RENDER_THREADS=       | render threads, 1 to 16 (default: cores minus two, from 2 to 6)          |
 | =VELLUMORY_RUNTIME_BUDGET_MB=    | most memory for the session's strips (default 128, and at most a quarter of the free space there) |
 | =VELLUMORY_PERSISTENT_BUDGET_MB= | most disk for previews kept across sessions (default 256)                |

@@ -14,6 +14,9 @@ structure Opened where
   doc : Native.Document
   hash : String
   sizes : Array (Float × Float)
+  /-- What the document was read as, by its name: the same bytes are another
+      page as text than as HTML, which `hash` does not tell. -/
+  kind : String
   /-- Set for a document that needs a password, or that Emacs decrypted:
       nothing of it goes to the disk cache, and what must be a file goes to
       this directory, which ends with the worker. -/
@@ -47,6 +50,10 @@ def xdgDirectory (name fallback : String) : IO FilePath := do
   | some p => if p.isEmpty then home else pure p
   | none => home
 where home := do return FilePath.mk ((← IO.getEnv "HOME").getD ".") / fallback
+
+/-- The most bytes of previews kept across sessions. -/
+def persistentBudget : IO Nat := do
+  return ((← IO.getEnv "VELLUMORY_PERSISTENT_BUDGET_MB").bind String.toNat?).getD 256 * 1048576
 
 /-- Trim the persistent rasters to BUDGET bytes, oldest first. -/
 def trimPersistent (dir : FilePath) (budget : Nat) : IO Unit := do
@@ -151,13 +158,27 @@ def sweepStale (parent : FilePath) : IO Unit := do
         try IO.FS.removeDirAll entry.path catch _ => pure ()
     | _ => pure ()
 
+/-- The session directory of this user on a Linux system, also where nothing says
+    so (`su`, cron, a bare SSH command): strips belong in memory, those of a
+    confidential document above all. -/
+def sessionDirectory : IO (Option FilePath) := do
+  try
+    let status ← IO.FS.readFile "/proc/self/status"
+    let some line := (status.splitOn "\n").find? (·.startsWith "Uid:") | return none
+    let uid := (line.splitOn "\t").getD 1 ""
+    if uid.isEmpty then return none
+    let dir : FilePath := FilePath.mk "/run/user" / uid
+    return if ← dir.isDir then some dir else none
+  catch _ => return none
+
 /-- Per-process raster directory on tmpfs when available. Strips here are
     disposable: they exist so Emacs can decode raw PPM without any encoding
     step, and the directory is removed when the worker exits. -/
 def runtimeDirectory : IO FilePath := do
+  let fallback := do return (← sessionDirectory).getD (← xdgDirectory "XDG_CACHE_HOME" ".cache")
   let root ← match ← IO.getEnv "XDG_RUNTIME_DIR" with
-    | some p => if p.isEmpty then xdgDirectory "XDG_CACHE_HOME" ".cache" else pure (FilePath.mk p)
-    | none => xdgDirectory "XDG_CACHE_HOME" ".cache"
+    | some p => if p.isEmpty then fallback else pure (FilePath.mk p)
+    | none => fallback
   let dir := root / "vellumory" / s!"worker-{← IO.Process.getPID}-{← IO.rand 0 0x7fffffff}"
   privateDirectory (root / "vellumory")
   sweepStale (root / "vellumory")
@@ -269,6 +290,8 @@ structure Shared where
   threads : Nat
   /-- Serial of the next transition frame. -/
   frames : Std.Mutex Nat
+  /-- Bytes of previews written since the last look at their budget. -/
+  kept : Std.Mutex Nat
 
 def Shared.send (shared : Shared) (json : Json) : IO Unit :=
   shared.output.atomically do
@@ -347,6 +370,13 @@ def Lane.rest (lane : Lane) : IO Unit := do
 
 /-! ## Requests -/
 
+/-- What decides, beside its bytes, how a document is read: the ending of its name
+    or, without one, all of MAGIC (a MIME type). -/
+def documentKind (magic : String) : String :=
+  match (FilePath.mk magic).extension with
+  | some ending => ending.toLower
+  | none => magic
+
 /-- Open the document PARAMS name. With SIZES, a directory, its pages' measurements
     are kept there by content address and read back the next time: measuring
     5,019 pages took 225 ms.  The directory it is in takes the copy a large document
@@ -388,7 +418,7 @@ def openFile (params : Json) (sizes : Option FilePath := none) (runtime : FilePa
   let cache ← match sizes with
     | some dir => try
         IO.FS.createDirAll dir
-        let key ← Native.sha256 s!"bounds {← Native.version} {hash}".toUTF8
+        let key ← Native.sha256 s!"bounds {← Native.version} {hash} {documentKind magic}".toUTF8
         pure (dir / (key ++ ".bounds")).toString
       catch _ => pure ""
     | none => pure ""
@@ -399,7 +429,7 @@ def openFile (params : Json) (sizes : Option FilePath := none) (runtime : FilePa
   let ms (a b : Nat) : Float := (b - a).toFloat / 1e6
   let pages := sizes.map fun (w, h) => Json.mkObj [("width", toJson w), ("height", toJson h)]
   let place := if confidential then some (runtime / "attachments") else none
-  return ({ doc, hash, sizes, confidential := place }, Json.mkObj [("hash", toJson hash), ("pages", toJson pages),
+  return ({ doc, hash, sizes, kind := documentKind magic, confidential := place }, Json.mkObj [("hash", toJson hash), ("pages", toJson pages),
     -- Signed signature fields: every edit rewrites the file and invalidates them.
     ("signed", toJson (← Native.signedCount doc).toNat),
     -- Pages that are a layout (EPUB, FB2): text size and page size change them.
@@ -469,7 +499,7 @@ def render (shared : Shared) (opened : Opened) (cookie : Native.Cookie) (params 
   let overlay ← match overlayJson with
     | .null => pure {}
     | json => IO.ofExcept (parseOverlay json)
-  let spec := Json.arr #[toJson "raster-v2", toJson shared.engine, toJson opened.hash,
+  let spec := Json.arr #[toJson "raster-v3", toJson shared.engine, toJson opened.hash, toJson opened.kind,
     toJson page, toJson width, toJson columns.start, toJson band.start, toJson columns.stop,
     toJson band.stop, themeJson, overlayJson]
   let key ← Native.sha256 spec.compress.toUTF8
@@ -500,6 +530,7 @@ def render (shared : Shared) (opened : Opened) (cookie : Native.Cookie) (params 
   let hit ← if kept.isSome then path.pathExists else pure false
   let timing ← if hit then pure none else do
     let result ← rasterize
+    if persist then shared.kept.atomically (modify (· + result.size))
     touch result.size
     pure (some result)
   let elapsed := ((← IO.monoNanosNow) - started).toFloat / 1e6
@@ -581,9 +612,28 @@ def transitionFrame (shared : Shared) (params : Json) : IO Json := do
 def safeFileName (name : String) : String :=
   let base := (name.splitOn "/").getLast!.splitOn "\\" |>.getLast!
   let clean := String.ofList (base.toList.filter fun c => c.toNat ≥ 32 && c != ':')
-  if clean.isEmpty || clean == "." || clean == ".." then "attachment.bin" else clean.take 200 |>.toString
+  if clean.isEmpty || clean == "." || clean == ".." then "attachment.bin"
+  else if clean.utf8ByteSize ≤ 200 then clean
+  else
+    -- File systems take 255 bytes.  The ending says which program opens it.
+    let ending := match (FilePath.mk clean).extension with
+      | some e => if e.utf8ByteSize ≤ 20 then "." ++ e else ""
+      | none => ""
+    let rec cut : List Char → Nat → List Char
+      | c :: rest, left => if c.utf8Size ≤ left then c :: cut rest (left - c.utf8Size) else []
+      | [], _ => []
+    String.ofList (cut clean.toList (200 - ending.utf8ByteSize)) ++ ending
 
-def documentRequest (opened : Opened) (method : String) (params : Json) : IO Json := do
+/-- Where in DIR an attachment NAME with BYTES of HASH is or goes: a copy that
+    its reader has changed since stays, and the next is put beside it. -/
+def attachmentPlace (dir : FilePath) (name hash : String) : IO (FilePath × Bool) := do
+  for n in [1:100] do
+    let path := if n == 1 then dir / name else dir / toString n / name
+    unless ← path.pathExists do return (path, false)
+    if (← try Native.sha256 (← IO.FS.readBinFile path) catch _ => pure "") == hash then return (path, true)
+  throw <| IO.userError s!"Too many changed copies of this attachment in {dir}"
+
+def documentRequest (opened : Opened) (cookie : Native.Cookie) (method : String) (params : Json) : IO Json := do
   match method with
   | "navigation" =>
     let entries := (← Native.outline opened.doc).map fun entry =>
@@ -638,11 +688,11 @@ def documentRequest (opened : Opened) (method : String) (params : Json) : IO Jso
     let page ← natField params "page"
     if page ≥ opened.sizes.size then throw <| IO.userError "Page is outside document"
     let flag (name : String) (bit : UInt8) := if (params.getObjValAs? Bool name).toOption.getD false then bit else 0
-    return .str (← Native.pageReflow opened.doc page.toUInt32 (flag "images" 1 ||| flag "invert" 2))
+    return .str (← Native.pageReflowWith opened.doc cookie page.toUInt32 (flag "images" 1 ||| flag "invert" 2))
   | "content-box" =>
     let page ← natField params "page"
     if page ≥ opened.sizes.size then throw <| IO.userError "Page is outside document"
-    IO.ofExcept (Json.parse (← Native.contentBox opened.doc page.toUInt32))
+    IO.ofExcept (Json.parse (← Native.contentBoxWith opened.doc cookie page.toUInt32))
   | "signatures" => IO.ofExcept (Json.parse (← Native.signatures opened.doc))
   | "form-fields" => IO.ofExcept (Json.parse (← Native.formFields opened.doc))
   | "annotations" =>
@@ -657,10 +707,11 @@ def documentRequest (opened : Opened) (method : String) (params : Json) : IO Jso
     let dir ← match opened.confidential with
       | some place => pure (place / hash)
       | none => pure ((← xdgDirectory "XDG_CACHE_HOME" ".cache") / "vellumory" / "attachments" / hash)
-    let path := dir / name
-    if ← path.pathExists then cacheUsed path
+    let (path, there) ← attachmentPlace dir name hash
+    if there then cacheUsed path
     else
       privateDirectory dir
+      privateDirectory (path.parent.getD dir)
       atomicWrite path bytes
       if opened.confidential.isNone then
         try trimCache (dir.parent.getD dir) path catch _ => pure ()
@@ -679,7 +730,7 @@ def Shared.new (runtime persistent : FilePath) (threads budgetBytes : Nat) : IO 
   output := ← Std.Mutex.new (← IO.getStdout), render := ← Lane.new, document := ← Lane.new,
   opening := ← Lane.new, documents := ← Std.Mutex.new {},
   store := ← Std.Mutex.new { budget := budgetBytes }, runtime, persistent, engine := ← Native.version, threads,
-  frames := ← Std.Mutex.new 0 }
+  frames := ← Std.Mutex.new 0, kept := ← Std.Mutex.new 0 }
 
 mutual
 
@@ -715,7 +766,7 @@ partial def Shared.dispatch (shared : Shared) (request : Request) : IO Unit := d
         shared.render.push request.number priority { idJson := id, cookie, action := Worker.render shared doc cookie params }
       else if documentMethods.contains method then
         shared.document.push request.number priority {
-          idJson := id, cookie, action := documentRequest doc method params, document := some document }
+          idJson := id, cookie, action := documentRequest doc cookie method params, document := some document }
       else throw <| IO.userError s!"Unknown method: {method}"
   catch e => shared.send (errorReply id e.toString)
 
@@ -787,8 +838,7 @@ def serve : IO UInt32 := do
   let persistent ← try privateDirectory wanted; pure wanted catch _ => pure (runtime / "kept")
   try discard <| forgetOlderCaches persistent ((← xdgDirectory "XDG_CACHE_HOME" ".cache") / "vellumory" / "attachments")
   catch _ => pure ()
-  let kept := ((← IO.getEnv "VELLUMORY_PERSISTENT_BUDGET_MB").bind String.toNat?).getD 256
-  try trimPersistent persistent (kept * 1048576) catch _ => pure ()
+  try trimPersistent persistent (← persistentBudget) catch _ => pure ()
   let shared ← Shared.new runtime persistent threads bytes
   let cores := cores.toNat
   let mut tasks := #[]
@@ -839,6 +889,10 @@ def serve : IO UInt32 := do
         shared.render.rest
         shared.document.rest
         shared.opening.rest
+        -- A session of days keeps its previews within their budget, too.
+        let written ← shared.kept.atomically (modifyGet fun n => (n, if n ≥ 16777216 then 0 else n))
+        if written ≥ 16777216 then
+          let _ ← IO.asTask (try trimPersistent shared.persistent (← persistentBudget) catch _ => pure ())
         let trimmed ← Native.trimMemory
         unless id.isNull do
           shared.send <| Json.mkObj [("id", id), ("result", Json.mkObj [("trimmed", toJson trimmed)])]

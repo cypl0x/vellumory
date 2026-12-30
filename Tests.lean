@@ -2778,6 +2778,75 @@ def testTransitionFrames : IO Unit := do
     ensure ((← child.wait) == 0) "worker exits cleanly"
   IO.println "PASS transition frames: Fade mixes, Dissolve grows deterministically, Glitter sweeps along /Di, Fly moves and scales (/SS, /Di /None, /B); own rasters only, last frames kept"
 
+/-- Documents that are wrong on purpose, or only unusual, neither stop the worker
+    nor cost it without bound, and get the right answer. -/
+def testUnusualDocuments : IO Unit := do
+  let page (more : String := "") :=
+    s!"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Resources << >> {more}>>"
+  let pdf (catalog : String) (pages : String) (more : Array String) := Fixtures.document <| #[
+    s!"<< /Type /Catalog /Pages 2 0 R {catalog}>>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>", pages] ++ more
+  -- A form field that is its own kid, twice: 2^32 fields, were they walked.
+  let endless ← Native.openDocument (pdf "/AcroForm << /Fields [4 0 R] >> " page
+    #["<< /T (a) /FT /Tx /Kids [4 0 R 4 0 R] >>"]).toUTF8 ""
+  ensure ((← Native.signedCount endless) == 0) "an endless form has no signature"
+  ensure ((← Native.formFields endless) == "[]") "nor fields"
+  -- Signed ranges that repeat the file are refused before they are copied.
+  let ranges := " ".intercalate (List.replicate 50 "0 400")
+  let signed ← Native.openDocument (pdf "/AcroForm << /Fields [4 0 R] >> " page
+    #[s!"<< /T (s) /FT /Sig /V << /Type /Sig /SubFilter /adbe.pkcs7.detached /Contents <00> /ByteRange [{ranges}] >> >>"]).toUTF8 ""
+  ensure (((← Native.signatures signed).splitOn "more than the file").length == 2) "repeated ranges"
+  -- A label far too long costs itself, not the contents; it ends with a whole letter.
+  let long := String.ofList (List.replicate 5000 'x')
+  let labels ← Native.pageLabels (← Native.openDocument
+    (pdf s!"/PageLabels << /Nums [0 << /P ({long}) >>] >> " page #[]).toUTF8 "")
+  ensure (labels.map (·.length) == #[200]) s!"a long label is cut: {labels.map (·.length)}"
+  -- An address keeps its end in reading mode.
+  let address := "https://example.org/?q=" ++ String.ofList (List.replicate 900 'a') ++ "END"
+  let linked ← Native.openDocument (Fixtures.document #[
+    "<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R /Annots [6 0 R] >>",
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    Fixtures.stream "BT /F1 20 Tf 50 700 Td (A link here) Tj ET\n",
+    s!"<< /Type /Annot /Subtype /Link /Rect [40 690 300 725] /A << /S /URI /URI ({address}) >> >>"]).toUTF8 ""
+  ensure (((← Native.pageReflow linked 0 0).splitOn (address ++ "\"")).length > 1) "a long address is whole"
+  let cookie ← Native.Cookie.new
+  cookie.abort
+  for stopped in #[Native.pageReflowWith linked cookie 0 0, Native.contentBoxWith linked cookie 0] do
+    let said ← try let _ ← stopped; pure "done" catch e => pure (toString e)
+    ensure (said == "cancelled") s!"a cancelled page stops: {said}"
+  -- Blank pages pack more than 200 to 1, which is no attack.
+  let blank := ByteArray.mk (Array.replicate 30000000 32)
+  ensure ((← Native.gunzip (← Native.gzip blank)).size == blank.size) "a file that packs well"
+  ensure (Worker.safeFileName "../a/b.txt" == "b.txt") "a name without directories"
+  let name := Worker.safeFileName (String.ofList (List.replicate 120 '漢') ++ ".txt")
+  ensure (name.utf8ByteSize ≤ 200 && name.endsWith "漢.txt") s!"a long name keeps its ending: {name.utf8ByteSize}"
+  withScratchDir fun dir => do
+    -- Only what CropBox and MediaBox share is shown, and cut by a region.
+    let wide := dir / "wide.pdf"
+    let half := dir / "half.pdf"
+    IO.FS.writeFile wide (pdf "" (page "/CropBox [0 0 1200 800] ") #[])
+    let _ ← Native.compose #[wide.toString] ⟨#[1, 1, 0, 0, 0.5, 1]⟩ half.toString
+    ensure ((← Native.pageSizes (← Native.openDocument (← IO.FS.readBinFile half) "")) == #[(300, 800)]) "half of the page shown"
+    -- The same bytes are another page as text than as HTML.
+    let (text, html) := (dir / "s.txt", dir / "s.html")
+    for file in #[text, html] do IO.FS.writeFile file "plain words &amp; more"
+    let app := (← IO.appPath).parent.get! / "vellumory"
+    let picture (file : System.FilePath) : IO ByteArray := do
+      let out ← IO.Process.run { cmd := app.toString, args := #["render", file.toString, "1", "200"],
+                                 env := #[("XDG_CACHE_HOME", some (dir / "cache").toString)] }
+      IO.FS.readBinFile (← IO.ofExcept ((← IO.ofExcept (Json.parse out)).getObjValAs? String "path"))
+    ensure ((← picture text) != (← picture html)) "text and HTML of the same bytes"
+    -- An attachment its reader has changed is kept, and not given out for the original.
+    let hash ← Native.sha256 "original".toUTF8
+    let place := dir / "attached"
+    IO.FS.createDirAll place
+    ensure ((← Worker.attachmentPlace place "a.txt" hash) == (place / "a.txt", false)) "a new attachment"
+    IO.FS.writeFile (place / "a.txt") "original"
+    ensure ((← Worker.attachmentPlace place "a.txt" hash) == (place / "a.txt", true)) "the one there"
+    IO.FS.writeFile (place / "a.txt") "changed"
+    ensure ((← Worker.attachmentPlace place "a.txt" hash) == (place / "2" / "a.txt", false)) "beside the changed one"
+  IO.println "PASS unusual documents: endless forms, repeated ranges, long labels, addresses and names, packed blanks, boxes, types"
+
 def testWorkerDocuments : IO Unit := do
   let app := (← IO.appPath).parent.get! / "vellumory"
   withScratchDir fun dir => do
@@ -2982,6 +3051,7 @@ def main (args : List String) : IO UInt32 := do
       testSelectionColumns
       testForgetCaches
       testWorkerProtocol
+      testUnusualDocuments
       testWorkerDocuments
       testOpeningKeepsNothingWaiting
       testTransitionFrames

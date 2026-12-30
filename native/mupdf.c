@@ -1243,8 +1243,12 @@ lean_obj_res vellumory_native_labels(b_lean_obj_arg handle, lean_obj_arg world) 
                756 labels took ~175 ms through fz_load_page, holding doc_lock. */
             if (has_labels) pdf_page_label(ctx, pdf, i, label, sizeof(label));
             else snprintf(label, sizeof(label), "%d", i + 1);
-            if (strlen(label) >= sizeof(label) - 1)
-                fz_throw(ctx, FZ_ERROR_LIMIT, "Page label exceeds 4094 bytes");
+            /* One cut short must not end within a letter. */
+            if (strlen(label) >= sizeof(label) - 1) {
+                size_t end = 200;
+                while (end > 0 && ((unsigned char)label[end] & 0xC0) == 0x80) --end;
+                label[end] = 0;
+            }
             result = lean_array_push(result, lean_mk_string(without_nuls(label)));
         }
     }
@@ -1340,7 +1344,11 @@ lean_obj_res vellumory_native_gunzip(b_lean_obj_arg bytes, lean_obj_arg world) {
     fz_try(ctx) {
         packed = fz_open_memory(ctx, data, size);
         plain = fz_open_flated(ctx, packed, 15 + 16);   /* 16: a gzip header, zlib.h */
-        buffer = fz_read_all(ctx, plain, size * 2);
+        /* The size at the file's end, if deflate can reach it (1032 to 1) and it is
+           below 1 GiB: fz_read_all takes what grows far beyond the size it is
+           given for an attack, and a PDF of blank scans does. */
+        size_t said = little_endian(data + size - 4);
+        buffer = fz_read_all(ctx, plain, said > size * 2 && said / 1032 <= size && said < (size_t)1 << 30 ? said : size * 2);
         uint8_t *out;
         size_t length = fz_buffer_storage(ctx, buffer, &out);
         if (little_endian(data + size - 4) != (uint32_t)length
@@ -2021,7 +2029,7 @@ lean_obj_res vellumory_native_page_info(b_lean_obj_arg handle, uint32_t number, 
 
 enum { RF_BOLD = 1, RF_ITALIC = 2, RF_MONO = 4, RF_SUP = 8 };
 
-typedef struct { fz_rect rect; char href[512]; } rf_link;
+typedef struct { fz_rect rect; char *href; } rf_link;
 typedef struct { fz_rect rect; int members, images, done; } rf_region;
 
 typedef struct {
@@ -2098,7 +2106,7 @@ static void rf_close_inline(rf *r) {
 static void rf_open_inline(rf *r, int style, int link) {
     if (link) {
         rf_puts(r, "<a href=\"");
-        rf_attr(r, r->links[link - 1].href, sizeof r->links[link - 1].href);
+        rf_attr(r, r->links[link - 1].href, strlen(r->links[link - 1].href) + 1);
         rf_puts(r, "\">");
     }
     if (style & RF_BOLD) rf_puts(r, "<b>");
@@ -2759,11 +2767,11 @@ static void rf_load_links(rf *r, v_document *d, int number) {
             if (!l->uri) continue;
             rf_link *k = &r->links[r->nlinks];
             k->rect = l->rect;
-            if (fz_is_external_link(ctx, l->uri)) snprintf(k->href, sizeof k->href, "%s", l->uri);
+            if (fz_is_external_link(ctx, l->uri)) k->href = fz_strdup(ctx, l->uri);
             else {
                 int target = rf_target(ctx, d->doc, l->uri);
                 if (target < 0) continue;
-                snprintf(k->href, sizeof k->href, "#page-%d", target + 1);
+                k->href = fz_asprintf(ctx, "#page-%d", target + 1);
             }
             ++r->nlinks;
         }
@@ -2810,8 +2818,10 @@ static fz_stext_page *rf_book_text(fz_context *ctx, fz_display_list *list, const
 }
 
 /* FLAGS: 1 renders figures, 2 inverts their luminance (for dark reading). */
-lean_obj_res vellumory_native_page_reflow(b_lean_obj_arg handle, uint32_t number, uint8_t flags, lean_obj_arg world) {
+lean_obj_res vellumory_native_page_reflow(b_lean_obj_arg handle, b_lean_obj_arg cookie_handle, uint32_t number,
+                                          uint8_t flags, lean_obj_arg world) {
     (void)world;
+    fz_cookie *cookie = &((v_cookie *)lean_get_external_data(cookie_handle))->cookie;
     v_document *d = lean_get_external_data(handle);
     if (number >= (uint32_t)d->count) return failure("Page outside document");
     fz_context *ctx = acquire(d);
@@ -2835,7 +2845,8 @@ lean_obj_res vellumory_native_page_reflow(b_lean_obj_arg handle, uint32_t number
         fz_catch(ctx) fz_rethrow(ctx);
         /* The page's cached display list: no document lock, and figures
            render from it. */
-        r.list = display_list(ctx, d, (int)number, NULL, &built);
+        r.list = display_list(ctx, d, (int)number, cookie, &built);
+        if (aborted(cookie)) fz_throw(ctx, FZ_ERROR_ABORT, "cancelled");
         fz_stext_options options = {0};
         options.flags = FZ_STEXT_DEHYPHENATE | FZ_STEXT_COLLECT_STRUCTURE | FZ_STEXT_PARAGRAPH_BREAK
             | FZ_STEXT_SEGMENT | FZ_STEXT_PRESERVE_IMAGES | FZ_STEXT_COLLECT_VECTORS | FZ_STEXT_LAZY_VECTORS;
@@ -2865,6 +2876,7 @@ lean_obj_res vellumory_native_page_reflow(b_lean_obj_arg handle, uint32_t number
         fz_drop_buffer(ctx, r.out);
         fz_drop_stext_page(ctx, text);
         fz_drop_display_list(ctx, r.list);
+        for (int i = 0; i < r.nlinks; ++i) fz_free(ctx, r.links[i].href);
         fz_free(ctx, r.links);
         fz_free(ctx, r.regions);
     }
@@ -3548,28 +3560,32 @@ lean_obj_res vellumory_native_annot_modify(b_lean_obj_arg input, b_lean_obj_arg 
 #include <openssl/err.h>
 
 #define SIGNATURES_MAX 256
+/* Most fields looked at in walking a form: one whose kids are itself would
+   otherwise be walked 2^32 times. */
+#define FIELDS_WALKED_MAX 262144
 
-static void sig_collect(fz_context *ctx, pdf_obj *field, pdf_obj *ft, pdf_obj **out, int *n, int depth) {
-    if (!field || depth > 32 || *n >= SIGNATURES_MAX) return;
+static void sig_collect(fz_context *ctx, pdf_obj *field, pdf_obj *ft, pdf_obj **out, int *n, int *left, int depth) {
+    if (!field || depth > 32 || *n >= SIGNATURES_MAX || *left <= 0) return;
     pdf_obj *own = pdf_dict_get(ctx, field, PDF_NAME(FT));
     if (own) ft = own;
     pdf_obj *kids = pdf_dict_get(ctx, field, PDF_NAME(Kids));
     int has_field_kids = 0;
-    for (int i = 0; i < pdf_array_len(ctx, kids); ++i)
+    *left -= 1 + pdf_array_len(ctx, kids);
+    for (int i = 0; !has_field_kids && i < pdf_array_len(ctx, kids); ++i)
         if (pdf_dict_get(ctx, pdf_array_get(ctx, kids, i), PDF_NAME(T))) has_field_kids = 1;
     if (has_field_kids) {
         for (int i = 0; i < pdf_array_len(ctx, kids); ++i)
-            sig_collect(ctx, pdf_array_get(ctx, kids, i), ft, out, n, depth + 1);
+            sig_collect(ctx, pdf_array_get(ctx, kids, i), ft, out, n, left, depth + 1);
     } else if (pdf_name_eq(ctx, ft, PDF_NAME(Sig))) {
         out[(*n)++] = field;
     }
 }
 
 static int sig_fields(fz_context *ctx, pdf_document *pdf, pdf_obj **out) {
-    int n = 0;
+    int n = 0, left = FIELDS_WALKED_MAX;
     pdf_obj *fields = pdf_dict_getp(ctx, pdf_trailer(ctx, pdf), "Root/AcroForm/Fields");
     for (int i = 0; i < pdf_array_len(ctx, fields); ++i)
-        sig_collect(ctx, pdf_array_get(ctx, fields, i), NULL, out, &n, 0);
+        sig_collect(ctx, pdf_array_get(ctx, fields, i), NULL, out, &n, &left, 0);
     return n;
 }
 
@@ -3717,6 +3733,8 @@ static void sig_report(fz_context *ctx, jb *b, pdf_document *pdf, pdf_obj *field
                 || (uint64_t)ranges[r].offset > file_len - (uint64_t)ranges[r].length)
                 fz_throw(ctx, FZ_ERROR_FORMAT, "byte range outside the file");
             total += (size_t)ranges[r].length;
+            if (total > file_len || total > INT_MAX)
+                fz_throw(ctx, FZ_ERROR_FORMAT, "the signed byte ranges are more than the file");
         }
         /* The whole file is signed when the ranges are the file's start up to
            the signature and from the signature to the file's end, and what
@@ -3837,14 +3855,15 @@ static const char *form_type_name(int type) {
 
 #define FORM_FIELDS_MAX 4096
 
-static void form_collect(fz_context *ctx, pdf_obj *field, pdf_obj **out, int *n, int depth) {
-    if (!field || depth > 32 || *n >= FORM_FIELDS_MAX) return;
+static void form_collect(fz_context *ctx, pdf_obj *field, pdf_obj **out, int *n, int *left, int depth) {
+    if (!field || depth > 32 || *n >= FORM_FIELDS_MAX || *left <= 0) return;
     pdf_obj *kids = pdf_dict_get(ctx, field, PDF_NAME(Kids));
     int has_field_kids = 0;
-    for (int i = 0; i < pdf_array_len(ctx, kids); ++i)
+    *left -= 1 + pdf_array_len(ctx, kids);
+    for (int i = 0; !has_field_kids && i < pdf_array_len(ctx, kids); ++i)
         if (pdf_dict_get(ctx, pdf_array_get(ctx, kids, i), PDF_NAME(T))) has_field_kids = 1;
     if (has_field_kids)
-        for (int i = 0; i < pdf_array_len(ctx, kids); ++i) form_collect(ctx, pdf_array_get(ctx, kids, i), out, n, depth + 1);
+        for (int i = 0; i < pdf_array_len(ctx, kids); ++i) form_collect(ctx, pdf_array_get(ctx, kids, i), out, n, left, depth + 1);
     else out[(*n)++] = field;
 }
 
@@ -3899,9 +3918,9 @@ lean_obj_res vellumory_native_form_fields(b_lean_obj_arg handle, lean_obj_arg wo
         pdf_document *pdf = pdf_document_from_fz_document(ctx, d->doc);
         if (pdf) {
             fields = fz_malloc_array(ctx, FORM_FIELDS_MAX, pdf_obj *);
-            int n = 0;
+            int n = 0, left = FIELDS_WALKED_MAX;
             pdf_obj *root = pdf_dict_getp(ctx, pdf_trailer(ctx, pdf), "Root/AcroForm/Fields");
-            for (int i = 0; i < pdf_array_len(ctx, root); ++i) form_collect(ctx, pdf_array_get(ctx, root, i), fields, &n, 0);
+            for (int i = 0; i < pdf_array_len(ctx, root); ++i) form_collect(ctx, pdf_array_get(ctx, root, i), fields, &n, &left, 0);
             for (int i = 0; i < n; ++i) {
                 pdf_obj *field = fields[i];
                 int type = pdf_field_type(ctx, field);
@@ -4538,8 +4557,10 @@ lean_obj_res vellumory_native_turn_frame(b_lean_obj_arg old_strips, b_lean_obj_a
    holds content when at least 1/150 of its pixels are ink, so specks of dust in
    a scan's margin do not count.  JSON [x0, y0, x1, y1], or null for a blank
    page.  A reader zooms to it (fit to content width). */
-lean_obj_res vellumory_native_content_box(b_lean_obj_arg handle, uint32_t number, lean_obj_arg world) {
+lean_obj_res vellumory_native_content_box(b_lean_obj_arg handle, b_lean_obj_arg cookie_handle, uint32_t number,
+                                          lean_obj_arg world) {
     (void)world;
+    fz_cookie *cookie = &((v_cookie *)lean_get_external_data(cookie_handle))->cookie;
     v_document *d = lean_get_external_data(handle);
     if (number >= (uint32_t)d->count) return failure("Page outside document");
     fz_context *ctx = acquire(d);
@@ -4557,14 +4578,15 @@ lean_obj_res vellumory_native_content_box(b_lean_obj_arg handle, uint32_t number
         double scale = 400.0 / (rect.x1 - rect.x0);
         int w = 400, h = (int)ceil((rect.y1 - rect.y0) * scale);
         if (!isfinite(scale) || h < 1 || h > 8000) fz_throw(ctx, FZ_ERROR_ARGUMENT, "Unusual page size");
-        list = display_list(ctx, d, number, NULL, &built);
+        list = display_list(ctx, d, number, cookie, &built);
         fz_irect bounds = {0, 0, w, h};
         pix = fz_new_pixmap_with_bbox(ctx, fz_device_rgb(ctx), bounds, NULL, 0);
         fz_clear_pixmap_with_value(ctx, pix, 255);
         device = page_device(ctx, pix);
         fz_run_display_list(ctx, list, device, fz_concat(fz_translate(-rect.x0, -rect.y0), fz_scale(scale, scale)),
-                            fz_rect_from_irect(bounds), NULL);
+                            fz_rect_from_irect(bounds), cookie);
         fz_close_device(ctx, device);
+        if (aborted(cookie)) fz_throw(ctx, FZ_ERROR_ABORT, "cancelled");
         const unsigned char *px = fz_pixmap_samples(ctx, pix);
         ptrdiff_t stride = fz_pixmap_stride(ctx, pix);
         /* Paper: the corners, if they agree, two pixels in: the last row or
@@ -4658,8 +4680,12 @@ lean_obj_res vellumory_native_compose(b_lean_obj_arg files, b_lean_obj_arg numbe
                     fz_throw(ctx, FZ_ERROR_ARGUMENT, "A region is four fractions: left top right bottom");
                 pdf_obj *page = pdf_lookup_page_obj(ctx, out, total - 1);
                 pdf_obj *crop = pdf_dict_get_inheritable(ctx, page, PDF_NAME(CropBox));
-                fz_rect box = pdf_to_rect(ctx, pdf_is_array(ctx, crop) ? crop
-                                               : pdf_dict_get_inheritable(ctx, page, PDF_NAME(MediaBox)));
+                fz_rect box = pdf_to_rect(ctx, pdf_dict_get_inheritable(ctx, page, PDF_NAME(MediaBox)));
+                /* Of a CropBox that reaches beyond the MediaBox only what both have is shown. */
+                if (pdf_is_array(ctx, crop)) {
+                    fz_rect both = fz_intersect_rect(box, pdf_to_rect(ctx, crop));
+                    if (!fz_is_empty_rect(both)) box = both;
+                }
                 int rotate = ((pdf_to_int(ctx, pdf_dict_get_inheritable(ctx, page, PDF_NAME(Rotate))) % 360) + 360) % 360;
                 double w = box.x1 - box.x0, h = box.y1 - box.y0, x[2], y[2];
                 double us[2] = {u0, u1}, vs[2] = {v0, v1};
