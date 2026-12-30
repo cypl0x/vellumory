@@ -52,7 +52,8 @@ where the prebuilt archives are.
 - Corrected: two documents of the same name no longer share the buffers of their
   metadata, form, validation and other reports; stopping the validation of a
   document with a password leaves neither the password nor a decrypted copy in
-  the temporary directory; why a validation failed stays on the screen.
+  the temporary directory; why a validation failed, such as that veraPDF is
+  not installed, stays on the screen.
 - Virtual documents take compressed, remote and converted sources, such as DjVu.
   Corrected: a mistake in an edited list no longer brings back the list from
   before the edit.

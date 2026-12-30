@@ -3084,7 +3084,10 @@ Nothing readable of it stays in a file, and no command line has the password."
                 ;; What is still running, and what the report says, if it failed.
                 (should-not (mapcar #'process-command vellumory--runs))
                 (with-current-buffer "*Validation: doc.pdf*"
-                  (should-not (and (string-match "did not finish.*" (buffer-string)) (match-string 0 (buffer-string)))))
+                  (let ((failed (and (string-match "did not finish.*" (buffer-string)) (match-string 0 (buffer-string)))))
+                    (if (executable-find "verapdf") (should-not failed)
+                      ;; Without veraPDF the report says so, and keeps saying it.
+                      (should (string-search "needs verapdf" failed)))))
                 (with-current-buffer "*Validation: doc.pdf*"
                   (should (> (length vellumory--preflight) 0))
                   (when (executable-find "verapdf") (should vellumory--validation-report))
