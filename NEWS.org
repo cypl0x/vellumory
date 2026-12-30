@@ -6,6 +6,14 @@ where the prebuilt archives are.
 
 * Not yet released (on main)
 
+- Corrected, for Emacs 32 (in development): the leaf of the book view and
+  the transitions of a presentation stood still and jumped to their end, as
+  Emacs's canvas images no longer take a frame written anew.  They are drawn as
+  images again; ~vellumory-present-canvas~ brings the canvas back.
+- Corrected: the strips on the screen were no longer kept from the worker's
+  clearing of its cache (since 0.1.9), so in a long session some were rendered
+  again when reading rested.
+
 * 0.1.9 (2026-12-30)
 
 The most important, in short:

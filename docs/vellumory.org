@@ -1664,8 +1664,8 @@ Dissolve, Glitter, Fade and Fly are composed by the worker from both pages,
 frame by frame.  On the test machine that reached about 60 frames a second
 at 1278 × 958 pixels.  Other styles change the page at once, and a key
 pressed during a transition finishes it.  On an Emacs with canvas images
-(Emacs 32 since August 2026), composed frames replace one image's pixels
-in place, which costs Emacs less time per frame (~vellumory-present-canvas~).
+(Emacs 32), composed frames can replace one image's pixels in place
+(~vellumory-present-canvas~, off by default).
 
 ** Reading across windows
 #+cindex: follow mode
@@ -4332,10 +4332,13 @@ reason.
   document asks for.  Default: ~t~.
 - User Option: vellumory-present-follow-durations :: Advance by itself after
   a page's display time, as the document asks.  Default: ~t~.
-- User Option: vellumory-present-canvas :: Draw composed transitions on an
-  Emacs canvas image when Emacs has them.  Each frame then replaces the
-  pixels of one image in place, which was measured at 2 ms of Emacs time a
-  frame instead of 7 at 1278 × 958.  Default: ~t~.
+- User Option: vellumory-present-canvas :: Draw composed transitions, and the
+  leaf that turns in the book view, on an Emacs canvas image when Emacs has
+  them.  Each frame then replaces the pixels of one image in place, which was
+  measured at 2 ms of Emacs time a frame instead of 7 at 1278 × 958 in the
+  Emacs 32 of August 2026.  Default: ~nil~, since in Emacs's development
+  version of December 2026 a canvas kept its first frame: the transition stood
+  still and then jumped to its end.
 
 ** SyncTeX
 

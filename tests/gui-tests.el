@@ -309,6 +309,11 @@ In a document shown again, and in one that stayed on the screen."
         (vellumory-gui--settle)
         (should (whole-p))
         (should (= (length (vellumory--shown-strips)) (length vellumory--visible)))
+        ;; By the names the worker keeps them under: those of their files.
+        (should (equal (sort (vellumory--shown-strips) #'string<)
+                       (sort (mapcar (lambda (tile) (file-name-nondirectory (vellumory--strip-file tile)))
+                                     vellumory--visible)
+                             #'string<)))
         ;; Away meanwhile, and Emacs has forgotten the pixels too.
         (set-window-buffer window (get-scratch-buffer-create))
         (redisplay t)
@@ -1416,9 +1421,9 @@ image cache once replaced, and the page ends alone."
                                   (duration (alist-get 'duration (alist-get 'transition (alist-get page vellumory-present--info)))))
                               (vellumory-present-next)
                               (should (vellumory-test-gui--wait (lambda () vellumory-present--frame)))
-                              ;; One canvas refreshed in place where Emacs has them.
+                              ;; One canvas refreshed in place where Emacs has them and it is asked for.
                               (should (eq (image-property vellumory-present--frame :type)
-                                          (if (image-type-available-p 'canvas) 'canvas 'pbm)))
+                                          (if (and vellumory-present-canvas (image-type-available-p 'canvas)) 'canvas 'pbm)))
                               (while (< (- (float-time) started) 0.4) (accept-process-output nil 0.01) (redisplay t))
                               (pcase-let* ((`(,w ,h ,left ,top) (vellumory-present--fit page))
                                            (edges (window-body-pixel-edges (get-buffer-window presentation t))))
@@ -1436,7 +1441,7 @@ image cache once replaced, and the page ends alone."
                               (vellumory-gui--log "%s: %d frames in %.2f s, %.2f s of it capturing (%s)"
                                        (alist-get 'style (alist-get 'transition (alist-get page vellumory-present--info)))
                                        vellumory-present--frames (- (float-time) started) blocked
-                                       (if (image-type-available-p 'canvas) "canvas" "images"))
+                                       (if (and vellumory-present-canvas (image-type-available-p 'canvas)) "canvas" "images"))
                               ;; At least Okular's 20 frames a second while the test
                               ;; let Emacs draw: a capture blocks it (on macOS a tenth
                               ;; of a second or more), and the transition keeps time.

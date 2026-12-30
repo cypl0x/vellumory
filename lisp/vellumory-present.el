@@ -202,12 +202,14 @@ styles cut."
 (defconst vellumory-present--blended '("Dissolve" "Glitter" "Fade" "Fly")
   "Styles drawn from frames the worker composes from the two pages.")
 
-(defcustom vellumory-present-canvas t
-  "Draw composed transitions on an Emacs canvas image when Emacs has them.
+(defcustom vellumory-present-canvas nil
+  "Draw composed transitions and the book's turning leaf on an Emacs canvas image.
 Each frame then replaces the pixels of one image in place: Emacs reads 4 bytes
-a pixel and decodes nothing (2 ms a frame instead of 7 at 1278 × 958).
-Canvas images are in Emacs 32 since 2026-08-16; without them, frames are
-images of their own."
+a pixel and decodes nothing (2 ms a frame instead of 7 at 1278 × 958, in
+the Emacs 32 of August 2026).  Off by default: in Emacs's master of
+2026-12-04 a canvas kept its first frame when its file was written anew, so a
+transition stood still and then jumped to its end.  Without canvases, and
+where Emacs has none, frames are images of their own."
   :type 'boolean)
 
 (defvar-local vellumory-present--frame nil "The composed transition frame on screen, if any.")

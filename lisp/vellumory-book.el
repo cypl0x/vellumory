@@ -194,7 +194,7 @@ does not go LEFTWARD is drawn as one that does, from the end."
 OLD and NEW are the strips of both spreads, FORMER and HEIGHTS their
 heights.  FORWARD goes on in the document, otherwise back."
   (let* ((leftward (not (eq forward (and vellumory--rtl t))))
-         (canvas (image-type-available-p 'canvas))
+         (canvas (and (bound-and-true-p vellumory-present-canvas) (image-type-available-p 'canvas)))
          (request (append (and canvas '((format . "argb") (slot . 8)))
                           (vellumory-book--request old new former heights leftward)))
          (extent (vellumory-book--extent page))

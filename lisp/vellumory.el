@@ -1144,7 +1144,7 @@ so it stays until the new one comes."
           (let (lost)
             (dolist (tile vellumory--visible)
               (cond ((vellumory--strip-lost-p tile) (setf (vellumory--tile-quality tile) 1) (setq lost t))
-                    ((vellumory--tile-image tile) (push (file-name-base (vellumory--strip-file tile)) names))))
+                    ((vellumory--tile-image tile) (push (file-name-nondirectory (vellumory--strip-file tile)) names))))
             (when lost (vellumory--pump))))))))
 
 (defun vellumory--replace-lost ()
