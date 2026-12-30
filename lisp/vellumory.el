@@ -2399,7 +2399,8 @@ it was last saved: QUICK leaves that alone."
       (make-directory vellumory-state-directory t)
       (set-file-modes vellumory-state-directory #o700)
       (let ((json (json-serialize (append position (vellumory--theme-state) (vellumory--view-state)
-                                          `((hash . ,(or (cadr (vellumory--state-keys)) "")))))))
+                                          `((confidential . ,(if (vellumory--confidential-p) t :false))
+                                            (hash . ,(or (cadr (vellumory--state-keys)) "")))))))
         (dolist (key (if quick (list nil) (vellumory--state-keys)))
           (let ((temporary (make-temp-file (expand-file-name ".position-" vellumory-state-directory)))
                 (file (vellumory--state-file key)))
@@ -2453,7 +2454,7 @@ been saved since the last movement."
                       (zoom (alist-get 'zoom position)))
                  (when (and (natnump page) (numberp y) (<= 0 y 1e9)
                             (numberp zoom) (<= .1 zoom 8.0))
-                   (assq-delete-all 'hash position)))
+                   (assq-delete-all 'confidential (assq-delete-all 'hash position))))
              (error nil))))
 
 ;;;; Navigation commands

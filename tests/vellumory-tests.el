@@ -5741,6 +5741,8 @@ only, and a batch Emacs never downloads one."
           (vellumory-reading-log t) (vellumory-reading-exclude nil) (vellumory-reading-goal nil)
           (vellumory-reading-day-start 0) (vellumory-reading-page-seconds '(5 . 300))
           (vellumory-reading--now nil) (vellumory-reading--sitting nil) (vellumory-reading--cache nil)
+          (vellumory-reading--described (make-hash-table :test #'equal))
+          (vellumory-dashboard--covers (make-hash-table :test #'equal))
           (vellumory-dashboard--queue nil) (vellumory-dashboard--asked (make-hash-table :test #'equal)))
      (unwind-protect (progn ,@body)
        (delete-directory directory t))))
@@ -5903,21 +5905,138 @@ only, and a batch Emacs never downloads one."
       (dolist (file (list (expand-file-name "old.pdf" directory) new))
         (vellumory-reading--append `((d . ,(vellumory-test--read file '((2 . 50)) start)) (h . "same")))
         (cl-incf start 1000))
+      ;; Changed since it was renamed, it is still the same one.
+      (vellumory-reading--append `((d . ,(vellumory-reading-id new)) (h . "other")))
       (let ((entries (vellumory-dashboard--documents)))
         (should (= 1 (length entries)))
         (should (equal new (vellumory-doc-file (caar entries))))
-        (should (= 100 (plist-get (cdar entries) :seconds)))))))
+        (should (= 100 (plist-get (cdar entries) :seconds)))
+        ;; Forgetting it forgets what it was called before.
+        (cl-letf (((symbol-function 'yes-or-no-p) #'always) ((symbol-function 'vellumory-dashboard--draw) #'ignore))
+          (vellumory-dashboard-forget (caar entries)))
+        (should-not (vellumory-reading-documents))))))
+
+(ert-deftest vellumory-reading-record-survives-crashes-and-other-emacsen ()
+  "A cut last line costs itself only; late lines, forgetting elsewhere, buffers."
+  (vellumory-test--with-record
+    (let* ((start (- (floor (float-time)) 9000)) (record (vellumory-reading-file))
+           (ids (lambda () (sort (mapcar #'vellumory-doc-file (vellumory-reading-documents)) #'string<))))
+      (vellumory-test--read "/a.pdf" '((5 . 60)) (+ start 5000))
+      (write-region "{\"d\":\"zz" nil record t 'quiet)
+      (vellumory-test--read "/b.pdf" '((1 . 60)) start)
+      (should (equal '("/a.pdf" "/b.pdf") (funcall ids)))
+      ;; Written late: neither the place nor the last time go back.
+      (vellumory-test--read "/a.pdf" '((2 . 60)) start)
+      (let* ((a (cl-find "/a.pdf" (vellumory-reading-documents) :key #'vellumory-doc-file :test #'equal))
+             (figures (vellumory-reading-figures a)))
+        (should (= 5 (plist-get figures :page)))
+        (should (= (+ start 5060) (plist-get figures :last)))
+        (should (= (+ start 5000) (caar (vellumory-doc-sittings a)))))
+      ;; Another Emacs forgets what is being read here: it is introduced again.
+      (vellumory-reading--introduce "c" "/c.pdf" "h" 9)
+      (let ((vellumory-reading--described (make-hash-table :test #'equal)))
+        (vellumory-reading-forget (list (make-vellumory-doc :id "c"))))
+      (should (equal '("/a.pdf" "/b.pdf") (funcall ids)))
+      (setq vellumory-reading--sitting (list "c" 9 (- start 100) (- start 10) (list (cons 1 90.0))))
+      (vellumory-reading--write)
+      (should (equal '("/a.pdf" "/b.pdf" "/c.pdf") (funcall ids)))
+      ;; What is added while something is forgotten is kept.
+      (let ((flush (symbol-function 'flush-lines)) added)
+        (cl-letf (((symbol-function 'flush-lines)
+                   (lambda (&rest arguments)
+                     (unless added (setq added t) (vellumory-test--read "/d.pdf" '((1 . 60)) start))
+                     (apply flush arguments))))
+          (vellumory-reading-forget (list (make-vellumory-doc :id "c")))))
+      (should (equal '("/a.pdf" "/b.pdf" "/d.pdf") (funcall ids)))
+      ;; Nothing is asked though a buffer visits the record.
+      (let ((buffer (find-file-noselect record)) (create-lockfiles t))
+        (unwind-protect (cl-letf (((symbol-function 'userlock--ask-user-about-supersession-threat)
+                                   (lambda (&rest _) (error "Asked"))))
+                          (vellumory-test--read "/e.pdf" '((1 . 60)) start)
+                          (vellumory-test--read "/f.pdf" '((1 . 60)) start))
+          (kill-buffer buffer)))
+      (should (= 5 (length (funcall ids)))))))
+
+(ert-deftest vellumory-reading-statistics-count-pages-hours-and-days-once ()
+  "A page once a day; seconds in the hours they fell in; days by the clock."
+  (vellumory-test--with-record
+    (let ((start (floor (float-time (encode-time '(0 30 13 11 11 2026 nil -1 nil))))) (hours (make-vector 24 0)))
+      ;; One page for six minutes, written down six times.
+      (dotimes (i 6) (vellumory-test--read "/a.pdf" '((7 . 60)) (+ start (* 60 i))))
+      (let ((days (vellumory-reading-days (vellumory-reading-documents))))
+        (should (equal '(360 1) (seq-take (gethash (vellumory-reading-day start) days) 2))))
+      (vellumory-dashboard--spread hours start (+ start 7200) 3600)
+      (should (equal '(900 1800 900) (mapcar #'round (list (aref hours 13) (aref hours 14) (aref hours 15))))))
+    ;; Where the clock was put forward that night, half past four is after four.
+    (let ((vellumory-reading-day-start 4) (zone (getenv "TZ")))
+      (unwind-protect
+          (progn
+            (set-time-zone-rule "CET-1CEST,M3.5.0,M10.5.0/3")
+            (cl-flet ((day (hour minute date month)
+                        (- (vellumory-reading-day (float-time (encode-time (list 0 minute hour date month 2026 nil -1 nil))))
+                           (calendar-absolute-from-gregorian (list month date 2026)))))
+              (should (equal '(-1 0 -1 0) (list (day 3 30 29 3) (day 4 30 29 3) (day 3 30 25 10) (day 4 30 25 10))))))
+        (set-time-zone-rule zone)))))
+
+(ert-deftest vellumory-reading-marks-give-way-to-reading ()
+  "What was to be read is being read, then finished; unmarking is a choice too."
+  (vellumory-test--with-record
+    (let* ((file (expand-file-name "a.pdf" directory)) (now (floor (float-time)))
+           (status (lambda () (plist-get (vellumory-reading-figures (car (vellumory-reading-joined))) :status))))
+      (write-region "" nil file nil 'quiet)
+      (vellumory-reading-add (list file))
+      (should (eq 'to-read (funcall status)))
+      (vellumory-test--read file '((1 . 60)) (+ now 10) 4)
+      (should (eq 'reading (funcall status)))
+      (vellumory-test--read file '((2 . 60) (3 . 60) (4 . 60)) (+ now 80) 4)
+      (should (eq 'finished (funcall status)))
+      ;; Neither an excluded document nor any with the record turned off.
+      (let ((vellumory-reading-exclude '("a\\.pdf"))) (should-error (vellumory-reading-add (list file)) :type 'user-error))
+      (let ((vellumory-reading-log nil)) (should-error (vellumory-reading-add (list file)) :type 'user-error)))))
+
+(ert-deftest vellumory-dashboard-fetches-nothing-of-what-was-forgotten ()
+  "The answer for a document forgotten meanwhile is dropped."
+  (vellumory-test--with-record
+    (let ((file (expand-file-name "a.pdf" directory)) then)
+      (write-region "" nil file nil 'quiet)
+      (vellumory-test--read file '((1 . 60)) 1000000)
+      (cl-letf (((symbol-function 'vellumory-dashboard--next) #'ignore)
+                ((symbol-function 'vellumory-dashboard--draw) #'ignore) ((symbol-function 'yes-or-no-p) #'always))
+        (vellumory-dashboard--describe (car (vellumory-reading-documents)))
+        (setq then (nth 2 (car vellumory-dashboard--queue)))
+        (vellumory-dashboard-forget (car (vellumory-reading-documents)))
+        (should-not vellumory-dashboard--queue)
+        (funcall then '((title . "Secret title") (format . "PDF")))
+        (with-temp-buffer (insert-file-contents (vellumory-reading-file)) (should-not (search-forward "Secret" nil t)))
+        ;; Read again, it is asked for again.
+        (vellumory-test--read file '((1 . 60)) 1000000)
+        (vellumory-dashboard--describe (car (vellumory-reading-documents)))
+        (should vellumory-dashboard--queue)))))
 
 (ert-deftest vellumory-reading-starts-with-known-documents-and-exports ()
   "The first start lists documents with a saved position; exports hold them."
   (vellumory-test--with-record
-    (let* ((file (expand-file-name "known, \"one\".pdf" directory)) (file-name-history (list file "/tmp/none.pdf" "/tmp/x.txt"))
-           (recentf-list nil) (save-place-alist nil))
-      (write-region "" nil file nil 'quiet)
+    (let* ((file (expand-file-name "known, \"one\".pdf" directory)) (old (expand-file-name "old.pdf" directory))
+           (locked (expand-file-name "locked.pdf" directory)) (read (expand-file-name "read.pdf" directory))
+           (file-name-history (list file "/tmp/none.pdf" "/tmp/x.txt" old locked read))
+           (recentf-list nil) (save-place-alist nil) asked)
       (make-directory vellumory-state-directory t)
-      (write-region "{\"page\":4,\"y\":0,\"zoom\":1.0}" nil (vellumory--state-file file) nil 'quiet)
-      (vellumory-reading-start)
-      (should (equal (list file) (mapcar #'vellumory-doc-file (vellumory-reading-documents))))
+      (pcase-dolist (`(,name . ,more) `((,file . ",\"confidential\":false") (,old . "") (,read . "")
+                                        (,locked . ",\"confidential\":true")))
+        (write-region "" nil name nil 'quiet)
+        (write-region (format "{\"page\":4,\"y\":0,\"zoom\":1.0%s}" more) nil (vellumory--state-file name) nil 'quiet))
+      ;; Something was read before the dashboard was first opened.
+      (vellumory-test--read read '((1 . 60)) 1000000)
+      (dotimes (_ 2) (vellumory-reading-start (lambda (file _ then) (push (cons file then) asked))))
+      ;; Of a position of 0.1.8 the worker is asked whether it takes a password.
+      (should (equal (list old) (mapcar #'car asked)))
+      (should (equal (sort (list file read) #'string<)
+                     (sort (mapcar #'vellumory-doc-file (vellumory-reading-documents)) #'string<)))
+      (should (= 1 (vellumory-doc-page (cl-find read (vellumory-reading-documents) :key #'vellumory-doc-file :test #'equal))))
+      (funcall (cdar asked) '((title . "Old") (format . "PDF") (pages . 9)))
+      (should (equal "Old" (vellumory-doc-title (cl-find old (vellumory-reading-documents) :key #'vellumory-doc-file :test #'equal))))
+      (vellumory-reading-forget (seq-remove (lambda (document) (equal file (vellumory-doc-file document)))
+                                            (vellumory-reading-documents)))
       (should (= 5 (vellumory-doc-page (car (vellumory-reading-documents)))))
       (dolist (kind '("csv" "org" "json"))
         (let ((output (expand-file-name (concat "out." kind) directory)))
@@ -5928,4 +6047,13 @@ only, and a batch Emacs never downloads one."
               ("csv" (should (search-forward "known, \"\"one\"\".pdf\"" nil t)))
               ("org" (should (search-forward "| reading | 5 |" nil t)))
               ("json" (should (equal file (alist-get 'file (aref (json-parse-buffer :object-type 'alist) 0)))))))))
-      (should-error (vellumory-reading-export (expand-file-name "out.txt" directory)) :type 'user-error))))
+      (should-error (vellumory-reading-export (expand-file-name "out.txt" directory)) :type 'user-error)
+      ;; A name with brackets is one link in the Org table.
+      (let ((odd (expand-file-name "paper [2020].pdf" directory)))
+        (vellumory-test--read odd '((1 . 60)) (- (floor (float-time)) 100))
+        (with-temp-buffer
+          (org-mode)
+          (org-dblock-write:vellumory-reading nil)
+          (goto-char (point-min))
+          (search-forward "[[")
+          (should (equal odd (org-element-property :path (org-element-context)))))))))

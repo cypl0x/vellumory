@@ -1657,8 +1657,9 @@ Delete what is recorded of the document.
 The figures come from a record of what you read@comma{} the file @samp{reading.jsonl} in
 @code{vellumory-state-directory}.  It stays on your machine@comma{} only you can read it@comma{}
 and it holds file names@comma{} titles@comma{} authors@comma{} page numbers and times@comma{} no text.
-Documents that need a password or that Emacs decrypts are never in it@comma{} nor are
-those @code{vellumory-reading-exclude} names.  @code{M-x vellumory-reading-forget-all}
+Reading a document that needs a password or that Emacs decrypts never puts it
+there (only you can@comma{} with @code{+})@comma{} nor does reading those
+@code{vellumory-reading-exclude} names.  @code{M-x vellumory-reading-forget-all}
 deletes it@comma{} and with @code{vellumory-reading-log} set to @code{nil} nothing is recorded.
 
 Time counts for the pages in the selected window.  A page shown for less than
@@ -1666,8 +1667,8 @@ five seconds was only passed@comma{} and a pause without any input counts for fi
 minutes at most (@code{vellumory-reading-page-seconds}).  A document is finished when
 you say so@comma{} or when you reach its last page having read half of the pages or
 more.  At its first start the dashboard lists the documents Emacs remembers
-(recent files@comma{} bookmarks) for which Vellumory kept a reading position; time is
-counted from then on.
+(recent files@comma{} bookmarks) for which Vellumory kept a reading position@comma{} but none
+that needs a password; time is counted from then on.
 
 @vindex vellumory-dashboard-sections
 @vindex vellumory-dashboard-continue

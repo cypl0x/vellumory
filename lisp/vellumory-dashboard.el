@@ -149,40 +149,10 @@
 
 ;;;; What is known
 
-(defun vellumory-dashboard--gone-p (document)
-  "Non-nil if DOCUMENT's file is no longer there.
-Not asked of a remote file, which would open a connection, nor of one in
-an archive."
-  (let ((file (vellumory-doc-file document)))
-    (not (or (file-remote-p file) (string-match-p "\\.[[:alnum:]]+:[^/]" file) (file-exists-p file)))))
-
 (defun vellumory-dashboard--documents ()
-  "The record's documents as (DOCUMENT . FIGURES), the one read last first.
-One whose file was renamed is known by its contents: what was read of it
-under the old name counts for the file that is there."
-  (let ((documents (vellumory-reading-documents)) (there (make-hash-table :test #'equal))
-        (joined (make-hash-table :test #'equal)) gone left)
-    (dolist (document documents)
-      (if (vellumory-dashboard--gone-p document) (push document gone)
-        (when-let* ((hash (vellumory-doc-hash document))) (puthash hash document there))))
-    (dolist (document gone)
-      (if-let* ((heir (gethash (vellumory-doc-hash document) there)) (id (vellumory-doc-id heir)))
-          (puthash id (vellumory-dashboard--join (gethash id joined heir) document) joined)
-        (push document left)))
-    (sort (mapcar (lambda (document) (cons document (vellumory-reading-figures document)))
-                  (append left (mapcar (lambda (document) (gethash (vellumory-doc-id document) joined document))
-                                       (seq-difference documents gone #'eq))))
-          (lambda (a b) (> (or (plist-get (cdr a) :last) 0) (or (plist-get (cdr b) :last) 0))))))
-
-(defun vellumory-dashboard--join (heir gone)
-  "HEIR with what was read of it under the name GONE."
-  (let ((joined (copy-sequence heir)))
-    (setf (vellumory-doc-sittings joined)
-          (sort (append (vellumory-doc-sittings heir) (vellumory-doc-sittings gone) nil)
-                (lambda (a b) (> (car a) (car b)))))
-    (unless (vellumory-doc-status joined) (setf (vellumory-doc-status joined) (vellumory-doc-status gone)))
-    (unless (vellumory-doc-page joined) (setf (vellumory-doc-page joined) (vellumory-doc-page gone)))
-    joined))
+  "The record's documents as (DOCUMENT . FIGURES), the one read last first."
+  (sort (mapcar (lambda (document) (cons document (vellumory-reading-figures document))) (vellumory-reading-joined))
+        (lambda (a b) (> (or (plist-get (cdr a) :last) 0) (or (plist-get (cdr b) :last) 0)))))
 
 (defun vellumory-dashboard--open-buffers ()
   "The buffers of open documents, of every format, the last shown first."
@@ -190,7 +160,7 @@ under the old name counts for the file that is there."
 
 ;;;; Titles and covers, fetched one after the other
 
-(defvar vellumory-dashboard--queue nil "What is to be fetched: functions that start a process or return nil.")
+(defvar vellumory-dashboard--queue nil "What is to be fetched, as (KEY ARGS THEN).")
 (defvar vellumory-dashboard--process nil "The worker that fetches now.")
 (defvar vellumory-dashboard--asked (make-hash-table :test #'equal) "What was asked for in this session.")
 (defvar vellumory-dashboard--covers (make-hash-table :test #'equal) "Document id → its cover's file.")
@@ -199,22 +169,25 @@ under the old name counts for the file that is there."
   "Run the worker with ARGS and call THEN with its answer, once for each KEY."
   (unless (gethash key vellumory-dashboard--asked)
     (puthash key t vellumory-dashboard--asked)
-    (setq vellumory-dashboard--queue (append vellumory-dashboard--queue (list (cons args then))))
+    (setq vellumory-dashboard--queue (append vellumory-dashboard--queue (list (list key args then))))
     (vellumory-dashboard--next)))
 
 (defun vellumory-dashboard--next ()
   "Start fetching what is first in the queue, unless something is being fetched."
   (unless (or (process-live-p vellumory-dashboard--process) (null vellumory-dashboard--queue)
               (not (executable-find vellumory-program)))
-    (pcase-let ((`(,args . ,then) (pop vellumory-dashboard--queue)) (output (generate-new-buffer " *vellumory-fetch*"))
+    (pcase-let ((`(,_ ,args ,then) (pop vellumory-dashboard--queue)) (output (generate-new-buffer " *vellumory-fetch*"))
+                (errors (generate-new-buffer " *vellumory-fetch-errors*"))
                 (default-directory (expand-file-name "~/")))
       (setq vellumory-dashboard--process
             (make-process
              :name "vellumory-fetch" :buffer output :command (cons vellumory-program args)
-             :connection-type 'pipe :noquery t :stderr null-device
+             :connection-type 'pipe :noquery t :stderr errors
              :sentinel
              (lambda (process _)
                (unless (process-live-p process)
+                 (when-let* ((timer (process-get process 'timer))) (cancel-timer timer))
+                 (when (buffer-live-p errors) (kill-buffer errors))
                  (let ((answer (and (eql 0 (process-exit-status process)) (buffer-live-p output)
                                     (with-current-buffer output
                                       (goto-char (point-max))
@@ -223,7 +196,12 @@ under the old name counts for the file that is there."
                                                                         :false-object nil))))))
                    (when (buffer-live-p output) (kill-buffer output))
                    (when answer (funcall then answer) (vellumory-dashboard--redraw-soon)))
-                 (vellumory-dashboard--next))))))))
+                 (vellumory-dashboard--next)))))
+      (when-let* ((process (get-buffer-process errors))) (set-process-query-on-exit-flag process nil))
+      ;; One damaged file must not keep the others waiting for good.
+      (process-put vellumory-dashboard--process 'timer
+                   (run-with-timer 60 nil (lambda (process) (when (process-live-p process) (delete-process process)))
+                                   vellumory-dashboard--process)))))
 
 (defvar vellumory-dashboard--redraw nil "The timer of the next drawing.")
 
@@ -252,13 +230,22 @@ under the old name counts for the file that is there."
              (not (gethash (list 'info (vellumory-doc-id document)) vellumory-dashboard--asked))
              (vellumory-dashboard--readable-p document))
     (vellumory-dashboard--fetch (list 'info (vellumory-doc-id document)) (list "info" (vellumory-doc-file document))
-                                (lambda (info) (vellumory-reading-describe document info)))))
+                                (lambda (info)
+                                  ;; Unless it was forgotten meanwhile.
+                                  (when (cl-find (vellumory-doc-id document) (vellumory-reading-documents)
+                                                 :key #'vellumory-doc-id :test #'equal)
+                                    (vellumory-reading-describe document info))))))
 
 (defun vellumory-dashboard--cover (document rows)
   "DOCUMENT's cover ROWS lines high as an image, or nil; it is fetched then."
   (when (and (display-graphic-p) (image-type-available-p 'pbm))
     (let* ((id (vellumory-doc-id document)) (file (gethash id vellumory-dashboard--covers)))
-      (cond ((and file (file-exists-p file))
+      ;; The worker's cache is cleared now and then.
+      (when (and file (not (file-exists-p file)))
+        (remhash id vellumory-dashboard--covers)
+        (remhash (list 'cover id) vellumory-dashboard--asked)
+        (setq file nil))
+      (cond (file
              (create-image file 'pbm nil :height (* rows (default-line-height))
                            :max-width (* rows (default-line-height)) :ascent 'center))
             ((not (gethash (list 'cover id) vellumory-dashboard--asked))
@@ -298,7 +285,7 @@ under the old name counts for the file that is there."
 (defun vellumory-dashboard--today (width entries days)
   "Draw today's section WIDTH columns wide from ENTRIES and DAYS."
   (let* ((today (vellumory-reading-today)) (streaks (vellumory-reading-streaks days))
-         (weekday (% (+ (% today 7) 6) 7)) ; Monday is 0
+         (weekday (vellumory-dashboard--weekday today))
          (sum (lambda (from) (cl-loop for day from from to today for entry = (gethash day days)
                                       sum (or (nth 0 entry) 0) into seconds sum (or (nth 1 entry) 0) into pages
                                       finally return (cons seconds pages))))
@@ -336,7 +323,7 @@ under the old name counts for the file that is there."
   "Draw the documents of ENTRIES to go on with, WIDTH columns wide."
   (when-let* ((chosen (seq-take (seq-filter (lambda (entry)
                                               (and (eq (plist-get (cdr entry) :status) 'reading)
-                                                   (not (vellumory-dashboard--gone-p (car entry)))))
+                                                   (not (vellumory-reading-gone-p (car entry)))))
                                             entries)
                                 vellumory-dashboard-continue))
               ((vellumory-dashboard--heading 'continue "Continue reading")))
@@ -449,7 +436,7 @@ under the old name counts for the file that is there."
              document
              (concat "  " (vellumory-dashboard--mark figures) " "
                      (let ((text (vellumory-dashboard--fit (vellumory-reading-name document) name)))
-                       (if (vellumory-dashboard--gone-p document) (propertize text 'face '(:inherit shadow :strike-through t)) text))
+                       (if (vellumory-reading-gone-p document) (propertize text 'face '(:inherit shadow :strike-through t)) text))
                      "  " (vellumory-dashboard--bar (plist-get figures :progress) 10)
                      (vellumory-dashboard--fit (cond ((= count 0) (format "%d" (plist-get figures :page)))
                                                      (t (format "%d/%d" (plist-get figures :page) count)))
@@ -464,7 +451,7 @@ under the old name counts for the file that is there."
 
 (defun vellumory-dashboard--year (width days)
   "Draw the last year's DAYS as a map, WIDTH columns wide."
-  (let* ((today (vellumory-reading-today)) (weekday (% (+ (% today 7) 6) 7))
+  (let* ((today (vellumory-reading-today)) (weekday (vellumory-dashboard--weekday today))
          (weeks (max 4 (min 53 (/ (- width 8) 2)))) (monday (- today weekday (* 7 (1- weeks))))
          (most (cl-loop for day from monday to today maximize (or (car (gethash day days)) 0)))
          (glyph (vellumory-dashboard--glyphs "■" "#")) (empty (vellumory-dashboard--glyphs "·" ".")) (column 0) month)
@@ -499,6 +486,17 @@ under the old name counts for the file that is there."
                       " ")))))
       (insert "\n"))))
 
+(defun vellumory-dashboard--weekday (day) "The weekday of DAY, a number; Monday is 0." (% (+ (% day 7) 6) 7))
+
+(defun vellumory-dashboard--spread (hours start end seconds)
+  "Add SECONDS, read between START and END, to the HOURS of the day they fell in."
+  (let* ((end (max end (1+ start))) (share (/ seconds (float (- end start)))) (at start))
+    (while (< at end)
+      (let* ((clock (decode-time at))
+             (next (min end (+ at (- 3600 (* 60 (decoded-time-minute clock)) (decoded-time-second clock))))))
+        (cl-incf (aref hours (decoded-time-hour clock)) (* share (- next at)))
+        (setq at next)))))
+
 (defun vellumory-dashboard--statistics (width entries days)
   "Draw what the reading of ENTRIES and DAYS adds up to, WIDTH columns wide."
   (when (vellumory-dashboard--heading 'statistics "Statistics")
@@ -513,10 +511,10 @@ under the old name counts for the file that is there."
         (let ((kind (vellumory-dashboard--kind document))) (cl-incf (gethash kind formats 0)))
         (when-let* ((average (plist-get figures :average)))
           (cl-incf spent (* average (plist-get figures :read))) (cl-incf read (plist-get figures :read)))
-        (pcase-dolist (`(,start ,_ ,pages) (vellumory-doc-sittings document))
-          (let ((seconds (vellumory-reading-seconds pages)) (time (decode-time start)))
-            (cl-incf (aref hours (decoded-time-hour time)) seconds)
-            (cl-incf (aref weekdays (% (+ 6 (decoded-time-weekday time)) 7)) seconds)
+        (pcase-dolist (`(,start ,end ,pages) (vellumory-doc-sittings document))
+          (let ((seconds (vellumory-reading-seconds pages)))
+            (vellumory-dashboard--spread hours start end seconds)
+            (cl-incf (aref weekdays (vellumory-dashboard--weekday (vellumory-reading-day start))) seconds)
             (when (> seconds (or (car longest) 0)) (setq longest (list seconds document start))))))
       (insert "\n")
       (funcall say "Last 14 days" (vellumory-dashboard--columns fortnight) "  "
@@ -628,7 +626,7 @@ under the old name counts for the file that is there."
         (when-let* ((author (vellumory-doc-author document))) (insert (propertize author 'face 'shadow) "\n"))
         (insert "\n")
         (funcall say "File" (concat (abbreviate-file-name (vellumory-doc-file document))
-                                    (if (vellumory-dashboard--gone-p document) "  (gone)" "")))
+                                    (if (vellumory-reading-gone-p document) "  (gone)" "")))
         (funcall say "Format" (concat (or (vellumory-doc-format document) (vellumory-dashboard--kind document))
                                       (if (> count 0) (concat ", " (vellumory-dashboard--count count "page")) "")))
         (funcall say "Status" (concat (vellumory-dashboard--status-name (plist-get figures :status))
@@ -735,7 +733,7 @@ In a long document a column stands for several pages."
 (defun vellumory-dashboard--open-at (document page how)
   "Open DOCUMENT by HOW, a function of a buffer, at PAGE or where it was left."
   (let ((file (vellumory-doc-file document)))
-    (when (vellumory-dashboard--gone-p document) (user-error "The file is gone: %s" (abbreviate-file-name file)))
+    (when (vellumory-reading-gone-p document) (user-error "The file is gone: %s" (abbreviate-file-name file)))
     (require 'vellumory)
     (let ((buffer (vellumory--open-document file t)))
       (when page
@@ -814,7 +812,14 @@ default."
   "Mark the document on this line as finished, or no longer."
   (interactive)
   (let ((document (vellumory-dashboard--document)))
-    (vellumory-dashboard--say document (if (eq 'finished (vellumory-dashboard--read document :status)) 'reading 'finished))))
+    (vellumory-dashboard--say
+     document
+     (when (or (not (eq 'finished (vellumory-dashboard--read document :status)))
+               ;; Else what was read would say it is finished again.
+               (let ((unmarked (copy-sequence document)))
+                 (setf (vellumory-doc-status unmarked) nil)
+                 (eq 'finished (vellumory-dashboard--read unmarked :status))))
+       (if (eq 'finished (vellumory-dashboard--read document :status)) 'reading 'finished)))))
 
 (defun vellumory-dashboard--read (document key) "DOCUMENT's figure KEY."
   (plist-get (vellumory-reading-figures document) key))
@@ -857,12 +862,19 @@ default."
   (interactive (list (vellumory-dashboard--document)))
   (when (yes-or-no-p (format "Forget what you read of %s (the file stays)? " (vellumory-reading-name document)))
     ;; Under its former names too.
-    (vellumory-reading-forget
-     (seq-filter (lambda (other)
-                   (or (equal (vellumory-doc-id other) (vellumory-doc-id document))
-                       (and (vellumory-doc-hash document) (equal (vellumory-doc-hash other) (vellumory-doc-hash document))
-                            (vellumory-dashboard--gone-p other))))
-                 (vellumory-reading-documents)))
+    (let* ((forgotten (seq-filter
+                       (lambda (other)
+                         (or (equal (vellumory-doc-id other) (vellumory-doc-id document))
+                             (and (seq-intersection (vellumory-doc-hashes other) (vellumory-doc-hashes document))
+                                  (vellumory-reading-gone-p other))))
+                       (vellumory-reading-documents)))
+           (ids (mapcar #'vellumory-doc-id forgotten)))
+      (vellumory-reading-forget forgotten)
+      (dolist (id ids)
+        (remhash id vellumory-dashboard--covers)
+        (dolist (kind '(info cover)) (remhash (list kind id) vellumory-dashboard--asked)))
+      (setq vellumory-dashboard--queue
+            (seq-remove (lambda (entry) (member (cadr (car entry)) ids)) vellumory-dashboard--queue)))
     (vellumory-dashboard--draw)
     (message "Forgotten")))
 
@@ -960,9 +972,11 @@ default."
   "Show what you read: documents to go on with, those open, all, and statistics."
   (interactive)
   (require 'vellumory)
+  ;; Before anything new: what was known is entered as older than that.
+  (vellumory-reading-start (lambda (file id then)
+                             (vellumory-dashboard--fetch (list 'start id) (list "info" file) then)))
   (vellumory-reading-look)
   (vellumory-reading--write)
-  (vellumory-reading-start)
   (vellumory-dashboard--show "*Vellumory*" #'vellumory-dashboard--draw-all))
 
 ;;;; In the dashboard package

@@ -1068,8 +1068,9 @@ It has five sections; ~vellumory-dashboard-sections~ says which, in which order:
 The figures come from a record of what you read, the file =reading.jsonl= in
 ~vellumory-state-directory~.  It stays on your machine, only you can read it,
 and it holds file names, titles, authors, page numbers and times, no text.
-Documents that need a password or that Emacs decrypts are never in it, nor are
-those ~vellumory-reading-exclude~ names.  ~M-x vellumory-reading-forget-all~
+Reading a document that needs a password or that Emacs decrypts never puts it
+there (only you can, with ~+~), nor does reading those
+~vellumory-reading-exclude~ names.  ~M-x vellumory-reading-forget-all~
 deletes it, and with ~vellumory-reading-log~ set to ~nil~ nothing is recorded.
 
 Time counts for the pages in the selected window.  A page shown for less than
@@ -1077,8 +1078,8 @@ five seconds was only passed, and a pause without any input counts for five
 minutes at most (~vellumory-reading-page-seconds~).  A document is finished when
 you say so, or when you reach its last page having read half of the pages or
 more.  At its first start the dashboard lists the documents Emacs remembers
-(recent files, bookmarks) for which Vellumory kept a reading position; time is
-counted from then on.
+(recent files, bookmarks) for which Vellumory kept a reading position, but none
+that needs a password; time is counted from then on.
 
 #+vindex: vellumory-dashboard-sections
 #+vindex: vellumory-dashboard-continue

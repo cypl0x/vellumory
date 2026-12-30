@@ -94,8 +94,10 @@ up to the longer time: whoever left the desk was not reading."
 (defvar vellumory-reading--sitting nil
   "What was read and is not written yet, or nil.
 A list (ID COUNT START END ((PAGE . SECONDS)…)); the page read last is first.")
-(defvar-local vellumory-reading--described nil
-  "What the record was last told of this document.")
+(defvar vellumory-reading--described (make-hash-table :test #'equal)
+  "What the record was last told of each document: ID → (FILE HASH COUNT INODE).
+The inode is the record's: once another Emacs forgot something it is a new
+file, which may no longer say what this document is.")
 
 (defun vellumory-reading-id (file)
   "The name of FILE in the record."
@@ -104,10 +106,34 @@ A list (ID COUNT START END ((PAGE . SECONDS)…)); the page read last is first."
 (defun vellumory-reading--append (&rest objects)
   "Add OBJECTS, alists, to the record, a line each."
   (make-directory vellumory-state-directory t)
-  (let ((coding-system-for-write 'no-conversion) (write-region-inhibit-fsync t))
+  (let* ((file (vellumory-reading-file)) (size (file-attribute-size (file-attributes file)))
+         ;; Lines are added whole, so no lock is needed; and nothing may be
+         ;; asked here, not even if a buffer visits the record: hence the
+         ;; name to lock, which is no file's.
+         (create-lockfiles nil) (lock (concat file "#"))
+         (coding-system-for-write 'no-conversion) (write-region-inhibit-fsync t))
     (with-file-modes #o600
-      (write-region (mapconcat (lambda (object) (concat (json-serialize object) "\n")) objects)
-                    nil (vellumory-reading-file) t 'quiet))))
+      (write-region (concat
+                     ;; After a line a crash or a full disk cut short.
+                     (and size (> size 0) (not (eql ?\n (vellumory-reading--byte file (1- size)))) "\n")
+                     (mapconcat (lambda (object) (concat (json-serialize object) "\n")) objects))
+                    nil file t 'quiet lock))))
+
+(defun vellumory-reading--byte (file offset)
+  "The byte of FILE at OFFSET."
+  (with-temp-buffer
+    (set-buffer-multibyte nil)
+    (insert-file-contents-literally file nil offset (1+ offset))
+    (char-after (point-min))))
+
+(defun vellumory-reading--introduce (id file hash count)
+  "Say in the record that ID is FILE with HASH and COUNT pages, if it is new."
+  (cl-flet ((facts () (list file hash count
+                            (file-attribute-inode-number (file-attributes (vellumory-reading-file))))))
+    (unless (equal (facts) (gethash id vellumory-reading--described))
+      (vellumory-reading--append
+       `((d . ,id) (o . ,(floor (float-time))) (f . ,file) (n . ,count) ,@(and (stringp hash) `((h . ,hash)))))
+      (puthash id (facts) vellumory-reading--described))))
 
 (defun vellumory-reading--recorded-p (file)
   "Non-nil if the reading of FILE is recorded."
@@ -133,14 +159,10 @@ Pages count from 1.  The document is described in the record if it is new."
                   ((not (vellumory--confidential-p)))
                   (file (vellumory--document-file))
                   ((vellumory-reading--recorded-p file)))
-        (let* ((id (vellumory-reading-id file)) (facts (list id vellumory--hash count))
+        (let* ((id (vellumory-reading-id file))
                (page (or (and (eq buffer view) vellumory--current-page)
                          (alist-get 'page vellumory--last-position) 0)))
-          (unless (equal facts vellumory-reading--described)
-            (vellumory-reading--append
-             `((d . ,id) (o . ,(floor (float-time))) (f . ,file) (n . ,count)
-               ,@(and (stringp vellumory--hash) `((h . ,vellumory--hash)))))
-            (setq vellumory-reading--described facts))
+          (vellumory-reading--introduce id file vellumory--hash count)
           (list id (mapcar #'1+ (if (eq buffer view) (vellumory--spread-pages page) (list page))) count))))))
 
 (defun vellumory-reading--write ()
@@ -151,6 +173,8 @@ Pages count from 1.  The document is described in the record if it is new."
      (when-let* ((read (seq-keep (pcase-lambda (`(,page . ,seconds))
                                    (and (>= seconds 1) (vector page (round seconds))))
                                  (reverse pages))))
+       (pcase (gethash id vellumory-reading--described)
+         (`(,file ,hash ,pages ,_) (vellumory-reading--introduce id file hash pages)))
        (vellumory-reading--append
         `((d . ,id) (t . ,(floor start)) (e . ,(floor end)) (n . ,count) (r . ,(vconcat read))))))))
 
@@ -208,43 +232,54 @@ Pages count from 1.  The document is described in the record if it is new."
 
 (cl-defstruct (vellumory-doc (:copier nil))
   "A document of the record.
-SITTINGS are lists (START END ((PAGE . SECONDS)…)), the latest first."
-  id file hash title author format (pages 0) status status-time opened page sittings)
+SITTINGS are lists (START END ((PAGE . SECONDS)…)), the latest first.
+HASHES are those of all its contents so far, the latest first; PAGE was
+reached at PAGE-TIME."
+  id file hash hashes title author format (pages 0) status status-time opened page page-time sittings)
 
 (defvar vellumory-reading--cache nil
   "The record as far as it was read: ((FILE INODE) SIZE TABLE), or nil.")
 
 (defun vellumory-reading--take (object table)
   "Enter OBJECT, a line of the record, into TABLE."
+  (when (assq 'v object) (puthash 'started t table))
   (when-let* ((id (alist-get 'd object)) ((stringp id)))
     (let ((document (or (gethash id table)
                         (puthash id (make-vellumory-doc :id id) table)))
           (time (alist-get 't object)))
       (when-let* ((file (alist-get 'f object))) (setf (vellumory-doc-file document) file))
-      (when-let* ((hash (alist-get 'h object))) (setf (vellumory-doc-hash document) hash))
+      (when-let* ((hash (alist-get 'h object)))
+        (setf (vellumory-doc-hash document) hash
+              (vellumory-doc-hashes document) (cons hash (delete hash (vellumory-doc-hashes document)))))
       (when-let* ((count (alist-get 'n object))) (setf (vellumory-doc-pages document) count))
       (when (assq 'k object)
         (setf (vellumory-doc-title document) (alist-get 'T object)
               (vellumory-doc-author document) (alist-get 'a object)
               (vellumory-doc-format document) (alist-get 'k object)))
       (when-let* ((opened (alist-get 'o object))) (setf (vellumory-doc-opened document) opened))
-      (when-let* ((page (alist-get 'p object))) (setf (vellumory-doc-page document) page))
+      (when-let* ((page (alist-get 'p object)) ((null (vellumory-doc-page-time document))))
+        (setf (vellumory-doc-page document) page))
       (when-let* ((status (alist-get 's object)))
         (setf (vellumory-doc-status document) (and (not (equal status "")) (intern status))
               (vellumory-doc-status-time document) time))
       (when-let* ((read (alist-get 'r object)) (end (alist-get 'e object)))
         (let ((pages (mapcar (lambda (pair) (cons (aref pair 0) (aref pair 1))) read))
               (last (car (vellumory-doc-sittings document))))
-          ;; A page only passed is not where the reader is.
-          (when-let* ((page (or (car (cl-find-if (lambda (pair) (>= (cdr pair) (car vellumory-reading-page-seconds)))
-                                                 pages :from-end t))
-                                (and (null (vellumory-doc-page document)) (caar (last pages))))))
-            (setf (vellumory-doc-page document) page))
+          ;; A page only passed is not where the reader is, nor is one read
+          ;; before: an Emacs left alone writes its last minute much later.
+          (if-let* ((page (car (cl-find-if (lambda (pair) (>= (cdr pair) (car vellumory-reading-page-seconds)))
+                                           pages :from-end t))))
+              (when (>= end (or (vellumory-doc-page-time document) 0))
+                (setf (vellumory-doc-page document) page (vellumory-doc-page-time document) end))
+            (unless (vellumory-doc-page document) (setf (vellumory-doc-page document) (caar (last pages)))))
           ;; Lines a pause does not part are one sitting.
           (if (and last (<= 0 (- time (nth 1 last)) vellumory-reading--pause)
                    (equal (vellumory-reading-day time) (vellumory-reading-day (car last))))
               (setf (nth 1 last) end (nth 2 last) (append (nth 2 last) pages))
-            (push (list time end pages) (vellumory-doc-sittings document))))))))
+            (push (list time end pages) (vellumory-doc-sittings document))
+            (when (and last (< time (car last)))
+              (setf (vellumory-doc-sittings document)
+                    (cl-sort (vellumory-doc-sittings document) #'> :key #'car)))))))))
 
 (defun vellumory-reading-documents ()
   "The documents of the record, a list of `vellumory-doc'.
@@ -272,17 +307,70 @@ is long."
               (let ((next (line-beginning-position 2)))
                 ;; A line a crash cut short costs itself only.
                 (ignore-errors
-                  (vellumory-reading--take (json-parse-buffer :object-type 'alist :null-object nil) table))
+                  (save-restriction
+                    (narrow-to-region (point) (1- next))
+                    (vellumory-reading--take (json-parse-buffer :object-type 'alist :null-object nil) table)))
                 (goto-char next)))))
         (setq vellumory-reading--cache (list key read table))
-        (maphash (lambda (_ document) (when (vellumory-doc-file document) (push document documents))) table)
+        (maphash (lambda (_ document)
+                   (when (and (vellumory-doc-p document) (vellumory-doc-file document)) (push document documents)))
+                 table)
         documents))))
+
+(defun vellumory-reading-gone-p (document)
+  "Non-nil if DOCUMENT's file is no longer there.
+Not asked of a remote file, which would open a connection, nor of one in
+an archive."
+  (let ((file (vellumory-doc-file document)))
+    (not (or (file-remote-p file) (string-match-p "\\.[[:alnum:]]+:[^/]" file) (file-exists-p file)))))
+
+(defun vellumory-reading-joined ()
+  "The documents of the record, a renamed one as one document.
+It is known by its contents, also by those it had before it was changed:
+what was read under the old name counts for the file that is there."
+  (let* ((documents (vellumory-reading-documents)) (gone (seq-filter #'vellumory-reading-gone-p documents))
+         (here (seq-difference documents gone #'eq)) (left nil)
+         (by-hash (make-hash-table :test #'equal)) (joined (make-hash-table :test #'equal)))
+    (dolist (document here)
+      (dolist (hash (cdr (vellumory-doc-hashes document))) (puthash hash (vellumory-doc-id document) by-hash)))
+    ;; What a file is now says more than what another one was.
+    (dolist (document here)
+      (when-let* ((hash (vellumory-doc-hash document))) (puthash hash (vellumory-doc-id document) by-hash))
+      (puthash (vellumory-doc-id document) document joined))
+    ;; The latest name first: it may lead to one before.
+    (dolist (document (cl-sort gone #'> :key (lambda (document) (or (vellumory-doc-opened document) 0))))
+      (if-let* ((id (seq-some (lambda (hash) (gethash hash by-hash)) (vellumory-doc-hashes document))))
+          (progn (puthash id (vellumory-reading--join (gethash id joined) document) joined)
+                 (dolist (hash (vellumory-doc-hashes document))
+                   (unless (gethash hash by-hash) (puthash hash id by-hash))))
+        (push document left)))
+    (append left (mapcar (lambda (document) (gethash (vellumory-doc-id document) joined)) here))))
+
+(defun vellumory-reading--join (heir gone)
+  "HEIR with what was read of it under the name GONE."
+  (let ((joined (copy-sequence heir)))
+    (setf (vellumory-doc-sittings joined)
+          (sort (append (vellumory-doc-sittings heir) (vellumory-doc-sittings gone) nil)
+                (lambda (a b) (> (car a) (car b)))))
+    ;; What was said of it last, also that it is to go by what was read.
+    (when (> (or (vellumory-doc-status-time gone) 0) (or (vellumory-doc-status-time heir) 0))
+      (setf (vellumory-doc-status joined) (vellumory-doc-status gone)
+            (vellumory-doc-status-time joined) (vellumory-doc-status-time gone)))
+    (when (or (null (vellumory-doc-page heir))
+              (> (or (vellumory-doc-page-time gone) 0) (or (vellumory-doc-page-time heir) 0)))
+      (setf (vellumory-doc-page joined) (vellumory-doc-page gone)
+            (vellumory-doc-page-time joined) (vellumory-doc-page-time gone)))
+    joined))
 
 ;;;; What it says
 
 (defun vellumory-reading-day (time)
   "The day TIME falls on, a number; see `vellumory-reading-day-start'."
-  (time-to-days (- time (* 3600 vellumory-reading-day-start))))
+  ;; By the clock, not by the hours passed: they differ when the clock is changed.
+  (let ((clock (decode-time time)))
+    (- (calendar-absolute-from-gregorian
+        (list (decoded-time-month clock) (decoded-time-day clock) (decoded-time-year clock)))
+       (if (< (decoded-time-hour clock) vellumory-reading-day-start) 1 0))))
 
 (defun vellumory-reading-today () "Today, as `vellumory-reading-day' counts." (vellumory-reading-day (float-time)))
 
@@ -310,9 +398,14 @@ nil, :status `new', `to-read', `reading', `finished' or `aside'."
   (let* ((sittings (vellumory-doc-sittings document)) (count (vellumory-doc-pages document))
          (page (or (vellumory-doc-page document) 0)) (page (if (> count 0) (min page count) page))
          (seconds 0) (spent 0) (read 0)
-         (last (max (or (vellumory-doc-opened document) 0) (or (nth 1 (car sittings)) 0)))
+         (last (cl-loop with last = (or (vellumory-doc-opened document) 0)
+                        for (_ end) in sittings do (setq last (max last end)) finally return last))
          (days (length (delete-dups (mapcar (lambda (sitting) (vellumory-reading-day (car sitting))) sittings))))
-         (chosen (vellumory-doc-status document)) average status)
+         ;; What was to be read is being read once it was read since.
+         (chosen (and (not (and (eq (vellumory-doc-status document) 'to-read)
+                                (> (or (vellumory-doc-page-time document) 0) (or (vellumory-doc-status-time document) 0))))
+                      (vellumory-doc-status document)))
+         average status)
     (maphash (lambda (_ time)
                (cl-incf seconds time)
                (when (>= time (car vellumory-reading-page-seconds)) (cl-incf read) (cl-incf spent time)))
@@ -332,12 +425,17 @@ nil, :status `new', `to-read', `reading', `finished' or `aside'."
   "What was read each day of DOCUMENTS: a hash table, day → (SECONDS PAGES IDS)."
   (let ((days (make-hash-table)) (least (car vellumory-reading-page-seconds)))
     (dolist (document documents days)
-      (pcase-dolist (`(,start ,_ ,read) (vellumory-doc-sittings document))
-        (let ((entry (or (gethash (vellumory-reading-day start) days)
-                         (puthash (vellumory-reading-day start) (list 0 0 nil) days))))
-          (cl-incf (nth 0 entry) (vellumory-reading-seconds read))
-          (cl-incf (nth 1 entry) (seq-count (lambda (pair) (>= (cdr pair) least)) read))
-          (cl-pushnew (vellumory-doc-id document) (nth 2 entry) :test #'equal))))))
+      ;; A page is written down many times while it is read, and counts once a day.
+      (let ((pages (make-hash-table)))
+        (pcase-dolist (`(,start ,_ ,read) (vellumory-doc-sittings document))
+          (let* ((day (vellumory-reading-day start))
+                 (entry (or (gethash day days) (puthash day (list 0 0 nil) days))))
+            (cl-incf (nth 0 entry) (vellumory-reading-seconds read))
+            (pcase-dolist (`(,page . ,seconds) read) (cl-incf (gethash (+ (ash day 24) page) pages 0) seconds))
+            (cl-pushnew (vellumory-doc-id document) (nth 2 entry) :test #'equal)))
+        (maphash (lambda (key seconds)
+                   (when (>= seconds least) (cl-incf (nth 1 (gethash (ash key -24) days)))))
+                 pages)))))
 
 (defun vellumory-reading-streaks (days)
   "The days in a row with a minute of reading in DAYS, as (NOW . LONGEST).
@@ -373,11 +471,15 @@ In Dired those marked, or the one on the line."
   (interactive (list (if (derived-mode-p 'dired-mode) (dired-get-marked-files)
                        (list (read-file-name "To read: " nil nil t)))))
   (require 'vellumory)
-  (let ((files (seq-remove #'file-directory-p (mapcar #'expand-file-name files))))
+  (let ((files (mapcar (lambda (file) (if (file-remote-p file) file (file-truename file)))
+                       (seq-remove #'file-directory-p (mapcar #'expand-file-name files)))))
     (unless files (user-error "No document here"))
+    (unless vellumory-reading-log (user-error "Nothing is recorded: `vellumory-reading-log' is off"))
+    (when-let* ((file (seq-find (lambda (file) (not (vellumory-reading--recorded-p file))) files)))
+      (user-error "Not recorded, by `vellumory-reading-exclude': %s" (abbreviate-file-name file)))
     (dolist (file files)
-      (let ((id (vellumory-reading-id (if (file-remote-p file) file (file-truename file)))))
-        (vellumory-reading--append `((d . ,id) (f . ,(if (file-remote-p file) file (file-truename file))))
+      (let ((id (vellumory-reading-id file)))
+        (vellumory-reading--append `((d . ,id) (f . ,file))
                                    `((d . ,id) (t . ,(floor (float-time))) (s . "to-read")))))
     (message "To read: %s" (if (cdr files) (format "%d documents" (length files))
                              (file-name-nondirectory (car files))))))
@@ -388,19 +490,20 @@ In Dired those marked, or the one on the line."
   (let ((ids (mapcar #'vellumory-doc-id documents)) (file (vellumory-reading-file)))
     (when (member (car vellumory-reading--now) ids) (setq vellumory-reading--now nil))
     (when (member (car vellumory-reading--sitting) ids) (setq vellumory-reading--sitting nil))
-    (dolist (buffer (buffer-list))
-      (when (member (car (buffer-local-value 'vellumory-reading--described buffer)) ids)
-        (with-current-buffer buffer (setq vellumory-reading--described nil))))
+    (dolist (id ids) (remhash id vellumory-reading--described))
     (when (file-exists-p file)
-      (with-temp-buffer
-        (let ((coding-system-for-read 'no-conversion) (coding-system-for-write 'no-conversion)
-              (new (make-temp-file (concat file "-"))))
-          (insert-file-contents file)
-          (dolist (id ids)
-            (goto-char (point-min))
-            (flush-lines (concat "\"d\":" (regexp-quote (json-serialize id)))))
-          (write-region nil nil new nil 'quiet)
-          (rename-file new file t))))))
+      (let ((new (make-temp-file (concat file "-"))) (read 0) size (coding-system-for-write 'no-conversion))
+        ;; What another Emacs adds meanwhile is taken along.
+        (while (> (setq size (file-attribute-size (file-attributes file))) read)
+          (with-temp-buffer
+            (set-buffer-multibyte nil)
+            (insert-file-contents-literally file nil read size)
+            (setq read size)
+            (dolist (id ids)
+              (goto-char (point-min))
+              (flush-lines (concat "\"d\":" (regexp-quote (json-serialize id)))))
+            (write-region nil nil new t 'quiet)))
+        (rename-file new file t)))))
 
 ;;;###autoload
 (defun vellumory-reading-forget-all ()
@@ -409,10 +512,11 @@ In Dired those marked, or the one on the line."
   (require 'vellumory)
   (when (yes-or-no-p "Delete the whole record of what you read, for good? ")
     (setq vellumory-reading--now nil vellumory-reading--sitting nil vellumory-reading--cache nil)
-    (dolist (buffer (buffer-list))
-      (with-current-buffer buffer (when vellumory-reading--described (setq vellumory-reading--described nil))))
-    ;; An empty record, not none: a new one would start with the known documents.
-    (when (file-exists-p (vellumory-reading-file)) (delete-file (vellumory-reading-file)))
+    (clrhash vellumory-reading--described)
+    ;; An empty record, not none: a new one would start with the known
+    ;; documents.  Another file, for other Emacsen to see.
+    (make-directory vellumory-state-directory t)
+    (rename-file (make-temp-file (concat (vellumory-reading-file) "-")) (vellumory-reading-file) t)
     (vellumory-reading--append '((v . 1)))
     (message "The reading record is empty")))
 
@@ -426,22 +530,38 @@ In Dired those marked, or the one on the line."
                          (mapcar #'car (seq-filter #'consp (bound-and-true-p save-place-alist)))
                          (and (featurep 'bookmark) (mapcar #'bookmark-get-filename bookmark-alist)))))))
 
-(defun vellumory-reading-start ()
-  "Start the record, if there is none, with the documents already known.
+(defun vellumory-reading--started-p ()
+  "Non-nil if the documents known before are in the record, or were."
+  (and (file-exists-p (vellumory-reading-file))
+       (progn (vellumory-reading-documents) (gethash 'started (nth 2 vellumory-reading--cache)))))
+
+(defun vellumory-reading-start (check)
+  "Enter the documents already known into the record, the first time.
 Reading positions were always kept, under a name that does not tell the
-document's.  Of the files Emacs remembers, those with a position were read."
-  (when (and vellumory-reading-log (not (file-exists-p (vellumory-reading-file))))
+document's.  Of the files Emacs remembers, those with a position were read.
+A position also says whether the document is confidential.  Those saved up
+to 0.1.8 do not: then CHECK is called with the file, its id and a function
+to call with what the worker says of the file, should it read it without a
+password."
+  (when (and vellumory-reading-log (not (vellumory-reading--started-p)))
     (vellumory-reading--append '((v . 1)))
-    (dolist (file (vellumory-reading--known-files))
-      (ignore-errors
-        (let* ((file (file-truename (expand-file-name file))) (state (vellumory--state-file file))
-               (id (vellumory-reading-id file)))
-          (when (and (file-exists-p state) (vellumory-reading--recorded-p file))
-            (let ((position (with-temp-buffer (insert-file-contents state)
-                                              (json-parse-buffer :object-type 'alist))))
-              (vellumory-reading--append
-               `((d . ,id) (f . ,file) (p . ,(1+ (alist-get 'page position)))
-                 (o . ,(floor (float-time (file-attribute-modification-time (file-attributes state))))))))))))))
+    (let ((recorded (mapcar #'vellumory-doc-id (vellumory-reading-documents))))
+      (dolist (file (vellumory-reading--known-files))
+        (ignore-errors
+          (let* ((file (file-truename (expand-file-name file))) (state (vellumory--state-file file))
+                 (id (vellumory-reading-id file)))
+            (when (and (not (member id recorded)) (file-exists-p state) (vellumory-reading--recorded-p file))
+              (push id recorded)
+              (let* ((position (with-temp-buffer (insert-file-contents state)
+                                                 (json-parse-buffer :object-type 'alist :false-object nil)))
+                     (page (1+ (alist-get 'page position)))
+                     (time (floor (float-time (file-attribute-modification-time (file-attributes state))))))
+                (cl-flet ((enter (&optional info)
+                            (vellumory-reading--append `((d . ,id) (f . ,file) (p . ,page) (o . ,time)))
+                            (when info (vellumory-reading-describe (make-vellumory-doc :id id) info))))
+                  (pcase (assq 'confidential position)
+                    ('nil (funcall check file id #'enter))
+                    (`(,_ . nil) (enter))))))))))))
 
 ;;;; Taking it elsewhere
 
@@ -466,7 +586,7 @@ Its name says how: .csv, .org (a table) or .json (with every sitting)."
   (require 'vellumory)
   (vellumory-reading-look)
   (vellumory-reading--write)
-  (let ((documents (vellumory-reading-documents)) (coding-system-for-write 'utf-8-unix)
+  (let ((documents (vellumory-reading-joined)) (coding-system-for-write 'utf-8-unix)
         (kind (downcase (or (file-name-extension file) ""))))
     (unless (member kind '("csv" "org" "json")) (user-error "The name must end in .csv, .org or .json"))
     (when (and (file-exists-p file) (not (yes-or-no-p (format "Overwrite %s? " file)))) (user-error "Not exported"))
@@ -508,9 +628,11 @@ Its name says how: .csv, .org (a table) or .json (with every sitting)."
 (defun org-dblock-write:vellumory-reading (parameters)
   "Write an Org table of what was read; PARAMETERS may have :days, by default 7."
   (require 'vellumory)
+  (require 'ol)
+  (vellumory-reading-look)
   (vellumory-reading--write)
   (let* ((span (or (plist-get parameters :days) 7)) (first (- (vellumory-reading-today) span -1)) (total 0) rows)
-    (dolist (document (vellumory-reading-documents))
+    (dolist (document (vellumory-reading-joined))
       (let ((seconds (cl-loop for (start _ read) in (vellumory-doc-sittings document)
                               when (>= (vellumory-reading-day start) first) sum (vellumory-reading-seconds read))))
         (when (>= seconds 30)
@@ -518,12 +640,15 @@ Its name says how: .csv, .org (a table) or .json (with every sitting)."
           (push (cons seconds document) rows))))
     (insert "| Document | Page | Minutes |\n|-+-+-|\n")
     (pcase-dolist (`(,seconds . ,document) (cl-sort rows #'> :key #'car))
-      (insert (format "| [[file:%s][%s]] | %s/%s | %d |\n" (vellumory-doc-file document)
-                      (replace-regexp-in-string "[][|]" " " (vellumory-reading-name document))
+      (insert (format "| %s | %s/%s | %d |\n"
+                      (string-replace "|" "%7C" (org-link-make-string
+                                                 (concat "file:" (vellumory-doc-file document))
+                                                 (string-replace "|" " " (vellumory-reading-name document))))
                       (or (vellumory-doc-page document) "") (vellumory-doc-pages document) (round seconds 60))))
     (insert (format "|-+-+-|\n| Total | | %d |" (round total 60)))
     (when (fboundp 'org-table-align) (org-table-align))))
 (declare-function org-table-align "org-table" ())
+(declare-function org-link-make-string "ol" (link &optional description))
 
 (defconst vellumory-reading--no-title
   "\\`\\(?:microsoft \\(?:word\\|powerpoint\\|excel\\) - .*\\|untitled.*\\|[^ ]*\\.[[:alpha:]][[:alnum:]]\\{1,4\\}\\)\\'"
