@@ -58,6 +58,7 @@
         :desc "Page text"          "T" #'vellumory-page-text
         :desc "Document details"   "i" #'vellumory-details
         :desc "All commands"       "?" #'vellumory-dispatch
+        :desc "Dashboard"          "D" #'vellumory-dashboard
         :desc "Manual"             "M" #'vellumory-info
         :desc "Check the setup"    "!" #'vellumory-doctor
         :desc "Validate (PDF/A, UA)" "v" #'vellumory-validate
@@ -117,6 +118,10 @@
          :desc "Split"         "s" #'vellumory-split
          :desc "Text"          "t" #'vellumory-export-text)))
 
+(map! :leader
+      (:prefix "o"
+       :desc "Documents (dashboard)" "v" #'vellumory-dashboard))
+
 (map! :after dired
       :map dired-mode-map
       :localleader
@@ -125,6 +130,7 @@
        :desc "Edit each"      "e" #'vellumory-dired-edit
        :desc "Summarize"      "i" #'vellumory-dired-info
        :desc "Merge into new" "m" #'vellumory-dired-merge
+       :desc "Put on the list to read" "+" #'vellumory-reading-add
        :desc "List matching lines" "o" #'vellumory-occur-documents
        :desc "Read as one (virtual)" "V" #'vellumory-virtual-create))
 

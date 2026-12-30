@@ -414,6 +414,8 @@ every document, for this session unless saved."
   [:if-not vellumory-dispatch--document-p
    ["Open"
     ("o" "A document" vellumory-open)
+    ("d" "Dashboard: what you read" vellumory-dashboard)
+    ("+" "Put on the list to read" vellumory-reading-add)
     ("v" "Several as one (virtual)" vellumory-virtual-create)]
    ["Here"
     ("V" "Validate the marked documents" vellumory-dired-validate :if-derived dired-mode)

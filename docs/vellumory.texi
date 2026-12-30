@@ -118,6 +118,7 @@ Getting started
 * Settings while you read::
 * The mouse::
 * Leaving and coming back::
+* The dashboard::
 * Getting help::
 
 Reading
@@ -1166,6 +1167,7 @@ command@comma{} and the mouse.
 * Settings while you read::
 * The mouse::
 * Leaving and coming back::
+* The dashboard::
 * Getting help::
 @end menu
 
@@ -1529,6 +1531,166 @@ Saving with @code{C-x C-s} never changes the document.  The buffer holds only th
 page layout@comma{} and Vellumory never writes that into your file.  Files change
 only through the edits described in @ref{Editing safely}.  @code{C-x C-w} writes a
 copy of the document instead (see @ref{Documents that cannot be edited}).
+
+@node The dashboard
+@section The dashboard
+
+@cindex dashboard
+@cindex statistics
+@cindex reading time
+@cindex progress
+@cindex recent documents
+@findex vellumory-dashboard
+@findex vellumory-dashboard-mode
+
+@table @asis
+@item @kbd{M-x vellumory-dashboard}
+@findex vellumory-dashboard
+Show what you read@comma{} how far you are and what
+  it adds up to.  It is also in the Document menu@comma{} under Open in
+  @code{vellumory-dispatch} when no document is selected (@samp{d})@comma{} and in Doom on @samp{SPC o v}
+  and@comma{} in a document@comma{} @samp{SPC m D}.
+@end table
+
+It has five sections; @code{vellumory-dashboard-sections} says which@comma{} in which order:
+
+@table @asis
+@item Reading
+time and pages of today and of this week@comma{} days in a row@comma{} the
+time in all@comma{} and your goal for the day if you set one.
+@item Continue reading
+the documents you read last and have not finished@comma{} with
+their covers@comma{} how far you are and about how long the rest will take.
+@item Open now
+every open document@comma{} of any format@comma{} with its page and whether it
+has unsaved changes@comma{} is confidential or is shown in a window.
+@item Documents
+all documents you read@comma{} with progress@comma{} page@comma{} time read@comma{} time
+left and when you last read them.
+@item Statistics
+the last year as a map of days@comma{} the last two weeks@comma{} the hours
+and weekdays you read at@comma{} how long a page takes you@comma{} the longest sitting@comma{}
+formats@comma{} and the documents you read the longest.
+@end table
+
+@table @asis
+@item @kbd{@key{RET}} (@code{vellumory-dashboard-visit})
+@kindex RET
+@findex vellumory-dashboard-visit
+Open the document where you left it.
+  On a day of the map@comma{} show that day; on a heading@comma{} fold the section.
+@item @kbd{o} (@code{vellumory-dashboard-visit-other-window})
+@kindex o
+@findex vellumory-dashboard-visit-other-window
+Open it in another window.
+@item @kbd{i} (@code{vellumory-dashboard-details})
+@kindex i
+@findex vellumory-dashboard-details
+Show all that is known of the
+  document: how long each page took@comma{} every sitting@comma{} and when you will be done
+  at this pace.  RET on a page opens the document there.
+@item @kbd{c} (@code{vellumory-dashboard-day})
+@kindex c
+@findex vellumory-dashboard-day
+Show what you read on the day at point@comma{} or
+  today.  @code{[} and @code{]} go to the day before and after.
+@item @kbd{f} (@code{vellumory-dashboard-finish})
+@kindex f
+@findex vellumory-dashboard-finish
+Mark the document as finished@comma{} or no
+  longer.
+@item @kbd{m} (@code{vellumory-dashboard-mark})
+@kindex m
+@findex vellumory-dashboard-mark
+Mark it as to read@comma{} being read@comma{} finished
+  or set aside.  Set aside@comma{} it is no longer offered to go on with.
+@item @kbd{+} (@code{vellumory-dashboard-add})
+@kindex +
+@findex vellumory-dashboard-add
+Put a document on the list to read.
+  @code{M-x vellumory-reading-add} does so for the files marked in Dired.
+@item @kbd{/} (@code{vellumory-dashboard-filter})
+@kindex /
+@findex vellumory-dashboard-filter
+List only documents with these words in
+  title@comma{} author@comma{} file name@comma{} format or status.
+@item @kbd{s} (@code{vellumory-dashboard-sort})
+@kindex s
+@findex vellumory-dashboard-sort
+Sort them; by the same again@comma{} the other
+  way round.
+@item @kbd{a} (@code{vellumory-dashboard-all})
+@kindex a
+@findex vellumory-dashboard-all
+List all documents@comma{} or the first only.
+@item @kbd{@key{TAB}} (@code{vellumory-dashboard-fold})
+@kindex TAB
+@findex vellumory-dashboard-fold
+Fold or open the section.
+@item @kbd{n@comma{} p}
+@kindex n@comma{} p
+Go to the next or previous document.
+@item @kbd{x} (@code{vellumory-dashboard-close})
+@kindex x
+@findex vellumory-dashboard-close
+Close the open document on this line.
+@item @kbd{e@comma{} w}
+@kindex e@comma{} w
+Show the file in Dired; copy its name.
+@item @kbd{E} (@code{vellumory-reading-export})
+@kindex E
+@findex vellumory-reading-export
+Export the record@comma{} by the name you give as
+  CSV@comma{} as an Org table or as JSON with every sitting.
+@item @kbd{d} (@code{vellumory-dashboard-forget})
+@kindex d
+@findex vellumory-dashboard-forget
+Delete what is recorded of the document.
+  The file itself stays.
+@end table
+
+@cindex privacy, reading record
+@findex vellumory-reading-forget-all
+@vindex vellumory-reading-log
+@vindex vellumory-reading-exclude
+
+The figures come from a record of what you read@comma{} the file @samp{reading.jsonl} in
+@code{vellumory-state-directory}.  It stays on your machine@comma{} only you can read it@comma{}
+and it holds file names@comma{} titles@comma{} authors@comma{} page numbers and times@comma{} no text.
+Documents that need a password or that Emacs decrypts are never in it@comma{} nor are
+those @code{vellumory-reading-exclude} names.  @code{M-x vellumory-reading-forget-all}
+deletes it@comma{} and with @code{vellumory-reading-log} set to @code{nil} nothing is recorded.
+
+Time counts for the pages in the selected window.  A page shown for less than
+five seconds was only passed@comma{} and a pause without any input counts for five
+minutes at most (@code{vellumory-reading-page-seconds}).  A document is finished when
+you say so@comma{} or when you reach its last page having read half of the pages or
+more.  At its first start the dashboard lists the documents Emacs remembers
+(recent files@comma{} bookmarks) for which Vellumory kept a reading position; time is
+counted from then on.
+
+@vindex vellumory-dashboard-sections
+@vindex vellumory-dashboard-continue
+@vindex vellumory-dashboard-rows
+@vindex vellumory-reading-goal
+@vindex vellumory-reading-day-start
+@vindex vellumory-reading-page-seconds
+
+An Org file can have a table of the last days@comma{} updated with @code{C-c C-c}:
+
+@example
+#+BEGIN: vellumory-reading :days 7
+#+END:
+@end example
+
+With the @samp{dashboard} package@comma{} its start page can list what to go on reading:
+
+@lisp
+(with-eval-after-load 'dashboard
+  (add-to-list 'dashboard-item-generators
+               '(vellumory . vellumory-dashboard-insert-items))
+  (add-to-list 'dashboard-items '(vellumory . 5)))
+@end lisp
 
 @node Getting help
 @section Getting help
@@ -5964,6 +6126,46 @@ The worker program.  Default: the worker
 @defopt vellumory-state-directory
 Where reading positions are
   kept.  Default: @samp{vellumory} in @samp{$XDG_STATE_HOME}@comma{} or @samp{~/.local/state/vellumory}.
+@end defopt
+
+@defopt vellumory-reading-log
+Whether to record what is read@comma{} for
+  @ref{The dashboard}.  Default: @code{t}.
+@end defopt
+
+@defopt vellumory-reading-exclude
+Regexps of file names whose reading
+  is not recorded.  Default: @code{nil}.
+@end defopt
+
+@defopt vellumory-reading-page-seconds
+The least and the most seconds a
+  page counts for.  Default: @code{(5 . 300)}.
+@end defopt
+
+@defopt vellumory-reading-day-start
+The hour at which a day starts in
+  the statistics.  Default: @code{0}.
+@end defopt
+
+@defopt vellumory-reading-goal
+Minutes to read each day@comma{} or @code{nil}.
+  Default: @code{nil}.
+@end defopt
+
+@defopt vellumory-dashboard-sections
+The dashboard's sections.  Default:
+  @code{(today continue open documents statistics)}.
+@end defopt
+
+@defopt vellumory-dashboard-continue
+How many documents it offers to go
+  on with.  Default: @code{3}.
+@end defopt
+
+@defopt vellumory-dashboard-rows
+How many documents it lists until asked
+  for all.  Default: @code{15}.
 @end defopt
 
 @defopt vellumory-cache-directory

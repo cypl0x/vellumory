@@ -6,6 +6,13 @@ where the prebuilt archives are.
 
 * Not yet released (on main)
 
+- A dashboard, ~M-x vellumory-dashboard~: the documents to go on with, with covers,
+  progress and time left; those open now, of every format; all you read, to
+  sort, filter and mark as to read, finished or set aside; and statistics: today,
+  the week, days in a row, a daily goal, a map of the year, hours, pace.  For one
+  document it shows the time each page took and every sitting.  The record
+  behind it stays on your machine, never has confidential documents in it, and
+  can be turned off (~vellumory-reading-log~) or deleted.
 - In kitty and Ghostty documents show their pages in ~emacs -nw~ too, as images, also
   inside tmux and over SSH; ~t~ shows the text.  See "Text terminals" in the
   manual for what it needs.

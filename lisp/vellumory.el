@@ -57,6 +57,8 @@
 (autoload 'vellumory-reflow "vellumory-reflow" nil t)
 (declare-function vellumory-reflow--reloaded "vellumory-reflow" ())
 (autoload 'vellumory-terminal "vellumory-terminal")
+(autoload 'vellumory-reading-look "vellumory-reading")
+(autoload 'vellumory-reading-leave "vellumory-reading")
 (autoload 'vellumory-terminal--draws-p "vellumory-terminal")
 (declare-function vellumory-terminal-toggle-book-view "vellumory-terminal" ())
 (declare-function vellumory-terminal--reloaded "vellumory-terminal" ())
@@ -1793,7 +1795,7 @@ which starts these."
   "Refresh BUFFER, as input has stopped for a moment."
   (when (buffer-live-p buffer)
     (with-current-buffer buffer
-      (unwind-protect (vellumory--refresh)
+      (unwind-protect (progn (vellumory--refresh) (vellumory-reading-look))
         (when (buffer-live-p buffer) (vellumory--tick-again buffer))))))
 
 (defvar-local vellumory--scroll-refresh nil "A refresh is due after a window scrolled.")
@@ -3089,6 +3091,7 @@ was read anew since (after an edit of ours, which reloads by itself)."
 That is its timers, file watch, sidebar buffers and place in the worker."
   (condition-case err (vellumory--save-position)
     (error (message "Vellumory position: %s" (error-message-string err))))
+  (vellumory-reading-leave)
   (vellumory--stop-animation)
   (dolist (timer (list vellumory--timer vellumory--idle-timer vellumory--refine-timer vellumory--reload-timer
                       vellumory--search-input-timer))
@@ -3427,6 +3430,7 @@ Mouse events inside an area arrive prefixed with its id.")
     ["Reload" vellumory-reload] ["Set bookmark…" bookmark-set]
     ["Reading mode (reflowed text)" vellumory-reflow]
     ["All commands…" vellumory-dispatch] ["Manual" vellumory-info]
+    ["Dashboard: what you read" vellumory-dashboard]
     ["The snapshot store" vellumory-store]
     ["Check the setup (doctor)" vellumory-doctor] ["Help" describe-mode]))
 

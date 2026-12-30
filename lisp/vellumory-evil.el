@@ -263,7 +263,8 @@ state."
     (vellumory-syntax . vellumory-syntax-mode-map)
     (vellumory-dired . vellumory-batch-mode-map)
     (vellumory-annotate . vellumory-annotation-list-mode-map)
-    (vellumory-store . vellumory-store-mode-map))
+    (vellumory-store . vellumory-store-mode-map)
+    (vellumory-dashboard . vellumory-dashboard-mode-map))
   "Views whose keys are their own commands, as (FEATURE . KEYMAP).")
 
 (defun vellumory-evil--view-keys (map)
@@ -279,7 +280,8 @@ search or newline; the syntax view's q closes it while it is read-only."
 ;; document they mean the sidebar, links and previews, not finding characters,
 ;; and s in the list of its objects goes to one of them.
 (defconst vellumory-evil--snipe-free-modes
-  '(vellumory-mode vellumory-thumbnails-mode vellumory-outline-mode vellumory-features-mode))
+  '(vellumory-mode vellumory-thumbnails-mode vellumory-outline-mode vellumory-features-mode
+    vellumory-dashboard-mode))
 (with-eval-after-load 'evil-snipe
   (defvar evil-snipe-disabled-modes)
   (dolist (mode vellumory-evil--snipe-free-modes) (add-to-list 'evil-snipe-disabled-modes mode)))

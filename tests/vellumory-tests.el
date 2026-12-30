@@ -5684,3 +5684,200 @@ only, and a batch Emacs never downloads one."
               (should (string-match-p "older than the Lisp" (cadr err)))))
           (should (equal vellumory-store--worker (cons old nil))))
       (delete-directory directory t))))
+
+;;;; The reading record and the dashboard
+
+(require 'vellumory-dashboard)
+
+(defmacro vellumory-test--with-record (&rest body)
+  "Run BODY with a reading record of its own, in `directory'."
+  (declare (indent 0))
+  `(let* ((directory (file-truename (make-temp-file "vellumory-reading-" t)))
+          (vellumory-state-directory (expand-file-name "state" directory))
+          (vellumory-reading-log t) (vellumory-reading-exclude nil) (vellumory-reading-goal nil)
+          (vellumory-reading-day-start 0) (vellumory-reading-page-seconds '(5 . 300))
+          (vellumory-reading--now nil) (vellumory-reading--sitting nil) (vellumory-reading--cache nil)
+          (vellumory-dashboard--queue nil) (vellumory-dashboard--asked (make-hash-table :test #'equal)))
+     (unwind-protect (progn ,@body)
+       (delete-directory directory t))))
+
+(defun vellumory-test--read (file pages start &optional count)
+  "Record that PAGES, a list of (PAGE . SECONDS), of FILE were read from START on."
+  (let ((id (vellumory-reading-id file)))
+    (vellumory-reading--append
+     `((d . ,id) (o . ,start) (f . ,file) (n . ,(or count 10)))
+     `((d . ,id) (t . ,start) (e . ,(+ start (apply #'+ (mapcar #'cdr pages)))) (n . ,(or count 10))
+       (r . ,(vconcat (mapcar (lambda (pair) (vector (car pair) (cdr pair))) pages)))))
+    id))
+
+(ert-deftest vellumory-reading-time-goes-to-the-pages-shown ()
+  "Time belongs to the pages shown; a long pause counts up to the limit only."
+  (vellumory-test--with-record
+    (let ((time 1000000.0))
+      (cl-letf (((symbol-function 'float-time) (lambda (&rest _) time)))
+        (vellumory-reading--count '("a" (1) 10))
+        (setq time (+ time 40))
+        (vellumory-reading--count '("a" (2 3) 10))
+        (setq time (+ time 5000))
+        (vellumory-reading--count '("b" (1) 4))
+        ;; Of the first document all is written, as another one is read now.
+        (should-not vellumory-reading--sitting)
+        (setq time (+ time 7))
+        (vellumory-reading-leave)))
+    (vellumory-reading--append '((d . "a") (f . "/a.pdf")) '((d . "b") (f . "/b.pdf")))
+    (let* ((documents (vellumory-reading-documents))
+           (a (cl-find "a" documents :key #'vellumory-doc-id :test #'equal))
+           (b (cl-find "b" documents :key #'vellumory-doc-id :test #'equal)))
+      (should (equal (nth 2 (car (vellumory-doc-sittings a))) '((1 . 40) (2 . 150) (3 . 150))))
+      (should (= 7 (plist-get (vellumory-reading-figures b) :seconds)))
+      (should (= #o600 (file-modes (vellumory-reading-file)))))))
+
+(ert-deftest vellumory-reading-figures-say-how-far-and-how-long ()
+  "Progress, pace, time left, and when a document counts as finished."
+  (vellumory-test--with-record
+    (let ((start (- (floor (float-time)) 1000)))
+      (vellumory-test--read "/x.pdf" '((1 . 60) (2 . 60) (3 . 2) (4 . 60)) start)
+      ;; A line a crash cut short costs only itself.
+      (write-region "{\"d\":\"zz\",\"t\":12\n" nil (vellumory-reading-file) t 'quiet)
+      (vellumory-test--read "/y.pdf" '((1 . 30) (2 . 30) (4 . 30)) start 4)
+      (let ((x (vellumory-reading-figures (car (cl-remove "/x.pdf" (vellumory-reading-documents)
+                                                          :key #'vellumory-doc-file :test-not #'equal))))
+            (y (vellumory-reading-figures (car (cl-remove "/y.pdf" (vellumory-reading-documents)
+                                                          :key #'vellumory-doc-file :test-not #'equal)))))
+        (should (= 3 (plist-get x :read)))
+        (should (= 60 (plist-get x :average)))
+        (should (= 0.4 (plist-get x :progress)))
+        (should (= 360 (plist-get x :left)))
+        (should (eq 'reading (plist-get x :status)))
+        (should (eq 'finished (plist-get y :status)))
+        (should-not (plist-get y :left))))))
+
+(ert-deftest vellumory-reading-streaks-count-days-in-a-row ()
+  "Today, not over yet, does not end a row; a day without reading does."
+  (let ((days (make-hash-table)) (today (vellumory-reading-today)))
+    (dolist (ago '(1 2 3 6 7 8 9)) (puthash (- today ago) '(600 3 nil) days))
+    (puthash (- today 4) '(20 0 nil) days)
+    (should (equal '(3 . 4) (vellumory-reading-streaks days)))
+    (remhash (- today 1) days)
+    (should (equal '(0 . 4) (vellumory-reading-streaks days)))))
+
+(ert-deftest vellumory-reading-record-is-made-by-reading ()
+  "A document shown is recorded; not a confidential or an excluded one."
+  (vellumory-test--with-record
+    (let ((file (expand-file-name "paper.pdf" directory)) (time 1000000.0))
+      (write-region "" nil file nil 'quiet)
+      (save-window-excursion
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (cl-letf (((symbol-function 'float-time) (lambda (&rest _) time)))
+            (setq major-mode 'vellumory-mode)
+            (setq-local vellumory--pages (make-vector 3 '((width . 1) (height . 1))) vellumory--current-page 1
+                        vellumory--source-file file vellumory--spread-of [])
+            (let ((vellumory-reading-exclude '("paper"))) (vellumory-reading-look))
+            (should-not (file-exists-p (vellumory-reading-file)))
+            (setq-local vellumory--password "secret")
+            (vellumory-reading-look)
+            (should-not (file-exists-p (vellumory-reading-file)))
+            (setq-local vellumory--password nil)
+            (vellumory-reading-look)
+            (setq time (+ time 30))
+            (vellumory-reading-look)
+            (vellumory-reading-leave)
+            (setq major-mode 'fundamental-mode))))
+      (let ((document (car (vellumory-reading-documents))))
+        (should (equal file (vellumory-doc-file document)))
+        (should (equal '((2 . 30)) (nth 2 (car (vellumory-doc-sittings document)))))
+        ;; Forgetting it leaves no trace.
+        (vellumory-reading-forget (list document))
+        (should-not (vellumory-reading-documents))
+        (with-temp-buffer
+          (insert-file-contents (vellumory-reading-file))
+          (should (= (point-min) (point-max))))))))
+
+(ert-deftest vellumory-dashboard-lists-marks-filters-and-tells-more ()
+  "The dashboard's sections, marks, filter, details and day view."
+  (vellumory-test--with-record
+    (let* ((one (expand-file-name "one.pdf" directory)) (two (expand-file-name "two.epub" directory))
+           (start (- (floor (float-time)) 400)) (vellumory-program "no-such-worker"))
+      (write-region "" nil one nil 'quiet)
+      (vellumory-test--read one '((1 . 60) (2 . 60) (3 . 60)) start)
+      (vellumory-test--read two '((1 . 60)) (- start 900000))
+      (save-window-excursion
+        (vellumory-dashboard)
+        (unwind-protect
+            (cl-flet ((says (regexp) (save-excursion (goto-char (point-min)) (re-search-forward regexp nil t)))
+                      (at (name) (goto-char (point-min)) (re-search-forward "Documents  ") (search-forward name)))
+              (should (says "Today +3 min +3 pages"))
+              (should (says "page 3 of 10, about 7 min left"))
+              ;; A file that is gone is not offered to go on with, but listed.
+              (should (= 1 (how-many "two\\.epub" (point-min) (says "Statistics"))))
+              (at "one.pdf")
+              (vellumory-dashboard-finish)
+              (should-not (says "Continue reading"))
+              (should (equal one (vellumory-doc-file (vellumory-dashboard--at 'vellumory-document))))
+              (vellumory-dashboard-finish)
+              (should (says "Continue reading"))
+              (vellumory-dashboard-filter "epub")
+              (should (says "1 of 2 with \"epub\""))
+              (vellumory-dashboard-filter "")
+              (at "two.epub")
+              (should-error (vellumory-dashboard-visit) :type 'user-error)
+              (at "one.pdf")
+              (vellumory-dashboard-details)
+              (should (says "A page takes +60 s"))
+              (should (says "pages 1 to 3"))
+              (vellumory-dashboard-day)
+              (should (says "pages 1 to 3 +one\\.pdf"))
+              (vellumory-dashboard-previous-day)
+              (should (= vellumory-dashboard--day (1- (vellumory-reading-today)))))
+          (dolist (name '("*Vellumory*" "*Vellumory reading*")) (when (get-buffer name) (kill-buffer name))))))))
+
+(ert-deftest vellumory-dashboard-is-there-before-any-document ()
+  "In a fresh Emacs, by the autoloads alone, each command finds what it needs."
+  (vellumory-test--with-record
+    (let ((file (expand-file-name "a.pdf" directory)) (lisp (file-name-directory (locate-library "vellumory"))))
+      (write-region "" nil file nil 'quiet)
+      (dolist (form `((vellumory-dashboard) (vellumory-reading-add '(,file))
+                      (vellumory-reading-export ,(expand-file-name "a.csv" directory))
+                      (with-temp-buffer (org-mode) (org-dblock-write:vellumory-reading nil))))
+        (with-temp-buffer
+          (let ((process-environment (cons (concat "XDG_STATE_HOME=" directory) process-environment)))
+            (should (equal (cons form 0)
+                           (cons form (call-process (expand-file-name invocation-name invocation-directory) nil t nil
+                                                    "-Q" "--batch" "-L" lisp "-l" "vellumory-autoloads"
+                                                    "--eval" (prin1-to-string form)))))))))))
+
+(ert-deftest vellumory-dashboard-knows-a-renamed-document ()
+  "What was read under a file's old name counts for the file that is there."
+  (vellumory-test--with-record
+    (let ((new (expand-file-name "new.pdf" directory)) (start (- (floor (float-time)) 4000)))
+      (write-region "" nil new nil 'quiet)
+      (dolist (file (list (expand-file-name "old.pdf" directory) new))
+        (vellumory-reading--append `((d . ,(vellumory-test--read file '((2 . 50)) start)) (h . "same")))
+        (cl-incf start 1000))
+      (let ((entries (vellumory-dashboard--documents)))
+        (should (= 1 (length entries)))
+        (should (equal new (vellumory-doc-file (caar entries))))
+        (should (= 100 (plist-get (cdar entries) :seconds)))))))
+
+(ert-deftest vellumory-reading-starts-with-known-documents-and-exports ()
+  "The first start lists documents with a saved position; exports hold them."
+  (vellumory-test--with-record
+    (let* ((file (expand-file-name "known, \"one\".pdf" directory)) (file-name-history (list file "/tmp/none.pdf" "/tmp/x.txt"))
+           (recentf-list nil) (save-place-alist nil))
+      (write-region "" nil file nil 'quiet)
+      (make-directory vellumory-state-directory t)
+      (write-region "{\"page\":4,\"y\":0,\"zoom\":1.0}" nil (vellumory--state-file file) nil 'quiet)
+      (vellumory-reading-start)
+      (should (equal (list file) (mapcar #'vellumory-doc-file (vellumory-reading-documents))))
+      (should (= 5 (vellumory-doc-page (car (vellumory-reading-documents)))))
+      (dolist (kind '("csv" "org" "json"))
+        (let ((output (expand-file-name (concat "out." kind) directory)))
+          (vellumory-reading-export output)
+          (with-temp-buffer
+            (insert-file-contents output)
+            (pcase kind
+              ("csv" (should (search-forward "known, \"\"one\"\".pdf\"" nil t)))
+              ("org" (should (search-forward "| reading | 5 |" nil t)))
+              ("json" (should (equal file (alist-get 'file (aref (json-parse-buffer :object-type 'alist) 0)))))))))
+      (should-error (vellumory-reading-export (expand-file-name "out.txt" directory)) :type 'user-error))))

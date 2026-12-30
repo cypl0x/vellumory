@@ -1003,6 +1003,106 @@ page layout, and Vellumory never writes that into your file.  Files change
 only through the edits described in [[*Editing safely]].  ~C-x C-w~ writes a
 copy of the document instead (see [[*Documents that cannot be edited]]).
 
+** The dashboard
+#+cindex: dashboard
+#+cindex: statistics
+#+cindex: reading time
+#+cindex: progress
+#+cindex: recent documents
+#+findex: vellumory-dashboard
+#+findex: vellumory-dashboard-mode
+
+- Key: M-x vellumory-dashboard :: Show what you read, how far you are and what
+  it adds up to.  It is also in the Document menu, under Open in
+  ~vellumory-dispatch~ when no document is selected (=d=), and in Doom on =SPC o v=
+  and, in a document, =SPC m D=.
+
+It has five sections; ~vellumory-dashboard-sections~ says which, in which order:
+
+- Reading :: time and pages of today and of this week, days in a row, the
+  time in all, and your goal for the day if you set one.
+- Continue reading :: the documents you read last and have not finished, with
+  their covers, how far you are and about how long the rest will take.
+- Open now :: every open document, of any format, with its page and whether it
+  has unsaved changes, is confidential or is shown in a window.
+- Documents :: all documents you read, with progress, page, time read, time
+  left and when you last read them.
+- Statistics :: the last year as a map of days, the last two weeks, the hours
+  and weekdays you read at, how long a page takes you, the longest sitting,
+  formats, and the documents you read the longest.
+
+#+attr_texinfo: :compact t
+- Key: RET (vellumory-dashboard-visit) :: Open the document where you left it.
+  On a day of the map, show that day; on a heading, fold the section.
+- Key: o (vellumory-dashboard-visit-other-window) :: Open it in another window.
+- Key: i (vellumory-dashboard-details) :: Show all that is known of the
+  document: how long each page took, every sitting, and when you will be done
+  at this pace.  RET on a page opens the document there.
+- Key: c (vellumory-dashboard-day) :: Show what you read on the day at point, or
+  today.  ~[~ and ~]~ go to the day before and after.
+- Key: f (vellumory-dashboard-finish) :: Mark the document as finished, or no
+  longer.
+- Key: m (vellumory-dashboard-mark) :: Mark it as to read, being read, finished
+  or set aside.  Set aside, it is no longer offered to go on with.
+- Key: + (vellumory-dashboard-add) :: Put a document on the list to read.
+  ~M-x vellumory-reading-add~ does so for the files marked in Dired.
+- Key: / (vellumory-dashboard-filter) :: List only documents with these words in
+  title, author, file name, format or status.
+- Key: s (vellumory-dashboard-sort) :: Sort them; by the same again, the other
+  way round.
+- Key: a (vellumory-dashboard-all) :: List all documents, or the first only.
+- Key: TAB (vellumory-dashboard-fold) :: Fold or open the section.
+- Key: n, p :: Go to the next or previous document.
+- Key: x (vellumory-dashboard-close) :: Close the open document on this line.
+- Key: e, w :: Show the file in Dired; copy its name.
+- Key: E (vellumory-reading-export) :: Export the record, by the name you give as
+  CSV, as an Org table or as JSON with every sitting.
+- Key: d (vellumory-dashboard-forget) :: Delete what is recorded of the document.
+  The file itself stays.
+
+#+cindex: privacy, reading record
+#+findex: vellumory-reading-forget-all
+#+vindex: vellumory-reading-log
+#+vindex: vellumory-reading-exclude
+
+The figures come from a record of what you read, the file =reading.jsonl= in
+~vellumory-state-directory~.  It stays on your machine, only you can read it,
+and it holds file names, titles, authors, page numbers and times, no text.
+Documents that need a password or that Emacs decrypts are never in it, nor are
+those ~vellumory-reading-exclude~ names.  ~M-x vellumory-reading-forget-all~
+deletes it, and with ~vellumory-reading-log~ set to ~nil~ nothing is recorded.
+
+Time counts for the pages in the selected window.  A page shown for less than
+five seconds was only passed, and a pause without any input counts for five
+minutes at most (~vellumory-reading-page-seconds~).  A document is finished when
+you say so, or when you reach its last page having read half of the pages or
+more.  At its first start the dashboard lists the documents Emacs remembers
+(recent files, bookmarks) for which Vellumory kept a reading position; time is
+counted from then on.
+
+#+vindex: vellumory-dashboard-sections
+#+vindex: vellumory-dashboard-continue
+#+vindex: vellumory-dashboard-rows
+#+vindex: vellumory-reading-goal
+#+vindex: vellumory-reading-day-start
+#+vindex: vellumory-reading-page-seconds
+
+An Org file can have a table of the last days, updated with ~C-c C-c~:
+
+#+begin_src org
+,#+BEGIN: vellumory-reading :days 7
+,#+END:
+#+end_src
+
+With the =dashboard= package, its start page can list what to go on reading:
+
+#+begin_src emacs-lisp
+(with-eval-after-load 'dashboard
+  (add-to-list 'dashboard-item-generators
+               '(vellumory . vellumory-dashboard-insert-items))
+  (add-to-list 'dashboard-items '(vellumory . 5)))
+#+end_src
+
 ** Getting help
 #+cindex: help
 
@@ -3968,6 +4068,22 @@ A small example:
   one, else ~"vellumory"~ on your =exec-path=.
 - User Option: vellumory-state-directory :: Where reading positions are
   kept.  Default: =vellumory= in =$XDG_STATE_HOME=, or =~/.local/state/vellumory=.
+- User Option: vellumory-reading-log :: Whether to record what is read, for
+  [[*The dashboard]].  Default: ~t~.
+- User Option: vellumory-reading-exclude :: Regexps of file names whose reading
+  is not recorded.  Default: ~nil~.
+- User Option: vellumory-reading-page-seconds :: The least and the most seconds a
+  page counts for.  Default: ~(5 . 300)~.
+- User Option: vellumory-reading-day-start :: The hour at which a day starts in
+  the statistics.  Default: ~0~.
+- User Option: vellumory-reading-goal :: Minutes to read each day, or ~nil~.
+  Default: ~nil~.
+- User Option: vellumory-dashboard-sections :: The dashboard's sections.  Default:
+  ~(today continue open documents statistics)~.
+- User Option: vellumory-dashboard-continue :: How many documents it offers to go
+  on with.  Default: ~3~.
+- User Option: vellumory-dashboard-rows :: How many documents it lists until asked
+  for all.  Default: ~15~.
 - User Option: vellumory-cache-directory :: Where the reader caches remote
   and in-memory documents and conversions, by content.  Default:
   =vellumory= in =$XDG_CACHE_HOME=, or =~/.cache/vellumory=.  The worker's own

@@ -216,6 +216,23 @@ Keys below are those of plain Emacs; evil users find theirs under
 [[#keys-at-a-glance][Keys at a glance]].  =?= in a document opens a menu of every command, so
 you do not need to learn the keys first.
 
+** Dashboard
+:PROPERTIES:
+:CUSTOM_ID: dashboard
+:END:
+=M-x vellumory-dashboard= (Doom: =SPC o v=) shows what you read and how far you are:
+
+- the documents to go on with, with their covers, progress and time left
+- every open document, whatever its format, and its state
+- all documents you read: sort, filter, mark as to read, finished or set aside
+- statistics: today, this week, days in a row, a daily goal, a map of the year,
+  the hours you read at, how long a page takes you
+- for one document, the time each page took and every sitting
+
+It needs no images and works in a text terminal.  The record behind it stays on
+your machine, leaves out documents that need a password, and can be turned off
+or deleted.
+
 ** Reading
 :PROPERTIES:
 :CUSTOM_ID: reading
@@ -1787,6 +1804,7 @@ made in a script can be undone in Emacs and the other way round.
 | What                                                   | Where, by default                              |
 |--------------------------------------------------------+------------------------------------------------|
 | reading positions                                      | =~/.local/state/vellumory=                     |
+| what you read and when, for the dashboard              | =~/.local/state/vellumory/reading.jsonl=       |
 | snapshots and edit histories (not a cache)             | =~/.local/share/vellumory= (=VELLUMORY_STORE=) |
 | previews kept across sessions (256 MB at most)         | =~/.cache/vellumory/rasters=                   |
 | page sizes of documents opened (in the same budget)    | =~/.cache/vellumory/rasters/sizes=             |

@@ -2242,3 +2242,50 @@ would land drawn meanwhile: one recorded edit, on a copy of the document."
       (set-window-buffer window original)
       (vellumory-gui--kill reader)
       (delete-directory dir t))))
+
+(ert-deftest vellumory-gui-dashboard-shows-covers-and-goes-on-reading ()
+  "The dashboard shows a document's cover, five lines high, and what was read
+of it a moment ago; RET goes on where it was left."
+  (skip-unless (display-graphic-p))
+  (require 'vellumory-dashboard)
+  (let* ((window (get-buffer-window "reader.pdf" t)) (original (window-buffer window))
+         (dir (file-truename (make-temp-file "vellumory-dashboard-" t))) (file (expand-file-name "cover.pdf" dir))
+         (vellumory-state-directory (expand-file-name "state" dir)) (vellumory-reading-log t)
+         (vellumory-reading--now nil) (vellumory-reading--sitting nil) (vellumory-reading--cache nil)
+         (vellumory-dashboard--covers (make-hash-table :test #'equal))
+         (vellumory-dashboard--asked (make-hash-table :test #'equal)) (reader nil))
+    (unwind-protect
+        (with-selected-window window
+          (copy-file (buffer-file-name original) file)
+          (setq reader (find-file-noselect file))
+          (switch-to-buffer reader)
+          (should (vellumory-gui--wait-for (lambda () vellumory--hash)))
+          (vellumory-goto-page 2)
+          (vellumory-gui--settle)
+          (vellumory-reading-look)
+          ;; As if half a minute had passed.
+          (cl-decf (nth 3 vellumory-reading--now) 30)
+          (vellumory-dashboard)
+          (should (save-excursion (goto-char (point-min)) (re-search-forward "page 2 of 3" nil t)))
+          (should (save-excursion (goto-char (point-min)) (re-search-forward "cover\\.pdf .*2/3.*shown\\|cover\\.pdf .*2/3" nil t)))
+          (cl-flet ((cover () (save-excursion
+                                (goto-char (point-min))
+                                (when-let* ((match (text-property-search-forward
+                                                    'display nil (lambda (_ value) (eq 'slice (car-safe (car-safe value)))))))
+                                  (goto-char (prop-match-beginning match))
+                                  (cons (point) (cadr (prop-match-value match)))))))
+            (should (vellumory-gui--wait-for #'cover 20))
+            (redisplay t)
+            (pcase-let ((`(,at . ,image) (cover)))
+              (should (<= (abs (- (cdr (image-size image t)) (* 5 (default-line-height)))) 1))
+              ;; Its lines are no higher than others: the cover has no gaps.
+              (goto-char at)
+              (should (<= (abs (- (line-pixel-height) (default-line-height))) 1))
+              (call-interactively (key-binding (kbd "RET")))))
+          (should (eq (current-buffer) reader))
+          (should (= 1 vellumory--current-page)))
+      (vellumory-reading-leave)
+      (set-window-buffer window original)
+      (when (get-buffer "*Vellumory*") (kill-buffer "*Vellumory*"))
+      (vellumory-gui--kill reader)
+      (delete-directory dir t))))
