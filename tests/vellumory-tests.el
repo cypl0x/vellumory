@@ -6347,8 +6347,14 @@ only, and a batch Emacs never downloads one."
           (should (string-search "doc-2.pdf" (car asked)))
           (should (= 4 (file-attribute-size (file-attributes part))))
           (setq answer t)
-          (vellumory-split 1 directory)
-          (should (vellumory-test--wait (lambda () (/= 4 (file-attribute-size (file-attributes part)))))))))))
+          ;; Until it says so, parts are still being written into the
+          ;; directory, which is deleted after this.
+          (let (done)
+            (cl-letf (((symbol-function 'message)
+                       (lambda (format &rest _) (when (and format (string-prefix-p "Split into" format)) (setq done t)))))
+              (vellumory-split 1 directory)
+              (should (vellumory-test--wait (lambda () done))))
+            (should (/= 4 (file-attribute-size (file-attributes part))))))))))
 
 (ert-deftest vellumory-histories-of-two-documents-of-one-name ()
   (let* ((program (getenv "VELLUMORY_TEST_PROGRAM")) (vellumory-program program) (said nil) buffers)
