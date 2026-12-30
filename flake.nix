@@ -649,6 +649,22 @@
                 VELLUMORY_GUI_EMACS = "${pkgs.emacs}/bin/emacs";
               }
             );
+            # The GUI suite in Doom (Review.lean doomcheck), on an X server of its own.
+            doom = pkgs.mkShell (
+              buildEnvFor pkgs
+              // {
+                packages = [
+                  pkgs.lean4
+                  (qpdfFor pkgs)
+                  pkgs.git
+                  pkgs.imagemagick
+                  pkgs.xdotool
+                  pkgs.xvfb
+                ];
+                VELLUMORY_NERD_FONTS = "${pkgs.nerd-fonts.symbols-only}/share/fonts";
+                VELLUMORY_EPUB_FIXTURE = epubFixtureFor pkgs;
+              }
+            );
             # The prebuilt archives (Build.lean bundle): Lean for the script, and on
             # Linux patchelf; macOS brings otool, install_name_tool and codesign.
             # Emacs is the new user's who downloads the archive (archive-check).

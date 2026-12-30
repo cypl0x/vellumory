@@ -1684,6 +1684,7 @@ lean --run scripts/Build.lean lake env lean --run scripts/Review.lean xvfb :7   
 export VELLUMORY_REVIEW_DISPLAY=:7
 lean --run scripts/Build.lean lake env lean --run scripts/Review.lean start EMACS :7
 lean --run scripts/Build.lean lake env lean --run scripts/Review.lean gui         # GUI suite
+lean --run scripts/Build.lean lake env lean --run scripts/Review.lean doomcheck   # the same in Doom, on an X server of its own
 lean --run scripts/Build.lean lake env lean --run scripts/Review.lean bench "$VELLUMORY_CORPUS/pdf32000-2008.pdf"
 lean --run scripts/Build.lean lake env lean --run scripts/Review.lean screenshots # docs/screenshots/doom-*.png
 lean --run scripts/Build.lean lake env lean --run scripts/Review.lean tour        # docs/screenshots/tour.gif

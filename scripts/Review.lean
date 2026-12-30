@@ -61,19 +61,26 @@ def waylandCmd : Cmd := `[Cli|
   wayland VIA startWayland; "Start a headless Wayland compositor for reviews under Wayland."
 ]
 
-/-- Start a private X server on DISPLAY (e.g. :7) and wait until it accepts clients. -/
-def startXvfb (p : Parsed) : IO UInt32 := do
-  let display := p.positionalArg! "display" |>.as! String
-  let _ ← IO.Process.spawn {
+/-- Start a private X server on DISPLAY (e.g. :7), wait until it accepts
+    clients, and return what ends it. -/
+def spawnXvfb (display : String) : IO (IO Unit) := do
+  let server ← IO.Process.spawn {
     cmd := "Xvfb", args := #[display, "-screen", "0", "1280x1024x24", "-nolisten", "tcp"]
     stdin := .null, stdout := .null, stderr := .null }
   let socket := System.FilePath.mk s!"/tmp/.X11-unix/X{display.drop 1}"
   for _ in [0:100] do
-    if ← socket.pathExists then
-      IO.println s!"Xvfb ready on {display}; export VELLUMORY_REVIEW_DISPLAY={display}"
-      return 0
+    if ← socket.pathExists then return do
+      -- Asked to end (`Child.kill' does not ask), it removes its lock and socket.
+      let _ ← IO.Process.output { cmd := "kill", args := #[toString server.pid] }
+      let _ ← server.wait
     IO.sleep 50
   throw <| IO.userError s!"Xvfb did not start on {display}"
+
+def startXvfb (p : Parsed) : IO UInt32 := do
+  let display := p.positionalArg! "display" |>.as! String
+  let _ ← spawnXvfb display
+  IO.println s!"Xvfb ready on {display}; export VELLUMORY_REVIEW_DISPLAY={display}"
+  return 0
 def xvfbCmd : Cmd := `[Cli|
   xvfb VIA startXvfb; "Start a private X server for reviews that must not share a display."
   ARGS:
@@ -724,10 +731,13 @@ def tour (p : Parsed) : IO UInt32 := do
 def tourCmd : Cmd := `[Cli|
   tour VIA tour; "Film the README's tour (docs/screenshots/tour.gif) in a Doom of its own, typed with real keys."
 ]
-/-- The GUI suite inside the Doom review instance: evil, popups, workspaces and
-    doom-modeline are all active, unlike the plain `emacs -Q` review. -/
-def doomGui (_ : Parsed) : IO UInt32 := do
-  let root ← IO.currentDir
+/-- The GUI suite inside the Doom on SOCKET: evil, popups, workspaces and
+    doom-modeline are all active, unlike the plain `emacs -Q` review.  Print the
+    counts, keep Emacs's messages, which say what failed, in
+    target/review/gui-doom.txt, and return 0 if every test went as expected. -/
+def doomSuite (root : System.FilePath) (display socket : String) : IO UInt32 := do
+  IO.FS.createDirAll (root / "target/review")
+  let report := (root / "target/review/gui-doom.txt").toString
   IO.FS.writeFile (root / "target/review/reader.pdf") Fixtures.reader
   IO.FS.writeFile (root / "target/review/long-reader.pdf") Fixtures.longReader
   IO.FS.writeFile (root / "target/review/book-reader.pdf") bookReader
@@ -735,15 +745,51 @@ def doomGui (_ : Parsed) : IO UInt32 := do
   let client := (root / "target/doom-review/bin/emacsclient").toString
   let reader := (root / "target/review/reader.pdf").toString
   let tests := (root / "tests/gui-tests.el").toString
-  let code := s!"(progn (setenv \"VELLUMORY_REVIEW_ROOT\" {repr root.toString}) (setq revert-without-query '(\".*\")) (select-frame-by-name \"Vellumory Doom review\") (delete-other-windows) (find-file {repr reader}) (let ((deadline (+ (float-time) 10))) (while (and (< (float-time) deadline) (not vellumory--pages)) (accept-process-output nil 0.05))) (with-selected-window (get-buffer-window \"reader.pdf\" t) (load {repr tests}) (let ((stats (ert-run-tests-batch \"vellumory-gui\"))) (list :passed (ert-stats-completed-expected stats) :unexpected (ert-stats-completed-unexpected stats) :failed (mapcar (lambda (test) (ert-test-name test)) (seq-filter (lambda (test) (not (ert-test-result-expected-p test (ert-test-most-recent-result test)))) (append (ert--stats-tests stats) nil)))))))"
-  let socket ← doomSocket
-  let result ← Shell.run <| doomEnv root (← reviewDisplay) socket <|
+  let code := s!"(progn (setenv \"VELLUMORY_REVIEW_ROOT\" {repr root.toString}) (setq revert-without-query '(\".*\")) (select-frame-by-name \"Vellumory Doom review\") (delete-other-windows) (find-file {repr reader}) (let ((deadline (+ (float-time) 10))) (while (and (< (float-time) deadline) (not vellumory--pages)) (accept-process-output nil 0.05))) (with-selected-window (get-buffer-window \"reader.pdf\" t) (load {repr tests}) (let ((stats (ert-run-tests-batch \"vellumory-gui\"))) (with-current-buffer (messages-buffer) (write-region nil nil {repr report} nil 'silent)) (list :passed (ert-stats-completed-expected stats) :unexpected (ert-stats-completed-unexpected stats) :failed (mapcar (lambda (test) (ert-test-name test)) (seq-filter (lambda (test) (not (ert-test-result-expected-p test (ert-test-most-recent-result test)))) (append (ert--stats-tests stats) nil)))))))"
+  let result ← Shell.run <| doomEnv root display socket <|
     Shell.checked (command% client [s!"--socket-name={socket}", "--eval", code])
   IO.print result.stdout
-  return 0
+  return if (result.stdout.splitOn ":unexpected 0 ").length == 2 then 0 else 1
+
+def doomGui (_ : Parsed) : IO UInt32 := do
+  doomSuite (← IO.currentDir) (← reviewDisplay) (← doomSocket)
 def doomGuiCmd : Cmd := `[Cli|
   doomgui VIA doomGui; "Run the real-redisplay GUI suite inside the Doom review instance."
 ]
+
+/-- The GUI suite in a Doom started for it on an X server of its own; both end
+    with it.  Nothing is shared with a Doom or a display in use. -/
+def doomCheck (p : Parsed) : IO UInt32 := do
+  let root ← IO.currentDir
+  let display := ((p.flag? "display").map (·.as! String)).getD ":97"
+  let socket := "vellumory-doomcheck"
+  if ← (System.FilePath.mk s!"/tmp/.X11-unix/X{display.drop 1}").pathExists then
+    throw <| IO.userError s!"display {display} is in use: name a free one with --display"
+  let home := doomHome root socket
+  if ← home.pathExists then IO.FS.removeDirAll home
+  let stop ← spawnXvfb display
+  try
+    let _ ← startDoom root display socket (root / "tests/fixtures/one-page.pdf").toString
+    try
+      IO.sleep 8000
+      -- GTK's build for Wayland warns, in a window of its own, that it is on X.
+      let _ ← Shell.run <| Shell.withEnv "DISPLAY" display do
+        let found ← Shell.capture (command% "xdotool" ["search", "--name", "^Warning$"])
+        for id in found.stdout.splitOn "\n" do
+          if id.toNat?.isSome then
+            let _ ← Shell.capture (command% "xdotool" ["windowclose", id])
+      doomSuite root display socket
+    finally
+      let client := (root / "target/doom-review/bin/emacsclient").toString
+      let _ ← Shell.run <| doomEnv root display socket <|
+        Shell.capture (command% client [s!"--socket-name={socket}", "--eval", "(kill-emacs)"])
+  finally stop
+def doomCheckCmd : Cmd := `[Cli|
+  doomcheck VIA doomCheck; "Run the GUI suite in a Doom and on an X server started for it (target/doom-review)."
+  FLAGS:
+    display : String; "A free display name (default :97)."
+]
+
 def doomCmd : Cmd := `[Cli|
   doom VIA doomReview; "Start the reproducible Doom review daemon on :1 and visit a document."
   ARGS:
@@ -1374,6 +1420,7 @@ def cli : Cmd := `[Cli|
   SUBCOMMANDS:
     doomCmd;
     doomGuiCmd;
+    doomCheckCmd;
     doomShotCmd;
     doomKeysCmd;
     screenshotsCmd;

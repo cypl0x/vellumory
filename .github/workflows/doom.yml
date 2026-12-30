@@ -1,0 +1,49 @@
+name: Doom
+
+# The GUI suite in Doom Emacs with evil, on the pinned Emacs 32 build: real
+# windows and redisplay, where the CI workflow runs without a display.  By hand
+# until it has shown that it passes reliably on GitHub's machines.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: doom-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  doom:
+    name: GUI suite in Doom (Emacs 32, X)
+    runs-on: ubuntu-latest
+    # Emacs 32 is in no binary cache: compiled here once for each flake.lock.
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+      # Read only: no secret in this job.
+      - uses: cachix/cachix-action@982fc1dcbd6f7b2fc2fffb14df5755bd482f4a1d # v18.0.0
+        with:
+          name: vellumory
+      - uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7
+        with:
+          primary-key: doom-${{ runner.os }}-${{ hashFiles('flake.lock') }}
+      - name: Build Doom with Vellumory
+        run: nix build .#doom-review --out-link target/doom-review --print-build-logs
+      - name: Build the worker
+        run: |
+          nix develop .#doom --command lean --run scripts/Build.lean prepare
+          nix develop .#doom --command lean --run scripts/Build.lean lake build vellumory Vellumory.Fixtures
+      - name: GUI suite
+        timeout-minutes: 30
+        run: nix develop .#doom --command lean --run scripts/Build.lean lake env lean --run scripts/Review.lean doomcheck
+      - name: Keep the report
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gui-doom
+          path: target/review/gui-doom.txt
+          if-no-files-found: ignore
