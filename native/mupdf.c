@@ -284,6 +284,18 @@ static void let_go(v_document *d) {
     if (d->mapped) (void)madvise(d->mapped, d->mapped_length, MADV_DONTNEED);
 }
 
+/* Which part of an image of W by H pixels to decode, for MuPDF: all of it.
+   Decoding only what a strip of the page shows, as MuPDF does by itself, it
+   snaps the edges of that part to whole pixels once more and so stretches it
+   (fz_transform_pixmap, 1.27.2): at the border of two strips rows were missing
+   or there twice.  It is no loss of time either: a part is decoded from the
+   image's beginning, the whole one is kept for the page's other strips.  Only
+   an image too large to hold is left to MuPDF. */
+static void decode_whole_image(void *arg, int w, int h, int l2factor, fz_irect *part) {
+    (void)arg; (void)l2factor;
+    if ((int64_t)w * h <= (int64_t)64 << 20) *part = (fz_irect){0, 0, w, h};
+}
+
 /* Open a document; a reflowable one (EPUB, FB2, XHTML) is laid out on pages of
    WIDTH × HEIGHT points with EM-point text and the user stylesheet CSS (empty:
    none), as DocView's EPUB font size and stylesheet. SPOOL, unless NULL or empty,
@@ -305,6 +317,7 @@ static lean_obj_res open_document(b_lean_obj_arg bytes, b_lean_obj_arg magic, b_
     d->lock_ctx.unlock = unlock_fn;
     d->ctx = fz_new_context(NULL, &d->lock_ctx, 256 * 1024 * 1024);
     if (!d->ctx) { finalize(d); return failure("Cannot allocate MuPDF context"); }
+    fz_tune_image_decode(d->ctx, decode_whole_image, NULL);
     for (int i = 0; i < LISTS_MAX; ++i) d->lists[i].page = -1;
     for (int i = 0; i < TEXTS_MAX; ++i) d->text_pages[i] = -1;
     fz_context *ctx = d->ctx;

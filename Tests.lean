@@ -1981,6 +1981,15 @@ def testNative : IO Unit := do
   let second := ppmPixels (← Native.render doc 0 612 193 792)
   ensure (first ++ second == full) "strip rasterization differs from full-page rendering"
   ensure (first.size == 612 * 193 * 3) "strip allocation is not bounded to requested pixels"
+  -- So it is with a picture on the page, the strips drawn before the whole:
+  -- after it MuPDF has the picture in its store, and hides the fault.
+  let stripes := ByteArray.mk (Array.ofFn fun i : Fin (901 * 1203) =>
+    if (i.val / 901) % 7 < 3 then 0 else if i.val % 901 % 11 < 4 then 90 else 255)
+  let pictured ← Native.openDocument (scannedPdf 901 1203 stripes).toUTF8 ""
+  let mut strips := ByteArray.empty
+  for top in [0:792:193] do
+    strips := strips ++ ppmPixels (← Native.render pictured 0 612 top.toUInt32 (min 792 (top + 193)).toUInt32)
+  ensure (strips == ppmPixels (← Native.render pictured 0 612 0 792)) "a picture in strips differs from the whole one"
   for (page, width, top, bottom) in #[(1, 612, 0, 1), (0, 0, 0, 1), (0, 612, 30, 20), (0, 612, 0, 793)] do
     let rejected ← try
       let _ ← Native.render doc page width top bottom
