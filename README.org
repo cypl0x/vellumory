@@ -40,7 +40,7 @@ its history, reading mode./
   holds 140 MiB on the paper and 168 on the standard, and up to 21 more in
   drawn strips (see [[#benchmarks][Benchmarks]]).
 
-It is young: version 0.1.8, used by its author on Linux, and tested there
+It is young: version 0.1.9, used by its author on Linux, and tested there
 and, by CI, on macOS.  It was written with substantial assistance from an
 AI model ([[#credits][Credits]] says how).  [[#known-limitations][Known limitations]] says what it does
 not do yet, and [[#where-others-are-better][Where others are better]] where the other Emacs readers
@@ -181,7 +181,7 @@ state a document has been in.
   Edits work on structure (pages, metadata, attachments, annotations, form
   values, stamps, encryption, OCR) and, for experts, the raw PDF syntax.
 - Not a page viewer for every text terminal: in =emacs -nw= kitty and Ghostty
-  show the pages, other terminals a document's text (on =main=; not in 0.1.8).
+  show the pages, other terminals a document's text (from 0.1.9 on).
 - Not in a package archive yet.  The worker comes prebuilt for x86_64
   Linux (from 0.1.3), aarch64 Linux (from 0.1.4) and Apple silicon (from
   0.1.3; 0.1.4 has no archive for it), or is built from
@@ -196,9 +196,9 @@ The full list is under [[#known-limitations][Known limitations]].
 :PROPERTIES:
 :CUSTOM_ID: status
 :END:
-Version 0.1.8 is its ninth release; 0.1.0 and 0.1.1 came out on
+Version 0.1.9 is its tenth release; 0.1.0 and 0.1.1 came out on
 2026-10-30, 0.1.2 on 2026-11-03, 0.1.3 on 2026-12-23, 0.1.4 to 0.1.7
-on 2026-12-24, 0.1.8 on 2026-12-27; [[file:NEWS.org][NEWS.org]] says what each brought.  It runs in its author's Doom Emacs on Emacs 32 (development,
+on 2026-12-24, 0.1.8 on 2026-12-27, 0.1.9 on 2026-12-30; [[file:NEWS.org][NEWS.org]] says what each brought.  It runs in its author's Doom Emacs on Emacs 32 (development,
 pgtk), and it is tested by a native Lean suite,
 headless ERT suites on Emacs 31.1 and 32, a GUI suite run on X11, on
 native Wayland and inside Doom, and 23 Lean theorems (render scheduler,
@@ -342,8 +342,7 @@ reading order MuPDF finds in its layout.
 figure as a picture and its caption below, in the Emacs theme's colours./
 
 *In a text terminal* that draws images, kitty or Ghostty, =emacs -nw= shows the
-pages themselves, with search matches marked on them (on =main=; not in
-0.1.8).
+pages themselves, with search matches marked on them (from 0.1.9 on).
 
 [[file:docs/screenshots/terminal-pages.png]]
 
@@ -693,7 +692,7 @@ What pdf-tools still does that Vellumory does not is in the next section.
 - *Vellumory* comes prebuilt only for x86_64 and aarch64 Linux and Apple
   silicon (elsewhere you build its worker; the aarch64 Linux archive has
   run only in CI and in emulation), has been used only on Linux (CI also runs its
-  tests, graphical ones included, on macOS), and is young (0.1.8).
+  tests, graphical ones included, on macOS), and is young (0.1.9).
 
 ** Other and upcoming packages
 :PROPERTIES:
@@ -1049,8 +1048,8 @@ was built with, and the Emacs Lisp with its manual, laid out as the Nix
 package is, so the Lisp finds the worker beside it:
 
 #+begin_src sh
-tar -xJf vellumory-0.1.8-x86_64-linux.tar.xz
-emacs -Q -L vellumory-0.1.8-x86_64-linux/share/emacs/site-lisp/vellumory \
+tar -xJf vellumory-0.1.9-x86_64-linux.tar.xz
+emacs -Q -L vellumory-0.1.9-x86_64-linux/share/emacs/site-lisp/vellumory \
       -l vellumory-autoloads --eval '(vellumory-install)' some.pdf
 #+end_src
 
@@ -1059,7 +1058,7 @@ the release workflow made them.  GitHub's command line program checks an
 archive against it, which a sum published beside the archive cannot do:
 
 #+begin_src sh
-gh attestation verify vellumory-0.1.8-x86_64-linux.tar.xz -R cypl0x/vellumory
+gh attestation verify vellumory-0.1.9-x86_64-linux.tar.xz -R cypl0x/vellumory
 #+end_src
 
 From 0.1.8 on the Linux archives can also be made again: in a checkout of the

@@ -6,6 +6,17 @@ where the prebuilt archives are.
 
 * Not yet released (on main)
 
+* 0.1.9 (2026-12-30)
+
+The most important, in short:
+
+- A dashboard of your reading: what to go on with, how far you are, statistics.
+- Pages in ~emacs -nw~, in kitty and Ghostty; other terminals show the text.
+- Edits, exports and merges no longer lose or overwrite anything silently.
+- Many corrections, from a review of the whole program.
+
+All of it:
+
 - A dashboard, ~M-x vellumory-dashboard~: the documents to go on with, with covers,
   progress and time left; those open now, of every format; all you read, to
   sort, filter and mark as to read, finished or set aside; and statistics: today,
@@ -28,6 +39,8 @@ where the prebuilt archives are.
   A scan jumped to is complete a little later for it (109 ms in place of 66 for a
   screen of an A4 page of 300 dpi), and the rest of its page much sooner.
 - Reading mode follows a document that changes on disk; it kept the old text.
+- An open document costs next to nothing while you rest: about 25 ms of processor
+  time in 40 s, where a look at the view every second took 215.
 - Corrected, from a review of the worker: a PDF whose form contains itself no
   longer stops it; a signature that names the same bytes again and again no
   longer takes memory without bound; PDFs of blank scans open from =.pdf.gz=; an
