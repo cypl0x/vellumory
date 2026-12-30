@@ -781,6 +781,11 @@ About two thirds is system time: some 3,100 page faults a press (2,600 for the
 text), 12 MB of fresh memory, more than twice the window's pixels.  Other
 thresholds for glibc's allocator changed nothing (three pairs of runs).
 
+Under X the same holds: 60 presses took 160–190 ms in Vellumory, its worker
+included, and 200–230 ms in the plain text (three runs each, the same day).
+Evince's 110–140 ms, measured on 2026-12-27 beside 230 ms for Vellumory, are thus
+less than Emacs needs to scroll text.
+
 The wait for the sharp tiles was measured again on 2026-12-27, as they come
 sooner since those in view are asked for first: 20 ms at most, on and off
 in turn, the order swapped each time, ten pairs of runs and then twenty,
